@@ -1,0 +1,75 @@
+# ============================================
+# PaperViz Docker Compose 配置
+# 编排 Next.js + Python 服务
+# ============================================
+
+version: '3.8'
+
+services:
+  # Next.js 后端 API 服务
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: paperviz-backend
+    ports:
+      - "3001:3001"
+    environment:
+      - NODE_ENV=production
+      # Supabase 配置
+      - SUPABASE_URL=${SUPABASE_URL}
+      - SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}
+      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
+      # Cloudflare R2 配置
+      - R2_ACCOUNT_ID=${R2_ACCOUNT_ID}
+      - R2_ACCESS_KEY_ID=${R2_ACCESS_KEY_ID}
+      - R2_SECRET_ACCESS_KEY=${R2_SECRET_ACCESS_KEY}
+      - R2_BUCKET_NAME=${R2_BUCKET_NAME}
+      - R2_PUBLIC_URL=${R2_PUBLIC_URL}
+      # AI 服务配置
+      - DASHSCOPE_API_KEY=${DASHSCOPE_API_KEY}
+      # OCR 回调密钥
+      - OCR_CALLBACK_SECRET=${OCR_CALLBACK_SECRET}
+    depends_on:
+      - pdf-parser
+    restart: unless-stopped
+    networks:
+      - paperviz-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Python PDF 解析服务
+  pdf-parser:
+    build:
+      context: ./python_service
+      dockerfile: Dockerfile
+    container_name: paperviz-pdf-parser
+    ports:
+      - "8000:8000"
+    environment:
+      # Supabase 配置（用于直接更新数据库）
+      - SUPABASE_URL=${SUPABASE_URL}
+      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
+      # 百度 OCR 配置（可选）
+      - BAIDU_OCR_API_KEY=${BAIDU_OCR_API_KEY}
+      - BAIDU_OCR_SECRET_KEY=${BAIDU_OCR_SECRET_KEY}
+      # 回调密钥
+      - OCR_CALLBACK_SECRET=${OCR_CALLBACK_SECRET}
+    restart: unless-stopped
+    networks:
+      - paperviz-network
+    # 限制资源（2GB 内存服务器）
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 256M
+
+networks:
+  paperviz-network:
+    driver: bridge

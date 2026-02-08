@@ -1,0 +1,17 @@
+# PaperViz Python OCR 服务依赖
+
+# Web 框架
+fastapi>=0.109.0
+uvicorn[standard]>=0.27.0
+
+# PDF 处理
+PyMuPDF>=1.23.0
+
+# HTTP 客户端（让 supabase 解决版本）
+httpx
+
+# Supabase 客户端（可选直接更新数据库）
+supabase>=2.3.0
+
+# 环境变量
+python-dotenv>=1.0.0
