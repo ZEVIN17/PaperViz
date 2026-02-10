@@ -2,10 +2,33 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { Logo } from '../components/Logo';
+import { supabase } from '../lib/supabase';
+
+/**
+ * 教育邮箱验证函数
+ * 只允许 .edu 或 .edu.cn 结尾的邮箱
+ */
+const isEduEmail = (email: string): boolean => {
+  const eduRegex = /(\.edu|\.edu\.cn)$/i;
+  return eduRegex.test(email);
+};
 
 const Register: React.FC = () => {
   const navigate = useNavigate();
   const [countdown, setCountdown] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [step, setStep] = useState<'register' | 'verify'>('register');
+  const [showPassword, setShowPassword] = useState(false);  // 显示/隐藏密码
+
+  // 表单状态
+  const [formData, setFormData] = useState({
+    fullName: '',
+    email: '',
+    password: '',
+    verificationCode: ''
+  });
 
   // Countdown timer effect
   useEffect(() => {
@@ -18,19 +41,105 @@ const Register: React.FC = () => {
     return () => clearInterval(timer);
   }, [countdown]);
 
-  const handleGetCode = () => {
-    if (countdown === 0) {
-      // Simulate sending code
-      setCountdown(60); 
+  /**
+   * 阶段一：提交注册信息，发送验证码
+   * 使用 signUp 创建用户（邮箱确认模式）
+   */
+  const handleSendCode = async () => {
+    if (countdown > 0) return;
+
+    setError('');
+    setSuccess('');
+
+    // 1. 验证必填字段
+    if (!formData.email || !formData.password || !formData.fullName) {
+      setError('请填写所有必填字段');
+      return;
+    }
+
+    // 2. 拦截非教育邮箱
+    if (!isEduEmail(formData.email)) {
+      setError('抱歉，PaperViz 仅限高校师生使用，请使用 .edu 或 .edu.cn 邮箱注册');
+      return;
+    }
+
+    // 3. 验证密码长度
+    if (formData.password.length < 6) {
+      setError('密码长度至少6位');
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      // 4. 使用 signUp 创建用户（Supabase 会发送确认邮件）
+      const { data, error } = await supabase.auth.signUp({
+        email: formData.email,
+        password: formData.password,
+        options: {
+          data: {
+            full_name: formData.fullName,
+          },
+        }
+      });
+
+      if (error) throw error;
+
+      // 5. 检查返回状态
+      if (data.user && data.user.identities && data.user.identities.length === 0) {
+        // 用户已存在
+        throw new Error('该邮箱已注册，请直接登录');
+      }
+
+      // 6. 发送成功
+      setSuccess('确认邮件已发送到您的邮箱，请点击邮件中的链接完成注册！');
+      setCountdown(60);
+
+      // 注意：Supabase 默认发送的是确认链接，不是 OTP
+      // 用户点击链接后会自动跳转回来并完成注册
+
+    } catch (err: any) {
+      if (err.message.includes('already registered') || err.message.includes('已注册')) {
+        setError('该邮箱已注册，请直接登录');
+      } else {
+        setError(err.message || '发送验证邮件失败，请重试');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  /**
+   * 重新发送验证邮件
+   */
+  const handleResendEmail = async () => {
+    if (countdown > 0) return;
+
+    setLoading(true);
+    setError('');
+
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: formData.email,
+      });
+
+      if (error) throw error;
+
+      setSuccess('确认邮件已重新发送！');
+      setCountdown(60);
+    } catch (err: any) {
+      setError(err.message || '发送失败，请重试');
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
     <div className="min-h-screen bg-background-light flex flex-col font-display text-ink relative overflow-hidden transition-colors duration-300">
       <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
-         {/* Abstract background blobs - slightly different hues for differentiation */}
-         <div className="absolute top-[15%] right-[10%] w-64 h-64 bg-accent/5 rounded-full blur-3xl animate-pulse"></div>
-         <div className="absolute bottom-[20%] left-[15%] w-96 h-96 bg-primary/10 rounded-full blur-3xl"></div>
+        <div className="absolute top-[15%] right-[10%] w-64 h-64 bg-accent/5 rounded-full blur-3xl animate-pulse"></div>
+        <div className="absolute bottom-[20%] left-[15%] w-96 h-96 bg-primary/10 rounded-full blur-3xl"></div>
       </div>
 
       <header className="relative z-20 flex items-center justify-between px-6 py-6 md:px-12">
@@ -39,96 +148,128 @@ const Register: React.FC = () => {
 
       <main className="relative z-10 flex-grow flex items-center justify-center p-4">
         <div className="relative w-full max-w-[480px] bg-paper border border-primary/30 rounded-[2rem] shadow-2xl p-8 md:p-12 flex flex-col gap-8 transition-all duration-300 group">
-            
-            <div className="flex flex-col gap-2 text-center md:text-left">
-                {/* Home Return Button replacing the previous icon */}
-                <button 
-                    onClick={() => navigate('/')}
-                    className="w-12 h-12 rounded-full bg-primary/5 hover:bg-primary/10 text-primary flex items-center justify-center mb-2 mx-auto md:mx-0 transition-all duration-200"
-                    title="返回首页"
-                >
-                    <Icon name="home" className="text-2xl" />
-                </button>
-                <h2 className="text-4xl font-bold tracking-tight leading-tight">加入 PaperViz</h2>
-                <p className="text-ink/60 text-lg italic font-serif">开启您的深度研读之旅</p>
+
+          <div className="flex flex-col gap-2 text-center md:text-left">
+            <button
+              onClick={() => navigate('/')}
+              className="w-12 h-12 rounded-full bg-primary/5 hover:bg-primary/10 text-primary flex items-center justify-center mb-2 mx-auto md:mx-0 transition-all duration-200"
+              title="返回首页"
+            >
+              <Icon name="home" className="text-2xl" />
+            </button>
+            <h2 className="text-4xl font-bold tracking-tight leading-tight">
+              加入 PaperViz
+            </h2>
+            <p className="text-ink/60 text-lg italic font-serif">
+              开启您的深度研读之旅
+            </p>
+          </div>
+
+          {/* 错误/成功提示 */}
+          {error && (
+            <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
+              {error}
+            </div>
+          )}
+          {success && (
+            <div className="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm">
+              {success}
+            </div>
+          )}
+
+          <div className="flex flex-col gap-5 mt-2">
+            {/* Full Name */}
+            <div className="flex flex-col gap-2">
+              <label className="text-[11px] font-bold font-sans uppercase tracking-widest text-ink/80">姓名</label>
+              <input
+                type="text"
+                placeholder="Researcher"
+                value={formData.fullName}
+                onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
+                required
+                className="w-full bg-transparent border-t-0 border-l-0 border-r-0 border-b-[1.5px] border-primary rounded-none px-0 py-2.5 font-mono text-lg text-ink placeholder:text-gray-400 focus:ring-0 focus:border-primary transition-all outline-none"
+              />
             </div>
 
-            <form className="flex flex-col gap-5 mt-2" onSubmit={(e) => { e.preventDefault(); navigate('/login'); }}>
-                {/* Full Name */}
-                <div className="flex flex-col gap-2">
-                    <label className="text-[11px] font-bold font-sans uppercase tracking-widest text-ink/80">姓名</label>
-                    <input 
-                        type="text" 
-                        placeholder="Researcher" 
-                        className="w-full bg-transparent border-t-0 border-l-0 border-r-0 border-b-[1.5px] border-primary rounded-none px-0 py-2.5 font-mono text-lg text-ink placeholder:text-gray-400 focus:ring-0 focus:border-primary transition-all outline-none"
-                    />
-                </div>
-                
-                {/* Email */}
-                <div className="flex flex-col gap-2">
-                    <label className="text-[11px] font-bold font-sans uppercase tracking-widest text-ink/80">电子邮箱</label>
-                    <input 
-                        type="email" 
-                        placeholder="请使用edu教育邮箱注册" 
-                        className="w-full bg-transparent border-t-0 border-l-0 border-r-0 border-b-[1.5px] border-primary rounded-none px-0 py-2.5 font-mono text-lg text-ink placeholder:text-gray-400 focus:ring-0 focus:border-primary transition-all outline-none"
-                    />
-                </div>
+            {/* Email */}
+            <div className="flex flex-col gap-2">
+              <label className="text-[11px] font-bold font-sans uppercase tracking-widest text-ink/80">教育邮箱</label>
+              <input
+                type="email"
+                placeholder="your_name@university.edu.cn"
+                value={formData.email}
+                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                required
+                className="w-full bg-transparent border-t-0 border-l-0 border-r-0 border-b-[1.5px] border-primary rounded-none px-0 py-2.5 font-mono text-lg text-ink placeholder:text-gray-400 focus:ring-0 focus:border-primary transition-all outline-none"
+              />
+              <p className="text-xs text-ink/50">仅支持 .edu 或 .edu.cn 结尾的教育邮箱</p>
+            </div>
 
-                {/* Verification Code - New Field */}
-                <div className="flex flex-col gap-2">
-                    <label className="text-[11px] font-bold font-sans uppercase tracking-widest text-ink/80">验证码</label>
-                    <div className="flex gap-4 items-end">
-                        <input 
-                            type="text" 
-                            placeholder="123456" 
-                            className="flex-grow bg-transparent border-t-0 border-l-0 border-r-0 border-b-[1.5px] border-primary rounded-none px-0 py-2.5 font-mono text-lg text-ink placeholder:text-gray-400 focus:ring-0 focus:border-primary transition-all outline-none"
-                        />
-                        <button 
-                            type="button" 
-                            onClick={handleGetCode}
-                            disabled={countdown > 0}
-                            className={`shrink-0 mb-1 px-4 py-1.5 rounded text-sm font-bold font-sans tracking-wide border transition-all h-10 ${
-                                countdown > 0 
-                                ? 'border-gray-200 text-gray-400 cursor-not-allowed bg-gray-50' 
-                                : 'border-primary/40 text-primary hover:bg-primary/5 hover:border-primary'
-                            }`}
-                        >
-                            {countdown > 0 ? `${countdown}s` : '获取验证码'}
-                        </button>
-                    </div>
-                </div>
+            {/* Password */}
+            <div className="flex flex-col gap-2">
+              <label className="text-[11px] font-bold font-sans uppercase tracking-widest text-ink/80">设置密码</label>
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  placeholder="设置安全密钥"
+                  value={formData.password}
+                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                  required
+                  minLength={6}
+                  className="w-full bg-transparent border-t-0 border-l-0 border-r-0 border-b-[1.5px] border-primary rounded-none px-0 py-2.5 pr-10 font-mono text-lg text-ink placeholder:text-gray-400 focus:ring-0 focus:border-primary transition-all outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-0 top-1/2 -translate-y-1/2 text-ink/50 hover:text-primary transition-colors p-2"
+                  title={showPassword ? "隐藏密码" : "显示密码"}
+                >
+                  <Icon name={showPassword ? "visibility_off" : "visibility"} className="text-xl" />
+                </button>
+              </div>
+              <p className="text-xs text-ink/50">密码需包含大小写字母和数字，至少6位</p>
+            </div>
 
-                {/* Password */}
-                <div className="flex flex-col gap-2">
-                    <div className="flex justify-between items-baseline">
-                         <label className="text-[11px] font-bold font-sans uppercase tracking-widest text-ink/80">设置密码</label>
-                    </div>
-                    <input 
-                        type="password" 
-                        placeholder="设置安全密钥" 
-                        className="w-full bg-transparent border-t-0 border-l-0 border-r-0 border-b-[1.5px] border-primary rounded-none px-0 py-2.5 font-mono text-lg text-ink placeholder:text-gray-400 focus:ring-0 focus:border-primary transition-all outline-none"
-                    />
-                </div>
-            
-                <div className="mt-6 flex flex-col items-center gap-4 w-full font-sans">
-                    <button type="submit" className="w-full py-3 px-6 rounded-lg bg-primary text-white font-medium hover:bg-primary-dark transition-colors shadow-tactile active:shadow-tactile-pressed active:translate-y-[1px]">
-                        创建账户
-                    </button>
-                    <button type="button" onClick={() => navigate('/login')} className="w-full py-3 px-6 rounded-lg border border-primary/50 text-primary font-medium hover:bg-primary/5 transition-colors">
-                        已有账户？立即登录
-                    </button>
-                </div>
-            </form>
+            <div className="mt-6 flex flex-col items-center gap-4 w-full font-sans">
+              <button
+                type="button"
+                onClick={handleSendCode}
+                disabled={loading || (countdown > 0 && success)}
+                className="w-full py-3 px-6 rounded-lg bg-primary text-white font-medium hover:bg-primary-dark transition-colors shadow-tactile active:shadow-tactile-pressed active:translate-y-[1px] disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {loading ? '发送中...' : countdown > 0 ? `${countdown}s 后可重发` : '发送验证邮件'}
+              </button>
 
-            <div className="text-center font-mono text-[10px] text-ink/40 uppercase tracking-widest">Since 2026</div>
+              {success && countdown === 0 && (
+                <button
+                  type="button"
+                  onClick={handleResendEmail}
+                  disabled={loading}
+                  className="w-full py-3 px-6 rounded-lg border border-green-500 text-green-600 font-medium hover:bg-green-50 transition-colors"
+                >
+                  重新发送验证邮件
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => navigate('/login')}
+                className="w-full py-3 px-6 rounded-lg border border-primary/50 text-primary font-medium hover:bg-primary/5 transition-colors"
+              >
+                已有账户？立即登录
+              </button>
+            </div>
+          </div>
+
+          <div className="text-center font-mono text-[10px] text-ink/40 uppercase tracking-widest">Since 2026</div>
         </div>
       </main>
 
       <footer className="relative z-10 py-6 text-center">
         <div className="flex justify-center gap-6 opacity-60 font-sans text-xs">
-            <a href="#" className="hover:underline">隐私政策</a>
-            <span>•</span>
-            <a href="#" className="hover:underline">服务条款</a>
+          <a href="#" className="hover:underline">隐私政策</a>
+          <span>•</span>
+          <a href="#" className="hover:underline">服务条款</a>
         </div>
       </footer>
     </div>

@@ -21,6 +21,24 @@ CREATE TABLE IF NOT EXISTS profiles (
     updated_at TIMESTAMPTZ DEFAULT NOW() NOT NULL
 );
 
+-- 教育邮箱验证函数
+CREATE OR REPLACE FUNCTION public.check_edu_email()
+RETURNS TRIGGER AS $$
+BEGIN
+    -- 只允许 .edu 或 .edu.cn 结尾的教育邮箱（不区分大小写）
+    IF NEW.email !~* '(\.edu|\.edu\.cn)$' THEN
+        RAISE EXCEPTION '仅支持 .edu 或 .edu.cn 结尾的教育邮箱注册';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+-- 绑定到 auth.users 表，在插入前校验邮箱
+DROP TRIGGER IF EXISTS ensure_edu_email ON auth.users;
+CREATE TRIGGER ensure_edu_email
+    BEFORE INSERT ON auth.users
+    FOR EACH ROW EXECUTE FUNCTION public.check_edu_email();
+
 -- 创建用户时自动创建配置记录
 CREATE OR REPLACE FUNCTION handle_new_user()
 RETURNS TRIGGER AS $$
