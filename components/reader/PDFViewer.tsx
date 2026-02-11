@@ -10,6 +10,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/b
 interface PDFViewerProps {
     pdfUrl: string;       // PDF 文件 URL
     className?: string;
+    onQuote?: (text: string, pageNumber: number) => void;
 }
 
 /**
@@ -19,6 +20,7 @@ interface PDFViewerProps {
 const PDFViewer: React.FC<PDFViewerProps> = ({
     pdfUrl,
     className = '',
+    onQuote,
 }) => {
     const [numPages, setNumPages] = useState<number>(0);
     const [currentPage, setCurrentPage] = useState<number>(1);
@@ -58,12 +60,46 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
     const zoomOut = () => setScale(prev => Math.max(prev - 0.2, 0.5));
     const resetZoom = () => setScale(1.0);
 
-    // 页面导航
+    // 页面导航（带滚动）
     const goToPage = (page: number) => {
         if (page >= 1 && page <= numPages) {
             setCurrentPage(page);
+            const pageElement = document.getElementById(`page_${page}`);
+            if (pageElement) {
+                pageElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
         }
     };
+
+    // 滚动监听：实时更新页码
+    useEffect(() => {
+        if (loading || numPages === 0) return;
+
+        const observer = new IntersectionObserver(
+            (entries) => {
+                entries.forEach((entry) => {
+                    if (entry.isIntersecting) {
+                        const pageNum = parseInt(entry.target.getAttribute('data-page-number') || '1', 10);
+                        setCurrentPage(pageNum);
+                    }
+                });
+            },
+            {
+                root: containerRef.current,
+                threshold: 0.5, // 页面显示超过 50% 时触发
+            }
+        );
+
+        // 观察所有页面元素
+        for (let i = 1; i <= numPages; i++) {
+            const el = document.getElementById(`page_${i}`);
+            if (el) observer.observe(el);
+        }
+
+        return () => {
+            observer.disconnect();
+        };
+    }, [numPages, loading]);
 
 
 
@@ -145,6 +181,26 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
         });
     }, [getPageNumberFromSelection, computeToolbarPosition]);
 
+    // 监听跳转事件
+    useEffect(() => {
+        const handleJump = (e: CustomEvent<{ page: number }>) => {
+            const page = e.detail.page;
+            if (page >= 1 && page <= numPages) {
+                setCurrentPage(page);
+                // 滚动到指定页面
+                const pageElement = document.getElementById(`page_${page}`);
+                if (pageElement) {
+                    pageElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+            }
+        };
+
+        window.addEventListener('jumpToPdfPage', handleJump as EventListener);
+        return () => {
+            window.removeEventListener('jumpToPdfPage', handleJump as EventListener);
+        };
+    }, [numPages]);
+
     // ========== 点击其他区域关闭组合栏 ==========
     useEffect(() => {
         const handleMouseDown = (e: MouseEvent) => {
@@ -186,6 +242,15 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
             window.getSelection()?.removeAllRanges();
         }
     }, [toolbar.text]);
+
+    // 引用文本
+    const handleQuote = useCallback(() => {
+        if (toolbar.text && onQuote) {
+            onQuote(toolbar.text, toolbar.pageNumber);
+            setToolbar(prev => ({ ...prev, visible: false }));
+            window.getSelection()?.removeAllRanges();
+        }
+    }, [toolbar.text, toolbar.pageNumber, onQuote]);
 
     // 关闭组合栏
     const handleCloseToolbar = useCallback(() => {
@@ -267,14 +332,20 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
                         className="flex flex-col items-center gap-4"
                     >
                         {Array.from(new Array(numPages), (_, index) => (
-                            <Page
+                            <div
                                 key={`page_${index + 1}`}
-                                pageNumber={index + 1}
-                                scale={scale}
-                                className="shadow-lg bg-white transition-all duration-300"
-                                renderTextLayer={true}
-                                renderAnnotationLayer={true}
-                            />
+                                id={`page_${index + 1}`}
+                                data-page-number={index + 1}
+                                className="shadow-lg"
+                            >
+                                <Page
+                                    pageNumber={index + 1}
+                                    scale={scale}
+                                    className="bg-white transition-all duration-300"
+                                    renderTextLayer={true}
+                                    renderAnnotationLayer={true}
+                                />
+                            </div>
                         ))}
                     </Document>
                 )}
@@ -310,6 +381,16 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
                             >
                                 <span className="text-sm">💬</span>
                                 <span>批注</span>
+                            </button>
+
+                            {/* ❝ 引用 */}
+                            <button
+                                onClick={handleQuote}
+                                className="flex items-center gap-1.5 px-3 py-2.5 text-white/90 hover:bg-white/15 hover:text-white transition-colors text-xs font-bold font-sans whitespace-nowrap border-r border-white/10 cursor-pointer"
+                                title="引用到笔记"
+                            >
+                                <span className="text-sm">❝</span>
+                                <span>引用</span>
                             </button>
 
                             {/* 📋 复制 */}

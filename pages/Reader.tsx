@@ -12,6 +12,7 @@ import {
 } from '../components/reader/ReaderPanels';
 import PDFViewer from '../components/reader/PDFViewer';
 import ResizableSplitter from '../components/reader/ResizableSplitter';
+import { InspirationNotesPanelRef } from '../components/reader/InspirationNotesPanel';
 
 // Reusing interfaces from Dashboard for consistent modal behavior
 interface UserProfile {
@@ -37,6 +38,24 @@ const Reader: React.FC = () => {
 
     // PDF 文件路径（后续可从路由参数或 props 获取）
     const pdfUrl = '/papers/Attention is all you need.pdf';
+
+    // --- Quote Interactivity ---
+    const notesPanelRef = useRef<InspirationNotesPanelRef>(null);
+
+    const handleQuote = useCallback((text: string, pageNumber: number) => {
+        // 1. Switch to Notes mode if not already active
+        if (activeMode !== ReaderMode.NOTES) {
+            setActiveMode(ReaderMode.NOTES);
+            setIsRightPanelMinimized(false);
+        }
+
+        // 2. Insert quote (with a slight delay to allow panel rendering if switching modes)
+        setTimeout(() => {
+            if (notesPanelRef.current) {
+                notesPanelRef.current.insertQuote(text, pageNumber);
+            }
+        }, 100);
+    }, [activeMode]);
 
     // --- Modal & Profile State (Duplicated from Dashboard for consistent behavior) ---
     const [isNotificationOpen, setIsNotificationOpen] = useState(false);
@@ -378,6 +397,7 @@ const Reader: React.FC = () => {
             case ReaderMode.ASSISTANT: return <StudyAssistantPanel onMinimize={handleMinimize} />;
             case ReaderMode.NOTES: return (
                 <InspirationNotesPanel
+                    ref={notesPanelRef}
                     onMinimize={handleMinimize}
                 />
             );
@@ -444,6 +464,7 @@ const Reader: React.FC = () => {
                             <PDFViewer
                                 pdfUrl={pdfUrl}
                                 className="h-full"
+                                onQuote={handleQuote}
                             />
                         }
                         rightPanel={

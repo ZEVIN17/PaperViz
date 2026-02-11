@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, forwardRef, useImperativeHandle } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import StarterKit from '@tiptap/starter-kit';
@@ -15,6 +15,11 @@ import { jsPDF } from 'jspdf';
 import { Icon } from '../Icon';
 import { NoteEditorToolbar } from './NoteEditorToolbar';
 import { FontSize } from './extensions/FontSize';
+import { PdfQuoteBlock } from './extensions/PdfQuoteBlock';
+
+export interface InspirationNotesPanelRef {
+    insertQuote: (text: string, pageNumber: number) => void;
+}
 
 // ==================== 类型定义 ====================
 
@@ -57,9 +62,9 @@ const INITIAL_NOTES: Note[] = [
 
 // ==================== 主面板组件 ====================
 
-export const InspirationNotesPanel: React.FC<InspirationNotesPanelProps> = ({
+export const InspirationNotesPanel = forwardRef<InspirationNotesPanelRef, InspirationNotesPanelProps>(({
     onMinimize,
-}) => {
+}, ref) => {
     const [view, setView] = useState<'list' | 'editor'>('list');
     const [notes, setNotes] = useState<Note[]>(INITIAL_NOTES);
     const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
@@ -118,6 +123,7 @@ export const InspirationNotesPanel: React.FC<InspirationNotesPanelProps> = ({
             Link.configure({ openOnClick: false }),
             Underline,
             FontSize,
+            PdfQuoteBlock,
         ],
         content: activeNote?.content || '',
         editorProps: {
@@ -131,6 +137,54 @@ export const InspirationNotesPanel: React.FC<InspirationNotesPanelProps> = ({
             handleUpdateNote('content', html);
         },
     });
+
+    // 暴露给父组件的方法
+    useImperativeHandle(ref, () => ({
+        insertQuote: (text: string, pageNumber: number) => {
+            // 1. 如果当前没有活跃笔记，自动创建一个新笔记
+            if (!activeNoteId) {
+                const newId = Date.now().toString();
+                const newNote: Note = {
+                    id: newId,
+                    title: `笔记：引用 (P${pageNumber})`,
+                    content: '', // 后续会通过 editor.commands 插入内容
+                    date: '刚刚',
+                    excerpt: text.substring(0, 50) + '...',
+                };
+                setNotes(prev => [newNote, ...prev]);
+                setActiveNoteId(newId);
+                setView('editor');
+
+                // 注意：由于状态更新是异步的，editor 可能还没准备好。
+                // 我们需要一个副作用来处理这种情况，或者简单地延迟一下。
+                // 更稳健的做法是：这里只设置状态，利用 useEffect 监听 editor ready + pendingQuote。
+                // 为了简化，这里我们先设置一个 pendingQuote ref
+                pendingQuoteRef.current = { text, pageNumber };
+            } else {
+                // 2. 如果已有活跃笔记，直接插入
+                if (editor) {
+                    editor.chain().focus().setPdfQuoteBlock({ text, pageNumber }).run();
+                    // 插入一个换行，方便继续输入
+                    editor.chain().focus().enter().run();
+                }
+            }
+        }
+    }));
+
+    // 用于处理自动创建笔记后的引用插入
+    const pendingQuoteRef = useRef<{ text: string, pageNumber: number } | null>(null);
+
+    useEffect(() => {
+        if (editor && pendingQuoteRef.current) {
+            const { text, pageNumber } = pendingQuoteRef.current;
+            // 稍微延迟一下确保编辑器完全加载
+            setTimeout(() => {
+                editor.chain().focus().setPdfQuoteBlock({ text, pageNumber }).run();
+                editor.chain().focus().enter().run();
+                pendingQuoteRef.current = null;
+            }, 100);
+        }
+    }, [editor, activeNoteId]); // 当 editor 重新创建（切换笔记时）触发
 
     // 切换笔记时更新编辑器内容
     useEffect(() => {
@@ -341,6 +395,40 @@ export const InspirationNotesPanel: React.FC<InspirationNotesPanelProps> = ({
                             text-align: center;
                             font-size: 12px;
                             color: #9ca3af;
+                        }
+
+                        /* 引用块导出样式 */
+                        .pdf-quote-block-export {
+                            margin: 24px 0;
+                            padding: 16px;
+                            padding-left: 20px;
+                            background-color: #fdfbf7;
+                            border-left: 4px solid #a0522d;
+                            border-radius: 0 8px 8px 0;
+                            position: relative;
+                        }
+                        .pdf-quote-block-export .quote-content blockquote {
+                            margin: 0;
+                            color: #374151;
+                            font-family: serif;
+                            font-style: italic;
+                            font-size: 16px;
+                            line-height: 1.6;
+                        }
+                        .pdf-quote-block-export .quote-icon {
+                            display: none; /* 导出时不仅显示图标，或可使用纯字符 */
+                        }
+                        .pdf-quote-block-export .quote-meta {
+                            margin-top: 12px;
+                            text-align: right;
+                            font-size: 12px;
+                            color: #a0522d;
+                            font-weight: bold;
+                        }
+                        .pdf-quote-block-export .page-label {
+                            background-color: rgba(160, 82, 45, 0.1);
+                            padding: 4px 8px;
+                            border-radius: 4px;
                         }
                     </style>
                 </head>
@@ -670,4 +758,4 @@ export const InspirationNotesPanel: React.FC<InspirationNotesPanelProps> = ({
             </div>
         </div>
     );
-};
+});
