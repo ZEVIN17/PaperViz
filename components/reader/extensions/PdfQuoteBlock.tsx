@@ -22,7 +22,7 @@ const PdfQuoteBlockComponent = ({ node, deleteNode }: any) => {
         <NodeViewWrapper className="pdf-quote-block my-6 group relative" >
             <div className="relative pl-4 border-l-4 border-[#a0522d] bg-[#fdfbf7] p-4 rounded-r-lg shadow-sm hover:shadow-md transition-all" >
                 {/* 装饰性引号 */}
-                < div className="absolute -top-2 -left-2 bg-white rounded-full p-1 border border-[#a0522d]/20 text-[#a0522d]" >
+                <div className="absolute -top-2 -left-2 bg-white rounded-full p-1 border border-[#a0522d]/20 text-[#a0522d]" >
                     <Icon name="format_quote" className="text-lg" />
                 </div>
 

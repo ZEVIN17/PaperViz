@@ -721,6 +721,7 @@ export const InspirationNotesPanel = forwardRef<InspirationNotesPanelRef, Inspir
                         <BubbleMenu
                             editor={editor}
                             className="z-[9999] bg-transparent pb-2"
+                            // @ts-ignore
                             tippyOptions={{
                                 maxWidth: 'none',
                                 placement: 'top',

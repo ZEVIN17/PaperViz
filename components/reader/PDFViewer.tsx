@@ -7,6 +7,17 @@ import 'react-pdf/dist/Page/TextLayer.css';
 // 配置 pdf.js worker
 pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
 
+// ========== 标注数据结构 ==========
+interface Annotation {
+    id: string;
+    page: number;
+    type: 'highlight' | 'underline';
+    color: string;
+    // 归一化坐标：相对于页面的百分比 (0-1)
+    rects: { x: number; y: number; w: number; h: number }[];
+    text?: string; // 选中的文本内容
+}
+
 interface PDFViewerProps {
     pdfUrl: string;       // PDF 文件 URL
     className?: string;
@@ -28,6 +39,9 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string>('');
     const containerRef = useRef<HTMLDivElement>(null);
+
+    // 标注状态
+    const [annotations, setAnnotations] = useState<Annotation[]>([]);
 
     // 组合栏状态
     const [toolbar, setToolbar] = useState<{
@@ -101,6 +115,100 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
         };
     }, [numPages, loading]);
 
+    // ========== 添加标注 (支持 Toggle) ==========
+    const addAnnotation = useCallback((type: 'highlight' | 'underline', color: string) => {
+        const selection = window.getSelection();
+        if (!selection || selection.isCollapsed) return;
+
+        const range = selection.getRangeAt(0);
+        const rects = range.getClientRects();
+
+        // 1. 检查选区中心点是否已有相同类型的标注
+        // 我们取选区的中心点进行 hit-test
+        const centerX = range.getBoundingClientRect().left + range.getBoundingClientRect().width / 2;
+        const centerY = range.getBoundingClientRect().top + range.getBoundingClientRect().height / 2;
+
+        // 找到该点下的元素，定位所属页面
+        const elements = document.elementsFromPoint(centerX, centerY);
+        const pageContainer = elements.find(el => el.getAttribute('data-page-number'));
+
+        if (pageContainer) {
+            const pageNumber = parseInt(pageContainer.getAttribute('data-page-number') || '0', 10);
+            const pageRect = pageContainer.getBoundingClientRect();
+            const relativeCenter = {
+                x: (centerX - pageRect.left) / pageRect.width,
+                y: (centerY - pageRect.top) / pageRect.height,
+            };
+
+            // 查找是否已存在包含此点的同类型标注
+            // 用户要求：重新点击此按钮就解除。
+            // 逻辑更新：只要点击的点在某个标注内，且类型和颜色一致，就移除该标注。
+            // 稍微放宽一点判定，只要包含中心点即可。
+            const existingAnnotationIndex = annotations.findIndex(a =>
+                a.page === pageNumber &&
+                a.type === type &&
+                a.color === color &&
+                a.rects.some(r =>
+                    relativeCenter.x >= r.x && relativeCenter.x <= r.x + r.w &&
+                    relativeCenter.y >= r.y && relativeCenter.y <= r.y + r.h
+                )
+            );
+
+            if (existingAnnotationIndex !== -1) {
+                // Toggle Off: 移除该标注
+                setAnnotations(prev => prev.filter((_, i) => i !== existingAnnotationIndex));
+                selection.removeAllRanges();
+                setToolbar(prev => ({ ...prev, visible: false }));
+                return; // 结束
+            }
+        }
+
+        // 2. 如果没有命中现有标注，则添加新标注 (原逻辑)
+        const newAnnotations: Annotation[] = [];
+
+        // 遍历所有选区矩形
+        for (let i = 0; i < rects.length; i++) {
+            const rect = rects[i];
+
+            // 找到所属的页面容器
+            const elements = document.elementsFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+            const pageContainer = elements.find(el => el.getAttribute('data-page-number'));
+
+            if (pageContainer) {
+                const pageNumber = parseInt(pageContainer.getAttribute('data-page-number') || '0', 10);
+                const pageRect = pageContainer.getBoundingClientRect();
+
+                // 计算相对坐标（归一化）
+                const relativeRect = {
+                    x: (rect.left - pageRect.left) / pageRect.width,
+                    y: (rect.top - pageRect.top) / pageRect.height,
+                    w: rect.width / pageRect.width,
+                    h: rect.height / pageRect.height,
+                };
+
+                let existing = newAnnotations.find(a => a.page === pageNumber);
+                if (!existing) {
+                    existing = {
+                        id: Math.random().toString(36).substr(2, 9),
+                        page: pageNumber,
+                        type,
+                        color,
+                        rects: [],
+                        text: selection.toString(),
+                    };
+                    newAnnotations.push(existing);
+                }
+                existing.rects.push(relativeRect);
+            }
+        }
+
+        if (newAnnotations.length > 0) {
+            setAnnotations(prev => [...prev, ...newAnnotations]);
+            selection.removeAllRanges();
+            setToolbar(prev => ({ ...prev, visible: false }));
+        }
+    }, [annotations]);
+
 
 
     // ========== 从选区中提取页码 ==========
@@ -129,7 +237,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
         return currentPage; // 兜底：使用当前页码
     }, [currentPage]);
 
-    // ========== 计算组合栏位置（修复滚动偏移 Bug） ==========
+    // ========== 计算组合栏位置（防溢出优化） ==========
+    // ========== 计算组合栏位置（防溢出优化） ==========
     const computeToolbarPosition = useCallback((range: Range) => {
         const container = containerRef.current;
         if (!container) return null;
@@ -137,9 +246,29 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
         const rect = range.getBoundingClientRect();
         const containerRect = container.getBoundingClientRect();
 
-        // ✅ 关键修复：加上容器的 scrollTop / scrollLeft
-        const x = rect.left - containerRect.left + container.scrollLeft + rect.width / 2;
-        const y = rect.top - containerRect.top + container.scrollTop - 12;
+        // 基础位置：选区中心上方
+        let x = rect.left - containerRect.left + container.scrollLeft + rect.width / 2;
+        let y = rect.top - containerRect.top + container.scrollTop - 12;
+
+        // 防溢出处理
+        const toolbarWidth = 200; // 预估工具栏宽度
+        const toolbarHeight = 50; // 预估工具栏高度
+        const containerWidth = container.clientWidth; // 使用 clientWidth 而不是 scrollWidth，确保在视口内
+
+        // 左右边界限制
+        if (x - toolbarWidth / 2 < 10) x = toolbarWidth / 2 + 10;
+        if (x + toolbarWidth / 2 > containerWidth - 10) x = containerWidth - toolbarWidth / 2 - 10;
+
+        // 确保不超出 scrollWidth (防止无法点击)
+        if (x + toolbarWidth / 2 > container.scrollWidth - 10) x = container.scrollWidth - toolbarWidth / 2 - 10;
+
+
+        // 上下边界限制 (如果上方空间不足，显示在下方)
+        // 检查相对于视口的 top
+        const viewportTop = rect.top;
+        if (viewportTop < toolbarHeight + 20) { // 如果距离视口顶部太近
+            y = rect.bottom - containerRect.top + container.scrollTop + 12 + toolbarHeight;
+        }
 
         return { x, y };
     }, []);
@@ -331,22 +460,49 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
                         }
                         className="flex flex-col items-center gap-4"
                     >
-                        {Array.from(new Array(numPages), (_, index) => (
-                            <div
-                                key={`page_${index + 1}`}
-                                id={`page_${index + 1}`}
-                                data-page-number={index + 1}
-                                className="shadow-lg"
-                            >
-                                <Page
-                                    pageNumber={index + 1}
-                                    scale={scale}
-                                    className="bg-white transition-all duration-300"
-                                    renderTextLayer={true}
-                                    renderAnnotationLayer={true}
-                                />
-                            </div>
-                        ))}
+                        {Array.from(new Array(numPages), (_, index) => {
+                            const pageNum = index + 1;
+                            const pageAnnotations = annotations.filter(a => a.page === pageNum);
+
+                            return (
+                                <div
+                                    key={`page_${pageNum}`}
+                                    id={`page_${pageNum}`}
+                                    data-page-number={pageNum}
+                                    className="shadow-lg relative group" // 添加 relative 以定位标注层
+                                >
+                                    <Page
+                                        pageNumber={pageNum}
+                                        scale={scale}
+                                        className="bg-white transition-all duration-300"
+                                        renderTextLayer={true}
+                                        renderAnnotationLayer={true}
+                                    />
+
+                                    {/* 标注渲染层 */}
+                                    <div className="absolute inset-0 pointer-events-none z-10">
+                                        {pageAnnotations.map(annotation => (
+                                            annotation.rects.map((rect, idx) => (
+                                                <div
+                                                    key={`${annotation.id}-${idx}`}
+                                                    style={{
+                                                        position: 'absolute',
+                                                        left: `${rect.x * 100}%`,
+                                                        top: `${rect.y * 100}%`,
+                                                        width: `${rect.w * 100}%`,
+                                                        height: `${rect.h * 100}%`,
+                                                        backgroundColor: annotation.type === 'highlight' ? annotation.color : 'transparent',
+                                                        borderBottom: annotation.type === 'underline' ? `2px solid ${annotation.color}` : 'none',
+                                                        opacity: annotation.type === 'highlight' ? 0.5 : 1, // 提高到 0.5
+                                                        mixBlendMode: 'multiply', // 确保高亮不遮挡文字
+                                                    }}
+                                                />
+                                            ))
+                                        ))}
+                                    </div>
+                                </div>
+                            );
+                        })}
                     </Document>
                 )}
 
@@ -361,27 +517,37 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
                         }}
                     >
                         <div className="flex items-center bg-gray-900/95 backdrop-blur-sm rounded-lg shadow-2xl border border-white/10 overflow-hidden">
-
-
-                            {/* 🖍 高亮（预留） */}
-                            <button
-                                disabled
-                                className="flex items-center gap-1.5 px-3 py-2.5 text-white/30 cursor-not-allowed text-xs font-bold font-sans whitespace-nowrap border-r border-white/10"
-                                title="高亮标记（即将推出）"
-                            >
-                                <span className="text-sm">🖍</span>
-                                <span>高亮</span>
-                            </button>
-
-                            {/* 💬 批注（预留） */}
-                            <button
-                                disabled
-                                className="flex items-center gap-1.5 px-3 py-2.5 text-white/30 cursor-not-allowed text-xs font-bold font-sans whitespace-nowrap border-r border-white/10"
-                                title="行间批注（即将推出）"
-                            >
-                                <span className="text-sm">💬</span>
-                                <span>批注</span>
-                            </button>
+                            {/* 高亮按钮组 */}
+                            <div className="flex items-center gap-1 border-r border-white/10 pr-1 mr-1">
+                                <button
+                                    onClick={() => addAnnotation('highlight', '#ffeb3b')} // 亮黄
+                                    className="p-2.5 rounded hover:bg-white/15 text-white/90 hover:text-yellow-300 transition-colors"
+                                    title="高亮 (黄)"
+                                >
+                                    <div className="w-3 h-3 rounded-full bg-[#ffeb3b] border border-white/20 shadow-[0_0_4px_rgba(255,235,59,0.5)]"></div>
+                                </button>
+                                <button
+                                    onClick={() => addAnnotation('highlight', '#ff1744')} // 亮红 (Red A400)
+                                    className="p-2.5 rounded hover:bg-white/15 text-white/90 hover:text-red-400 transition-colors"
+                                    title="高亮 (红)"
+                                >
+                                    <div className="w-3 h-3 rounded-full bg-[#ff1744] border border-white/20 shadow-[0_0_4px_rgba(255,23,68,0.5)]"></div>
+                                </button>
+                                <button
+                                    onClick={() => addAnnotation('highlight', '#00e5ff')} // 亮蓝 (Cyan A400)
+                                    className="p-2.5 rounded hover:bg-white/15 text-white/90 hover:text-cyan-400 transition-colors"
+                                    title="高亮 (蓝)"
+                                >
+                                    <div className="w-3 h-3 rounded-full bg-[#00e5ff] border border-white/20 shadow-[0_0_4px_rgba(0,229,255,0.5)]"></div>
+                                </button>
+                                <button
+                                    onClick={() => addAnnotation('underline', '#ff1744')} // 红色下划线
+                                    className="p-2.5 rounded hover:bg-white/15 text-white/90 hover:text-red-400 transition-colors"
+                                    title="下划线"
+                                >
+                                    <Icon name="format_underlined" className="text-lg" />
+                                </button>
+                            </div>
 
                             {/* ❝ 引用 */}
                             <button
