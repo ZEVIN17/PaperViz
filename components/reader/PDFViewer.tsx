@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Document, Page, pdfjs } from 'react-pdf';
 import { Icon } from '../Icon';
+import { fetchHighlights, deleteHighlight, createHighlight } from '../../lib/api';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
 
@@ -22,6 +23,8 @@ interface PDFViewerProps {
     pdfUrl: string;       // PDF 文件 URL
     className?: string;
     onQuote?: (text: string, pageNumber: number) => void;
+    paperId?: string;
+    userId?: string;
 }
 
 /**
@@ -32,6 +35,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
     pdfUrl,
     className = '',
     onQuote,
+    paperId,
+    userId,
 }) => {
     const [numPages, setNumPages] = useState<number>(0);
     const [currentPage, setCurrentPage] = useState<number>(1);
@@ -42,6 +47,28 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
 
     // 标注状态
     const [annotations, setAnnotations] = useState<Annotation[]>([]);
+
+    // 从 API 加载高亮数据
+    useEffect(() => {
+        if (paperId && userId) {
+            fetchHighlights({ paperId, userId }).then(({ highlights }) => {
+                // 将 API 高亮映射为本地 Annotation 格式
+                const mapped = highlights.map(h => {
+                    const { id: _, ...posData } = h.position_data || {};
+                    return {
+                        ...posData,
+                        id: h.id,
+                        color: h.color,
+                        text: h.content,
+                        page: posData.page || 0,
+                        type: posData.type || 'highlight',
+                        rects: posData.rects || []
+                    };
+                });
+                setAnnotations(mapped);
+            }).catch(err => console.error('加载高亮失败', err));
+        }
+    }, [paperId, userId]);
 
     // 组合栏状态
     const [toolbar, setToolbar] = useState<{
@@ -142,8 +169,6 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
 
             // 查找是否已存在包含此点的同类型标注
             // 用户要求：重新点击此按钮就解除。
-            // 逻辑更新：只要点击的点在某个标注内，且类型和颜色一致，就移除该标注。
-            // 稍微放宽一点判定，只要包含中心点即可。
             const existingAnnotationIndex = annotations.findIndex(a =>
                 a.page === pageNumber &&
                 a.type === type &&
@@ -155,10 +180,19 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
             );
 
             if (existingAnnotationIndex !== -1) {
+                const annotationToRemove = annotations[existingAnnotationIndex];
+
                 // Toggle Off: 移除该标注
                 setAnnotations(prev => prev.filter((_, i) => i !== existingAnnotationIndex));
                 selection.removeAllRanges();
                 setToolbar(prev => ({ ...prev, visible: false }));
+
+                // 调用 API 删除高亮
+                if (paperId && userId && annotationToRemove.id) {
+                    deleteHighlight(annotationToRemove.id, userId).catch(err => {
+                        console.error('删除高亮失败', err);
+                    });
+                }
                 return; // 结束
             }
         }
@@ -203,13 +237,37 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
         }
 
         if (newAnnotations.length > 0) {
-            setAnnotations(prev => [...prev, ...newAnnotations]);
+            // Optimistic update
+            const tempId = Math.random().toString(36).substr(2, 9);
+            const newAnnotation = { ...newAnnotations[0], id: tempId }; // Backend will replace ID
+
+            setAnnotations(prev => [...prev, newAnnotation]);
             selection.removeAllRanges();
             setToolbar(prev => ({ ...prev, visible: false }));
+
+            // 保存到 API
+            if (paperId && userId) {
+                createHighlight({
+                    userId,
+                    paperId,
+                    content: newAnnotation.text || '',
+                    color: newAnnotation.color,
+                    positionData: {
+                        page: newAnnotation.page,
+                        type: newAnnotation.type,
+                        rects: newAnnotation.rects
+                    }
+                }).then(({ highlight }) => {
+                    // 更新为真实 ID
+                    setAnnotations(prev => prev.map(a => a.id === tempId ? { ...a, id: highlight.id } : a));
+                }).catch(err => {
+                    console.error('保存高亮失败', err);
+                    // 回滚
+                    setAnnotations(prev => prev.filter(a => a.id !== tempId));
+                });
+            }
         }
-    }, [annotations]);
-
-
+    }, [annotations, paperId, userId]);
 
     // ========== 从选区中提取页码 ==========
     const getPageNumberFromSelection = useCallback((selection: Selection): number => {
@@ -237,7 +295,6 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
         return currentPage; // 兜底：使用当前页码
     }, [currentPage]);
 
-    // ========== 计算组合栏位置（防溢出优化） ==========
     // ========== 计算组合栏位置（防溢出优化） ==========
     const computeToolbarPosition = useCallback((range: Range) => {
         const container = containerRef.current;

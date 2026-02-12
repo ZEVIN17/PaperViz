@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useParams } from 'react-router-dom';
+import { fetchPaperMetadata, translatePaper, chatWithPaper } from '@/lib/api';
 import { Icon } from '../Icon';
 
 // 面板组件通用属性
@@ -22,9 +24,30 @@ const INITIAL_CHATS: ChatSession[] = [
 ];
 
 export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize }) => {
+    const { paperId } = useParams<{ paperId: string }>();
     const [view, setView] = useState<'list' | 'chat'>('list');
     const [chats, setChats] = useState<ChatSession[]>(INITIAL_CHATS);
     const [activeChatId, setActiveChatId] = useState<string | null>(null);
+
+    // Chat State
+    const [messages, setMessages] = useState<Array<{ role: 'user' | 'assistant', content: string }>>([]);
+    const [inputValue, setInputValue] = useState('');
+    const [isChatLoading, setIsChatLoading] = useState(false);
+    const messagesEndRef = React.useRef<HTMLDivElement>(null);
+
+    // Default Greeting
+    useEffect(() => {
+        if (view === 'chat' && messages.length === 0) {
+            setMessages([{ role: 'assistant', content: '您好！我是您的 AI 研读助手。关于这篇论文，您有什么想问的吗？' }]);
+        }
+    }, [view]);
+
+    // Scroll to bottom
+    useEffect(() => {
+        if (view === 'chat') {
+            messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+        }
+    }, [messages, view]);
 
     // Selection Mode State
     const [isSelectionMode, setIsSelectionMode] = useState(false);
@@ -42,6 +65,7 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize }) => {
         };
         setChats([newChat, ...chats]);
         setActiveChatId(newId);
+        setMessages([]); // Clear messages
         setView('chat');
     };
 
@@ -67,6 +91,66 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize }) => {
         setIsSelectionMode(false);
         setSelectedChatIds(new Set());
         setIsDeleteConfirming(false);
+    };
+
+    const handleSend = async () => {
+        if (!inputValue.trim() || !paperId || isChatLoading) return;
+
+        const userMsg = { role: 'user' as const, content: inputValue };
+        setMessages(prev => [...prev, userMsg]);
+        setInputValue('');
+        setIsChatLoading(true);
+
+        try {
+            const history = messages.map(m => ({ role: m.role, content: m.content }));
+            const response = await chatWithPaper({
+                question: userMsg.content,
+                paperId,
+                history
+            });
+
+            if (!response.ok || !response.body) throw new Error('Chat failed');
+
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let assistantMsg = { role: 'assistant' as const, content: '' };
+
+            // Add initial empty assistant message
+            setMessages(prev => [...prev, assistantMsg]);
+
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+
+                const chunk = decoder.decode(value, { stream: true });
+                const lines = chunk.split('\n');
+
+                for (const line of lines) {
+                    if (line.startsWith('data: ')) {
+                        const data = line.slice(6);
+                        if (data === '[DONE]') break;
+                        try {
+                            const parsed = JSON.parse(data);
+                            if (parsed.content) {
+                                assistantMsg = { ...assistantMsg, content: assistantMsg.content + parsed.content };
+                                setMessages(prev => {
+                                    const newMsgs = [...prev];
+                                    newMsgs[newMsgs.length - 1] = assistantMsg;
+                                    return newMsgs;
+                                });
+                            }
+                        } catch (e) {
+                            console.error('Error parsing SSE:', e);
+                        }
+                    }
+                }
+            }
+        } catch (err) {
+            console.error(err);
+            setMessages(prev => [...prev, { role: 'assistant', content: '抱歉，遇到了一些问题，请稍后再试。' }]);
+        } finally {
+            setIsChatLoading(false);
+        }
     };
 
     // --- LIST VIEW ---
@@ -207,7 +291,7 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize }) => {
                         <h2 className="text-lg font-bold text-ink flex items-center gap-2 font-display">
                             {chats.find(c => c.id === activeChatId)?.title || 'AI 研读助手'}
                         </h2>
-                        <p className="text-xs text-gray-500 font-sans">PaperViz AI Model 3.5</p>
+                        <p className="text-xs text-gray-500 font-sans">Power by PaperViz AI</p>
                     </div>
                 </div>
                 {/* Reset Button Removed Here */}
@@ -215,48 +299,37 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize }) => {
             </div>
 
             <div className="flex-1 px-8 pb-32 overflow-y-auto flex flex-col gap-6 pt-6">
-                {/* User Message */}
-                <div className="self-end max-w-[85%]">
-                    <div className="bg-white rounded-2xl rounded-tr-sm p-4 shadow-sm border border-gray-200 relative">
-                        <p className="text-sm md:text-base text-gray-800 leading-relaxed font-sans">
-                            你能根据这篇论文解释一下 Transformer 和 RNN 的主要区别吗？
-                        </p>
-                        <div className="absolute -right-2 -top-2 w-6 h-6 rounded-full bg-gray-100 flex items-center justify-center border border-white shadow-sm">
-                            <Icon name="person" className="text-[14px] text-gray-500" />
-                        </div>
-                    </div>
-                </div>
-
-                {/* AI Response */}
-                <div className="self-start max-w-[95%]">
-                    <div className="bg-[#FAF8F5] rounded-xl shadow-sm border border-[#e6e2df] overflow-hidden">
-                        <div className="px-5 py-3 border-b border-[#eaddd7] flex items-center gap-2 bg-[#f4efeb]">
-                            <Icon name="psychology" className="text-primary text-[18px] filled" />
-                            <span className="text-[10px] font-bold font-sans uppercase tracking-wider text-primary">PaperViz AI</span>
-                        </div>
-                        <div className="p-6">
-                            <p className="text-base text-gray-800 leading-7 font-display mb-4">
-                                作者提出了 <strong>Transformer</strong>，这是一种完全摒弃了递归（Recurrence），转而完全依赖注意力机制（Attention Mechanism）来绘制输入和输出之间全局依赖关系的模型架构。
-                            </p>
-                            <p className="text-base text-gray-800 leading-7 font-display">
-                                与按顺序处理数据（限制了并行化）的 RNN 不同，Transformer 使用<em>自注意力（Self-Attention）</em>将单个序列的不同位置联系起来，以计算序列的表示。
-                            </p>
-
-                            <div className="mt-6 pt-4 border-t border-dashed border-gray-300">
-                                <span className="text-[10px] font-bold font-sans uppercase text-gray-400 mb-2 block tracking-wide">引用来源 (References)</span>
-                                <div className="flex gap-3">
-                                    <div className="flex items-center gap-2 bg-white border border-gray-200 rounded-md p-1.5 pr-3 cursor-pointer hover:border-primary transition-colors">
-                                        <div className="w-6 h-8 bg-gray-100 border border-gray-200 rounded-sm"></div>
-                                        <div className="flex flex-col">
-                                            <span className="text-xs font-bold text-gray-700 font-sans">Page 2</span>
-                                            <span className="text-[9px] text-gray-400 font-sans">Intro...</span>
-                                        </div>
-                                    </div>
+                {messages.map((msg, idx) => (
+                    <div key={idx} className={`max-w-[85%] ${msg.role === 'user' ? 'self-end' : 'self-start max-w-[95%]'}`}>
+                        {msg.role === 'user' ? (
+                            <div className="bg-white rounded-2xl rounded-tr-sm p-4 shadow-sm border border-gray-200 relative">
+                                <p className="text-sm md:text-base text-gray-800 leading-relaxed font-sans">{msg.content}</p>
+                                <div className="absolute -right-2 -top-2 w-6 h-6 rounded-full bg-gray-100 flex items-center justify-center border border-white shadow-sm">
+                                    <Icon name="person" className="text-[14px] text-gray-500" />
                                 </div>
                             </div>
+                        ) : (
+                            <div className="bg-[#FAF8F5] rounded-xl shadow-sm border border-[#e6e2df] overflow-hidden">
+                                <div className="px-5 py-3 border-b border-[#eaddd7] flex items-center gap-2 bg-[#f4efeb]">
+                                    <Icon name="psychology" className="text-primary text-[18px] filled" />
+                                    <span className="text-[10px] font-bold font-sans uppercase tracking-wider text-primary">PaperViz AI</span>
+                                </div>
+                                <div className="p-6">
+                                    <p className="text-base text-gray-800 leading-7 font-display whitespace-pre-wrap">{msg.content}</p>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                ))}
+                {isChatLoading && (
+                    <div className="self-start max-w-[95%]">
+                        <div className="bg-[#FAF8F5] rounded-xl shadow-sm border border-[#e6e2df] p-4 flex items-center gap-2">
+                            <Icon name="sync" className="animate-spin text-primary" />
+                            <span className="text-sm text-gray-500">Thinking...</span>
                         </div>
                     </div>
-                </div>
+                )}
+                <div ref={messagesEndRef} />
             </div>
 
             {/* Input Area (Rounded Pill) */}
@@ -268,10 +341,18 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize }) => {
                         </div>
                         <input
                             type="text"
+                            value={inputValue}
+                            onChange={(e) => setInputValue(e.target.value)}
+                            onKeyDown={(e) => e.key === 'Enter' && handleSend()}
                             className="flex-1 bg-transparent border-none focus:ring-0 text-ink placeholder-gray-400 text-sm font-sans px-2"
                             placeholder="向 PaperViz 提问..."
+                            disabled={isChatLoading}
                         />
-                        <button className="bg-primary hover:bg-primary-dark text-white rounded-full px-5 py-2 text-sm font-bold transition-colors shadow-sm flex items-center gap-1.5 active:translate-y-px">
+                        <button
+                            onClick={handleSend}
+                            disabled={!inputValue.trim() || isChatLoading}
+                            className="bg-primary hover:bg-primary-dark disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-full px-5 py-2 text-sm font-bold transition-colors shadow-sm flex items-center gap-1.5 active:translate-y-px"
+                        >
                             <span>发送</span>
                             <Icon name="arrow_upward" className="text-base" />
                         </button>
@@ -288,21 +369,39 @@ export { InspirationNotesPanel } from './InspirationNotesPanel';
 
 // --- 4. BilingualPanel (双语透镜) ---
 export const BilingualPanel: React.FC<PanelProps> = ({ onMinimize }) => {
-    // Mock paragraphs
-    const paragraphs = [
-        {
-            en: "The dominant sequence transduction models are based on complex recurrent or convolutional neural networks that include an encoder and a decoder.",
-            zh: "主流的序列转导模型基于复杂的循环神经网络或卷积神经网络，包含一个编码器和一个解码器。"
-        },
-        {
-            en: "The best performing models also connect the encoder and decoder through an attention mechanism.",
-            zh: "性能最好的模型还通过注意力机制连接编码器和解码器。"
-        },
-        {
-            en: "We propose a new simple network architecture, the Transformer, based solely on attention mechanisms, dispensing with recurrence and convolutions entirely.",
-            zh: "我们提出了一种新的简单网络架构 Transformer，它完全基于注意力机制，彻底摒弃了循环和卷积。"
+    const { paperId } = useParams<{ paperId: string }>();
+    const [metadata, setMetadata] = useState<any[]>([]);
+    const [loading, setLoading] = useState(false);
+    const [translating, setTranslating] = useState(false);
+
+    // Fetch on mount
+    useEffect(() => {
+        if (!paperId) return;
+        setLoading(true);
+        fetchPaperMetadata(paperId)
+            .then(res => setMetadata((res.metadata || []).filter((s: any) => s.content))) // 仅展示有内容的章节
+            .catch(err => console.error(err))
+            .finally(() => setLoading(false));
+    }, [paperId]);
+
+    const handleTranslate = async () => {
+        if (!paperId || translating) return;
+        setTranslating(true);
+        try {
+            const res = await translatePaper(paperId);
+            if (res.success || res.translatedCount > 0) {
+                // Refresh
+                const metaRes = await fetchPaperMetadata(paperId);
+                setMetadata((metaRes.metadata || []).filter((s: any) => s.content));
+            }
+        } catch (err) {
+            console.error('Translation failed:', err);
+        } finally {
+            setTranslating(false);
         }
-    ];
+    };
+
+    const canTranslate = metadata.length > 0 && metadata.some((s: any) => !s.translation);
 
     return (
         <div className="flex flex-col h-full bg-background-light relative">
@@ -314,32 +413,60 @@ export const BilingualPanel: React.FC<PanelProps> = ({ onMinimize }) => {
                     </h2>
                     <p className="text-sm text-gray-500 mt-1 font-sans">Real-time translation alignment</p>
                 </div>
-                {onMinimize && (
-                    <button
-                        onClick={onMinimize}
-                        className="w-8 h-8 rounded-full bg-white border border-gray-200 shadow-sm hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-primary transition-colors"
-                        title="最小化功能区"
-                    >
-                        <Icon name="chevron_right" className="text-[18px]" />
-                    </button>
-                )}
+                <div className="flex items-center gap-2">
+                    {canTranslate && (
+                        <button
+                            onClick={handleTranslate}
+                            disabled={translating}
+                            className="text-sm text-primary hover:text-primary-dark font-bold px-3 py-1 rounded-full border border-primary/20 hover:bg-primary/5 transition-colors flex items-center gap-1"
+                        >
+                            {translating ? (
+                                <><Icon name="sync" className="animate-spin text-sm" /> 翻译中...</>
+                            ) : (
+                                <><Icon name="g_translate" className="text-sm" /> 开始翻译</>
+                            )}
+                        </button>
+                    )}
+                    {onMinimize && (
+                        <button
+                            onClick={onMinimize}
+                            className="w-8 h-8 rounded-full bg-white border border-gray-200 shadow-sm hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-primary transition-colors"
+                            title="最小化"
+                        >
+                            <Icon name="chevron_right" className="text-[18px]" />
+                        </button>
+                    )}
+                </div>
             </div>
             <div className="flex-1 overflow-y-auto p-6 space-y-6">
-                {paragraphs.map((p, idx) => (
-                    <div key={idx} className="group hover:bg-white hover:shadow-sm rounded-xl p-4 transition-all border border-transparent hover:border-gray-100">
-                        <p className="text-base text-ink font-display leading-relaxed mb-3 text-justify">{p.en}</p>
-                        <div className="pl-4 border-l-2 border-primary/20 group-hover:border-primary transition-colors">
-                            <p className="text-base text-gray-600 font-wenkai leading-relaxed text-justify">{p.zh}</p>
-                        </div>
+                {loading ? (
+                    <div className="flex justify-center p-8 text-gray-400">Loading...</div>
+                ) : metadata.length === 0 ? (
+                    <div className="text-center p-8 text-gray-400">
+                        <p>暂无内容，请等待解析完成或手动刷新</p>
                     </div>
-                ))}
+                ) : (
+                    metadata.map((section: any, idx: number) => (
+                        <div key={section.id || idx} className="group hover:bg-white hover:shadow-sm rounded-xl p-4 transition-all border border-transparent hover:border-gray-100">
+                            {section.section_title && (
+                                <h3 className="text-lg font-bold text-ink mb-2 font-display">{section.section_title}</h3>
+                            )}
+                            <p className="text-base text-ink font-display leading-relaxed mb-3 text-justify">{section.content}</p>
+                            {section.translation && (
+                                <div className="pl-4 border-l-2 border-primary/20 group-hover:border-primary transition-colors">
+                                    <p className="text-base text-gray-600 font-wenkai leading-relaxed text-justify">{section.translation}</p>
+                                </div>
+                            )}
+                        </div>
+                    ))
+                )}
             </div>
         </div>
     )
 }
 
 // --- 5. VisionPanel (论文视界) ---
-export const VisionPanel: React.FC = () => {
+export const VisionPanel: React.FC<PanelProps> = ({ onMinimize }) => {
     return (
         <div className="flex flex-col h-full bg-background-light relative">
             <div className="px-8 py-6 flex items-end justify-between z-10 shrink-0 border-b border-dashed border-[#e6e2df] bg-background-light/95 backdrop-blur sticky top-0">
@@ -350,6 +477,15 @@ export const VisionPanel: React.FC = () => {
                     </h2>
                     <p className="text-sm text-gray-500 mt-1 font-sans">Visual figures and tables</p>
                 </div>
+                {onMinimize && (
+                    <button
+                        onClick={onMinimize}
+                        className="w-8 h-8 rounded-full bg-white border border-gray-200 shadow-sm hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-primary transition-colors"
+                        title="最小化"
+                    >
+                        <Icon name="chevron_right" className="text-[18px]" />
+                    </button>
+                )}
             </div>
 
             <div className="flex-1 overflow-hidden relative flex flex-col items-center justify-center">

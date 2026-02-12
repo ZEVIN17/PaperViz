@@ -12,10 +12,10 @@ import { NextRequest } from 'next/server';
 import OpenAI from 'openai';
 import { createSupabaseAdmin } from '@/lib/supabase';
 
-// DashScope API 配置（兼容 OpenAI SDK）
+// DashScope/LLM API 配置（兼容 OpenAI SDK）
 const dashscopeClient = new OpenAI({
-    apiKey: process.env.DASHSCOPE_API_KEY,
-    baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    apiKey: process.env.LLM_API_KEY || process.env.DASHSCOPE_API_KEY,
+    baseURL: process.env.LLM_BASE_URL || 'https://dashscope.aliyuncs.com/compatible-mode/v1',
 });
 
 // 请求体类型定义
@@ -65,7 +65,22 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        if (paper.status !== 'ready' || !paper.full_text) {
+        let fullText = paper.full_text;
+
+        // 如果 full_text 为空但状态已就绪（如 Demo 论文），尝试从 metadata 构建
+        if (!fullText && paper.status === 'ready') {
+            const { data: sections } = await supabase
+                .from('paper_metadata')
+                .select('content')
+                .eq('paper_id', body.paperId)
+                .order('sort_order', { ascending: true });
+
+            if (sections && sections.length > 0) {
+                fullText = sections.map(s => s.content).join('\n\n');
+            }
+        }
+
+        if (!fullText) {
             return new Response(
                 JSON.stringify({ error: '论文文本尚未就绪，请等待 OCR 处理完成' }),
                 { status: 400, headers: { 'Content-Type': 'application/json' } }
@@ -73,7 +88,7 @@ export async function POST(request: NextRequest) {
         }
 
         // 构建消息历史
-        const systemPrompt = SYSTEM_PROMPT_TEMPLATE.replace('{full_text}', paper.full_text);
+        const systemPrompt = SYSTEM_PROMPT_TEMPLATE.replace('{full_text}', fullText);
         const messages: OpenAI.ChatCompletionMessageParam[] = [
             { role: 'system', content: systemPrompt },
         ];
@@ -88,9 +103,9 @@ export async function POST(request: NextRequest) {
         // 添加当前问题
         messages.push({ role: 'user', content: body.question });
 
-        // 调用 Qwen-Plus API（流式）
+        // 调用 LLM API（流式）
         const stream = await dashscopeClient.chat.completions.create({
-            model: 'qwen-plus-2025-01-01',
+            model: process.env.LLM_MODEL || 'qwen-plus',
             messages,
             stream: true,
             max_tokens: 4096,
@@ -139,14 +154,3 @@ export async function POST(request: NextRequest) {
     }
 }
 
-// 处理 OPTIONS 请求（CORS 预检）
-export async function OPTIONS() {
-    return new Response(null, {
-        status: 204,
-        headers: {
-            'Access-Control-Allow-Origin': '*',
-            'Access-Control-Allow-Methods': 'POST, OPTIONS',
-            'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-        },
-    });
-}

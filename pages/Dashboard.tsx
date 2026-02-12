@@ -1,9 +1,10 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { Logo } from '../components/Logo';
 import { Paper } from '../types';
 import { supabase } from '../lib/supabase';
+import { fetchPapers, uploadPaper, updatePaper, deletePaper, restorePaper, PaperRecord, fetchProjects, createProject, updateProject, deleteProject, Project } from '../lib/api';
 
 // Color Palette Definition
 const COLOR_OPTIONS = [
@@ -44,7 +45,12 @@ const Dashboard: React.FC = () => {
     const navigate = useNavigate();
     const searchInputRef = useRef<HTMLInputElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
-    const searchContainerRef = useRef<HTMLDivElement>(null); // Ref for detecting clicks outside search
+    const searchContainerRef = useRef<HTMLDivElement>(null);
+
+    // --- 用户认证 State ---
+    const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+    const [isLoadingPapers, setIsLoadingPapers] = useState(true);
+    const [uploadProgress, setUploadProgress] = useState<string | null>(null);
 
     // --- Global State ---
     const [activeFolderId, setActiveFolderId] = useState<string | null>(null);
@@ -54,7 +60,7 @@ const Dashboard: React.FC = () => {
     // Temporary state for editing in modal
     const [tempProfile, setTempProfile] = useState<UserProfile>(DEFAULT_PROFILE);
 
-    // Load profile from local storage on mount
+    // 加载用户认证信息和个人资料
     useEffect(() => {
         const stored = localStorage.getItem('paperVizUser');
         if (stored) {
@@ -64,7 +70,74 @@ const Dashboard: React.FC = () => {
                 console.error("Failed to parse user profile", e);
             }
         }
+
+        // 获取当前登录用户 ID
+        supabase.auth.getSession().then(({ data: { session } }) => {
+            if (session?.user) {
+                setCurrentUserId(session.user.id);
+                // 用认证邮箱更新 profile 显示
+                setUserProfile(prev => ({
+                    ...prev,
+                    email: session.user.email || prev.email,
+                }));
+            }
+        });
     }, []);
+
+    // 从后端加载论文列表
+    const loadPapers = useCallback(async () => {
+        if (!currentUserId) return;
+        setIsLoadingPapers(true);
+        try {
+            // 并行加载活跃论文和已删除论文，减少等待时间
+            const [activeRes, deletedRes] = await Promise.all([
+                fetchPapers({ userId: currentUserId }),
+                fetchPapers({ userId: currentUserId, includeDeleted: true }),
+            ]);
+
+            // 映射活跃论文
+            const mappedPapers: ArchivePaper[] = activeRes.papers.map(p => ({
+                id: p.id,
+                title: p.title || p.filename.replace('.pdf', ''),
+                authors: p.authors || '',
+                year: p.year || new Date().getFullYear(),
+                type: 'PDF',
+                coverStyle: 'standard' as const,
+                progress: p.progress || 0,
+                folderId: p.project_id || undefined,
+                themeId: 'default',
+                _status: p.status,
+                _fileUrl: p.file_url,
+            }));
+            setArchivePapers(mappedPapers);
+
+            // 映射已删除论文（回收站）
+            const deletedOnly = deletedRes.papers.filter(p => p.deleted_at);
+            const mappedDeleted: DeletedPaper[] = deletedOnly.map(p => ({
+                id: p.id,
+                title: p.title || p.filename.replace('.pdf', ''),
+                authors: p.authors || '',
+                year: p.year || new Date().getFullYear(),
+                type: 'PDF',
+                coverStyle: 'standard' as const,
+                progress: p.progress || 0,
+                folderId: p.project_id || undefined,
+                themeId: 'default',
+                deletedAt: new Date(p.deleted_at!).toLocaleDateString(),
+            }));
+            setDeletedPapers(mappedDeleted);
+        } catch (err) {
+            console.error('加载论文列表失败:', err);
+        } finally {
+            setIsLoadingPapers(false);
+        }
+    }, [currentUserId]);
+
+    useEffect(() => {
+        loadPapers();
+    }, [loadPapers]);
+
+
 
     // 处理 URL 参数（例如重置密码后跳转到账号与安全页面）
     const [searchParams] = useSearchParams();
@@ -146,40 +219,53 @@ const Dashboard: React.FC = () => {
     const [searchQuery, setSearchQuery] = useState('');
     const [isSearchFocused, setIsSearchFocused] = useState(false);
 
-    // Folders State - 欢迎文件夹
-    const [folders, setFolders] = useState([
-        {
-            id: 'welcome',
-            title: '欢迎来到PaperViz',
-            subtitle: '开始你的论文阅读之旅',
-            itemCount: 1,
-            progress: 0,
-            // 使用经典的图书馆绿色
-            gradientFrom: '#354F42',
-            gradientTo: '#2a3f35',
-            borderColor: '#1f2f27',
-            textColor: '#171412',
-            themeId: 'green'
-        }
-    ]);
+    // Folders State
+    const [folders, setFolders] = useState<any[]>([]);
 
-    // 初始论文 - Attention Is All You Need（Transformer 经典论文）
-    const [archivePapers, setArchivePapers] = useState<ArchivePaper[]>([
-        {
-            id: 'transformer',
-            title: 'Attention Is All You Need',
-            authors: 'Vaswani, Shazeer, Parmar et al.',
-            year: 2017,
-            type: 'PDF',
-            coverStyle: 'standard',
-            progress: 0,
-            themeId: 'green',
-            folderId: 'welcome'
-        },
-    ]);
+    // 论文列表（从后端加载）
+    const [archivePapers, setArchivePapers] = useState<ArchivePaper[]>([]);
 
     // Deleted Papers State
     const [deletedPapers, setDeletedPapers] = useState<DeletedPaper[]>([]);
+
+    // Load projects from backend
+    const loadProjects = useCallback(async () => {
+        if (!currentUserId) return;
+        try {
+            const { projects } = await fetchProjects(currentUserId);
+            // Map API projects to UI folders
+            const mappedFolders = projects.map(p => {
+                const colorOpt = COLOR_OPTIONS.find(c => c.hex === p.color) || COLOR_OPTIONS[6];
+                return {
+                    id: p.id,
+                    title: p.title,
+                    subtitle: p.subtitle || '',
+                    itemCount: 0, // Will be updated by useEffect
+                    progress: 0,
+                    gradientFrom: colorOpt.hex,
+                    gradientTo: colorOpt.gradientTo,
+                    borderColor: colorOpt.border,
+                    textColor: '#171412',
+                    themeId: 'custom'
+                };
+            });
+            setFolders(mappedFolders);
+        } catch (err) {
+            console.error('Failed to load projects', err);
+        }
+    }, [currentUserId]);
+
+    useEffect(() => {
+        loadProjects();
+    }, [loadProjects]);
+
+    // Update folder item counts when papers change
+    useEffect(() => {
+        setFolders(prev => prev.map(f => ({
+            ...f,
+            itemCount: archivePapers.filter(p => p.folderId === f.id).length
+        })));
+    }, [archivePapers]);
 
     const activeFolder = folders.find(f => f.id === activeFolderId);
     // Filter papers for the current view
@@ -206,7 +292,7 @@ const Dashboard: React.FC = () => {
         );
 
     const handleSearchSelect = (paperId: string) => {
-        navigate('/reader');
+        navigate(`/reader/${paperId}`);
         setSearchQuery('');
         setIsSearchFocused(false);
     };
@@ -337,62 +423,96 @@ const Dashboard: React.FC = () => {
         setIsProjectModalOpen(true);
     };
 
-    const handleSaveProject = (e: React.FormEvent) => {
+    const handleSaveProject = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (projectModalMode === 'create') {
-            const newFolderItem = {
-                id: `folder-${Date.now()}`,
-                title: projectFormData.title || '未命名项目',
-                subtitle: projectFormData.subtitle,
-                itemCount: 0,
-                progress: 0,
-                gradientFrom: projectFormData.color.hex,
-                gradientTo: projectFormData.color.gradientTo,
-                borderColor: projectFormData.color.border,
-                textColor: '#171412',
-                themeId: 'custom'
-            };
-            setFolders([...folders, newFolderItem]);
-        } else if (projectModalMode === 'edit' && editingProjectId) {
-            setFolders(folders.map(folder => {
-                if (folder.id === editingProjectId) {
-                    return {
-                        ...folder,
-                        title: projectFormData.title,
-                        subtitle: projectFormData.subtitle,
-                        gradientFrom: projectFormData.color.hex,
-                        gradientTo: projectFormData.color.gradientTo,
-                        borderColor: projectFormData.color.border,
-                    };
-                }
-                return folder;
-            }));
+        if (!currentUserId) return;
+
+        try {
+            if (projectModalMode === 'create') {
+                const { project } = await createProject({
+                    userId: currentUserId,
+                    title: projectFormData.title || '未命名项目',
+                    subtitle: projectFormData.subtitle,
+                    color: projectFormData.color.hex
+                });
+
+                // Add to local state
+                const colorOpt = COLOR_OPTIONS.find(c => c.hex === project.color) || COLOR_OPTIONS[6];
+                const newFolderItem = {
+                    id: project.id,
+                    title: project.title,
+                    subtitle: project.subtitle || '',
+                    itemCount: 0,
+                    progress: 0,
+                    gradientFrom: colorOpt.hex,
+                    gradientTo: colorOpt.gradientTo,
+                    borderColor: colorOpt.border,
+                    textColor: '#171412',
+                    themeId: 'custom'
+                };
+                setFolders(prev => [newFolderItem, ...prev]);
+
+            } else if (projectModalMode === 'edit' && editingProjectId) {
+                const { project } = await updateProject(editingProjectId, {
+                    title: projectFormData.title,
+                    subtitle: projectFormData.subtitle,
+                    color: projectFormData.color.hex
+                });
+
+                // Update local state
+                setFolders(prev => prev.map(folder => {
+                    if (folder.id === editingProjectId) {
+                        const colorOpt = COLOR_OPTIONS.find(c => c.hex === project.color) || COLOR_OPTIONS[6];
+                        return {
+                            ...folder,
+                            title: project.title,
+                            subtitle: project.subtitle || '',
+                            gradientFrom: colorOpt.hex,
+                            gradientTo: colorOpt.gradientTo,
+                            borderColor: colorOpt.border,
+                        };
+                    }
+                    return folder;
+                }));
+            }
+
+            setIsProjectModalOpen(false);
+            setProjectFormData({ title: '', subtitle: '', color: COLOR_OPTIONS[6] });
+
+        } catch (err: any) {
+            console.error('Failed to save project', err);
+            alert(`保存项目失败: ${err.message || 'Unknown error'}`);
         }
-        setIsProjectModalOpen(false);
-        setProjectFormData({ title: '', subtitle: '', color: COLOR_OPTIONS[6] });
     };
 
-    const handleDeleteProject = () => {
+    const handleDeleteProject = async () => {
         if (!isProjectDeleteConfirming) {
             setIsProjectDeleteConfirming(true);
             return;
         }
 
         if (editingProjectId) {
-            // Remove folder
-            setFolders(folders.filter(f => f.id !== editingProjectId));
+            try {
+                await deleteProject(editingProjectId);
 
-            // Remove folder association from papers, but keep the papers
-            setArchivePapers(archivePapers.map(p => {
-                if (p.folderId === editingProjectId) {
-                    return { ...p, folderId: undefined };
-                }
-                return p;
-            }));
+                // Remove folder locally
+                setFolders(prev => prev.filter(f => f.id !== editingProjectId));
 
-            setIsProjectModalOpen(false);
-            setEditingProjectId(null);
-            setIsProjectDeleteConfirming(false);
+                // Update papers locally (unassign folder)
+                setArchivePapers(prev => prev.map(p => {
+                    if (p.folderId === editingProjectId) {
+                        return { ...p, folderId: undefined };
+                    }
+                    return p;
+                }));
+
+                setIsProjectModalOpen(false);
+                setEditingProjectId(null);
+                setIsProjectDeleteConfirming(false);
+            } catch (err: any) {
+                console.error('Failed to delete project', err);
+                alert(`删除项目失败: ${err.message || 'Unknown error'}`);
+            }
         }
     };
 
@@ -419,24 +539,51 @@ const Dashboard: React.FC = () => {
         }
     };
 
-    const handleSaveNewPaper = (e: React.FormEvent) => {
+    const handleSaveNewPaper = async (e: React.FormEvent) => {
         e.preventDefault();
-        const newPaper: ArchivePaper = {
-            id: `paper-${Date.now()}`,
-            title: createPaperFormData.title,
-            // Map subtitle to authors. If empty, it stays empty.
-            authors: createPaperFormData.subtitle || '',
-            year: new Date().getFullYear(),
-            type: 'PDF',
-            coverStyle: 'standard',
-            progress: 0,
-            // Use selected folder from form data
-            folderId: createPaperFormData.folderId || undefined,
-            themeId: 'default'
-        };
 
-        setArchivePapers([newPaper, ...archivePapers]);
-        setIsCreatePaperModalOpen(false);
+        if (!currentUserId) {
+            alert('请先登录');
+            return;
+        }
+
+        // 如果有文件，走完整上传流程
+        if (createPaperFormData.file) {
+            try {
+                setUploadProgress('正在准备上传...');
+                await uploadPaper({
+                    file: createPaperFormData.file,
+                    userId: currentUserId,
+                    title: createPaperFormData.title || undefined,
+                    authors: createPaperFormData.subtitle || undefined,
+                    projectId: createPaperFormData.folderId || undefined,
+                    onProgress: (stage) => setUploadProgress(stage),
+                });
+                setUploadProgress(null);
+                setIsCreatePaperModalOpen(false);
+                // 重新加载论文列表
+                await loadPapers();
+            } catch (err: any) {
+                console.error('上传论文失败:', err);
+                setUploadProgress(null);
+                alert(`上传失败: ${err.message}`);
+            }
+        } else {
+            // 无文件时仅创建本地占位（兼容旧逻辑）
+            const newPaper: ArchivePaper = {
+                id: `paper-${Date.now()}`,
+                title: createPaperFormData.title,
+                authors: createPaperFormData.subtitle || '',
+                year: new Date().getFullYear(),
+                type: 'PDF',
+                coverStyle: 'standard',
+                progress: 0,
+                folderId: createPaperFormData.folderId || undefined,
+                themeId: 'default'
+            };
+            setArchivePapers([newPaper, ...archivePapers]);
+            setIsCreatePaperModalOpen(false);
+        }
     };
 
     const handleOpenEditPaperModal = (e: React.MouseEvent, paper: ArchivePaper) => {
@@ -451,38 +598,56 @@ const Dashboard: React.FC = () => {
         setIsEditPaperModalOpen(true);
     };
 
-    const handleSaveEditPaper = (e: React.FormEvent) => {
+    const handleSaveEditPaper = async (e: React.FormEvent) => {
         e.preventDefault();
-        setArchivePapers(prev => prev.map(p => {
-            if (p.id === editPaperFormData.id) {
-                return {
-                    ...p,
-                    title: editPaperFormData.title,
-                    authors: editPaperFormData.subtitle,
-                    folderId: editPaperFormData.folderId || undefined // Update folder
-                };
-            }
-            return p;
-        }));
+        try {
+            const folderId = editPaperFormData.folderId;
+            const isUUID = folderId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(folderId);
+            await updatePaper(editPaperFormData.id, {
+                title: editPaperFormData.title,
+                authors: editPaperFormData.subtitle,
+                project_id: isUUID ? folderId : null,
+            });
+            // 本地同步更新
+            setArchivePapers(prev => prev.map(p => {
+                if (p.id === editPaperFormData.id) {
+                    return {
+                        ...p,
+                        title: editPaperFormData.title,
+                        authors: editPaperFormData.subtitle,
+                        folderId: editPaperFormData.folderId || undefined
+                    };
+                }
+                return p;
+            }));
+        } catch (err) {
+            console.error('更新论文失败:', err);
+        }
         setIsEditPaperModalOpen(false);
     };
 
-    const handleDeletePaperFromModal = () => {
+    const handleDeletePaperFromModal = async () => {
         if (!isPaperDeleteConfirming) {
             setIsPaperDeleteConfirming(true);
             return;
         }
 
-        // Find paper to delete
-        const paperToDelete = archivePapers.find(p => p.id === editPaperFormData.id);
-        if (paperToDelete) {
-            const paperWithTimestamp = {
-                ...paperToDelete,
-                deletedAt: new Date().toLocaleDateString()
-            };
+        try {
+            // 调用后端软删除 API
+            await deletePaper(editPaperFormData.id);
 
-            setDeletedPapers(prev => [...prev, paperWithTimestamp]);
-            setArchivePapers(prev => prev.filter(p => p.id !== editPaperFormData.id));
+            // 本地同步更新
+            const paperToDelete = archivePapers.find(p => p.id === editPaperFormData.id);
+            if (paperToDelete) {
+                const paperWithTimestamp = {
+                    ...paperToDelete,
+                    deletedAt: new Date().toLocaleDateString()
+                };
+                setDeletedPapers(prev => [...prev, paperWithTimestamp]);
+                setArchivePapers(prev => prev.filter(p => p.id !== editPaperFormData.id));
+            }
+        } catch (err) {
+            console.error('删除论文失败:', err);
         }
 
         setIsEditPaperModalOpen(false);
@@ -517,53 +682,96 @@ const Dashboard: React.FC = () => {
         setIsBatchDeleteConfirming(false);
     };
 
-    const handleRestore = (paper: DeletedPaper) => {
-        setDeletedPapers(prev => prev.filter(p => p.id !== paper.id));
-        const folderExists = folders.some(f => f.id === paper.folderId);
-        const restoredPaper: ArchivePaper = {
-            ...paper,
-            folderId: folderExists ? paper.folderId : undefined
-        };
-        setArchivePapers(prev => [...prev, restoredPaper]);
+    const handleRestore = async (paper: DeletedPaper) => {
+        try {
+            await restorePaper(paper.id);
+            setDeletedPapers(prev => prev.filter(p => p.id !== paper.id));
+            const folderExists = folders.some(f => f.id === paper.folderId);
+            const restoredPaper: ArchivePaper = {
+                ...paper,
+                folderId: folderExists ? paper.folderId : undefined
+            };
+            setArchivePapers(prev => [...prev, restoredPaper]);
+        } catch (err) {
+            console.error('恢复论文失败:', err);
+        }
     };
 
-    const handlePermanentDelete = (id: string) => {
-        setDeletedPapers(prev => prev.filter(p => p.id !== id));
+    const handlePermanentDelete = async (id: string) => {
+        try {
+            await deletePaper(id, true);
+            setDeletedPapers(prev => prev.filter(p => p.id !== id));
+        } catch (err) {
+            console.error('永久删除论文失败:', err);
+        }
     };
 
-    const handleEmptyTrash = () => {
+    const handleEmptyTrash = async () => {
         if (isEmptyTrashConfirming) {
-            setDeletedPapers([]);
+            // 批量永久删除所有回收站论文
+            try {
+                await Promise.all(
+                    deletedPapers.map(paper => deletePaper(paper.id, true))
+                );
+                setDeletedPapers([]);
+            } catch (err) {
+                console.error('清空回收站失败:', err);
+                alert('清空回收站失败，请稍后重试');
+            }
             setIsEmptyTrashConfirming(false);
         } else {
             setIsEmptyTrashConfirming(true);
             setTimeout(() => {
-                setIsEmptyTrashConfirming(prev => false);
+                setIsEmptyTrashConfirming(false);
             }, 4000);
         }
     };
 
-    const handleMovePapers = (targetFolderId: string) => {
-        setArchivePapers(prev => prev.map(p => {
-            if (selectedPaperIds.has(p.id)) {
-                return { ...p, folderId: targetFolderId };
-            }
-            return p;
-        }));
+    const handleMovePapers = async (targetFolderId: string) => {
+        // 批量更新论文的 project_id
+        try {
+            await Promise.all(
+                Array.from(selectedPaperIds).map(paperId =>
+                    updatePaper(paperId, { project_id: targetFolderId })
+                )
+            );
+            // 前端同步更新
+            setArchivePapers(prev => prev.map(p => {
+                if (selectedPaperIds.has(p.id)) {
+                    return { ...p, folderId: targetFolderId };
+                }
+                return p;
+            }));
+        } catch (err) {
+            console.error('移动论文失败:', err);
+            alert('移动论文失败，请稍后重试');
+        }
         setIsMoveModalOpen(false);
         setIsSelectionMode(false);
         setSelectedPaperIds(new Set());
     };
 
-    const handleAddPapers = () => {
+    const handleAddPapers = async () => {
         if (!activeFolderId) return;
 
-        setArchivePapers(prev => prev.map(p => {
-            if (papersToAddSelected.has(p.id)) {
-                return { ...p, folderId: activeFolderId };
-            }
-            return p;
-        }));
+        // 批量更新论文的 project_id
+        try {
+            await Promise.all(
+                Array.from(papersToAddSelected).map(paperId =>
+                    updatePaper(paperId, { project_id: activeFolderId })
+                )
+            );
+            // 前端同步更新
+            setArchivePapers(prev => prev.map(p => {
+                if (papersToAddSelected.has(p.id)) {
+                    return { ...p, folderId: activeFolderId };
+                }
+                return p;
+            }));
+        } catch (err) {
+            console.error('添加论文失败:', err);
+            alert('添加论文失败，请稍后重试');
+        }
 
         setIsAddModalOpen(false);
         setPapersToAddSelected(new Set());
@@ -843,15 +1051,7 @@ const Dashboard: React.FC = () => {
             50% { transform: rotate(1deg); }
         }
 
-        .bookmark-thread {
-          transform-origin: top center;
-          animation: subtleBreathing 6s ease-in-out infinite; 
-        }
-        
-        /* Apply inertia lag when the parent group is hovered */
-        .group:hover .bookmark-thread {
-          animation: inertiaLag 0.8s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
-        }
+
       `}</style>
 
             {/* Texture Overlay */}
@@ -1067,7 +1267,7 @@ const Dashboard: React.FC = () => {
                                         key={paper.id}
                                         onClick={(e) => {
                                             if (isSelectionMode) togglePaperSelection(e, paper.id);
-                                            else navigate('/reader');
+                                            else navigate(`/reader/${paper.id}`);
                                         }}
                                         className={`group relative aspect-[3/4] ${getPaperStyle()} rounded-r-lg rounded-l-[2px] shadow-[2px_4px_16px_rgba(0,0,0,0.08)] transform transition-all duration-300 border-l-[6px] overflow-hidden flex flex-col
                                     ${isSelectionMode && selectedPaperIds.has(paper.id) ? 'scale-95 ring-4 ring-offset-2 ring-primary/40' : 'hover:-translate-y-[5px] hover:shadow-[0_12px_24px_rgba(0,0,0,0.1)]'}
@@ -1089,15 +1289,7 @@ const Dashboard: React.FC = () => {
                                             </button>
                                         )}
 
-                                        <div
-                                            className="absolute right-6 top-0 w-[4px] bg-accent z-20 shadow-[1px_1px_3px_rgba(0,0,0,0.2)] bookmark-thread rounded-b-sm"
-                                            style={{
-                                                height: `${paper.progress}%`
-                                                // Bookmark color is now unified to bg-accent (#BC4749)
-                                            }}
-                                        >
-                                            <div className="absolute -bottom-1 -left-[1px] w-[6px] h-[6px] rounded-full bg-[#8B3A3C] shadow-sm"></div>
-                                        </div>
+
 
                                         <div className="p-6 h-full flex flex-col relative z-0">
                                             <div className="absolute inset-0 bg-paper-noise opacity-50 pointer-events-none mix-blend-multiply"></div>
@@ -1281,7 +1473,7 @@ const Dashboard: React.FC = () => {
                                             key={paper.id}
                                             onClick={(e) => {
                                                 if (isSelectionMode) togglePaperSelection(e, paper.id);
-                                                else navigate('/reader');
+                                                else navigate(`/reader/${paper.id}`);
                                             }}
                                             className={`group relative aspect-[3/4] ${styleClass} rounded-r-lg rounded-l-[2px] shadow-[2px_4px_16px_rgba(0,0,0,0.08)] transform transition-all duration-300 border-l-[6px] overflow-hidden flex flex-col
                                     ${isSelectionMode && selectedPaperIds.has(paper.id) ? 'scale-95 ring-4 ring-offset-2 ring-primary/40' : 'hover:-translate-y-[5px] hover:shadow-[0_12px_24px_rgba(160,82,45,0.15)]'}
@@ -1303,12 +1495,7 @@ const Dashboard: React.FC = () => {
                                                 </button>
                                             )}
 
-                                            <div
-                                                className="absolute right-6 top-0 w-[4px] bg-accent z-20 shadow-[1px_1px_3px_rgba(0,0,0,0.2)] bookmark-thread rounded-b-sm"
-                                                style={{ height: `${paper.progress}%` }}
-                                            >
-                                                <div className="absolute -bottom-1 -left-[1px] w-[6px] h-[6px] rounded-full bg-[#8B3A3C] shadow-sm"></div>
-                                            </div>
+
 
                                             <div className="p-6 h-full flex flex-col relative z-0">
                                                 <div className="absolute inset-0 bg-paper-noise opacity-50 pointer-events-none mix-blend-multiply"></div>

@@ -59,11 +59,16 @@ export async function POST(request: NextRequest) {
 
         // 在数据库中创建论文记录
         const supabase = createSupabaseAdmin();
+
+        // 验证 projectId 是否为合法 UUID（防止前端传入本地 folder ID 如 'welcome'）
+        const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        const validProjectId = body.projectId && UUID_REGEX.test(body.projectId) ? body.projectId : null;
+
         const { data: paper, error: dbError } = await supabase
             .from('papers')
             .insert({
                 user_id: body.userId,
-                project_id: body.projectId || null,
+                project_id: validProjectId,
                 file_url: publicUrl,
                 filename: body.filename,
                 status: 'uploading',

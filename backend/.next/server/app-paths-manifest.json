@@ -1,0 +1,4 @@
+{
+  "/api/notes/route": "app/api/notes/route.js",
+  "/api/papers/[id]/metadata/route": "app/api/papers/[id]/metadata/route.js"
+}

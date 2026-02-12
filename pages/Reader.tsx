@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { Logo } from '../components/Logo';
 import { ReaderMode } from '../types';
 import { supabase } from '../lib/supabase';
+import { fetchPaper, PaperRecord } from '../lib/api';
 import {
     StudyAssistantPanel,
     InspirationNotesPanel,
@@ -29,15 +30,49 @@ const DEFAULT_PROFILE: UserProfile = {
 
 const Reader: React.FC = () => {
     const navigate = useNavigate();
+    const { paperId } = useParams<{ paperId: string }>();
     const [activeMode, setActiveMode] = useState<ReaderMode>(ReaderMode.BILINGUAL);
 
     // 功能区最小化状态
     const [isRightPanelMinimized, setIsRightPanelMinimized] = useState(false);
 
+    // 论文数据状态
+    const [paperData, setPaperData] = useState<PaperRecord | null>(null);
+    const [isLoadingPaper, setIsLoadingPaper] = useState(true);
+    const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
+    // 获取当前用户
+    useEffect(() => {
+        supabase.auth.getUser().then(({ data: { user } }) => {
+            if (user) {
+                setCurrentUserId(user.id);
+            }
+        });
+    }, []);
 
-    // PDF 文件路径（后续可从路由参数或 props 获取）
-    const pdfUrl = '/papers/Attention is all you need.pdf';
+    // PDF 文件路径：优先使用后端返回的 file_url，否则回退到本地演示文件
+    const pdfUrl = paperData?.file_url || '/papers/Attention is all you need.pdf';
+    const paperTitle = paperData?.title || paperData?.filename?.replace('.pdf', '') || 'Attention Is All You Need';
+
+    // 加载论文数据
+    useEffect(() => {
+        if (!paperId) {
+            setIsLoadingPaper(false);
+            return;
+        }
+
+        setIsLoadingPaper(true);
+        fetchPaper(paperId)
+            .then(({ paper }) => {
+                setPaperData(paper);
+            })
+            .catch(err => {
+                console.error('加载论文失败:', err);
+            })
+            .finally(() => {
+                setIsLoadingPaper(false);
+            });
+    }, [paperId]);
 
     // --- Quote Interactivity ---
     const notesPanelRef = useRef<InspirationNotesPanelRef>(null);
@@ -399,6 +434,8 @@ const Reader: React.FC = () => {
                 <InspirationNotesPanel
                     ref={notesPanelRef}
                     onMinimize={handleMinimize}
+                    paperId={paperId}
+                    userId={currentUserId || undefined}
                 />
             );
             case ReaderMode.BILINGUAL: return <BilingualPanel onMinimize={handleMinimize} />;
@@ -427,7 +464,7 @@ const Reader: React.FC = () => {
                     <div className="hidden md:flex items-center gap-2 ml-4 pl-4 border-l border-gray-200">
                         <span className="text-sm text-gray-500 font-medium font-sans cursor-pointer hover:text-primary" onClick={() => navigate('/dashboard')}>工作台</span>
                         <Icon name="chevron_right" className="text-[14px] text-gray-400" />
-                        <span className="text-sm text-primary font-bold truncate max-w-[300px] font-display">Attention Is All You Need</span>
+                        <span className="text-sm text-primary font-bold truncate max-w-[300px] font-display">{paperTitle}</span>
                     </div>
                 </div>
 

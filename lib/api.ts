@@ -1,0 +1,439 @@
+/**
+ * PaperViz 前端 API 客户端
+ * 统一管理所有后端 API 调用
+ */
+
+// 后端 API 基础 URL
+const API_BASE = (import.meta as any).env.VITE_API_BASE_URL || 'http://localhost:3001';
+
+// UUID 格式验证（防止本地 folderId 如 'welcome' 被发送到后端）
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function isValidUUID(id: string | undefined | null): boolean {
+    return !!id && UUID_REGEX.test(id);
+}
+
+// 通用请求封装
+async function apiRequest<T>(
+    path: string,
+    options: RequestInit = {}
+): Promise<T> {
+    const url = `${API_BASE}${path}`;
+    const response = await fetch(url, {
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            ...options.headers,
+        },
+    });
+
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || `API 请求失败: ${response.status}`);
+    }
+
+    return response.json();
+}
+
+// ============================================
+// 论文相关 API
+// ============================================
+
+/**
+ * 项目类型定义
+ */
+export interface Project {
+    id: string;
+    user_id: string;
+    title: string;
+    subtitle?: string;
+    color: string;
+    created_at: string;
+    updated_at: string;
+}
+
+/**
+ * 获取用户项目列表
+ */
+export async function fetchProjects(userId: string): Promise<{ projects: Project[] }> {
+    return apiRequest(`/api/projects?userId=${userId}`);
+}
+
+/**
+ * 创建新项目
+ */
+export async function createProject(data: {
+    userId: string;
+    title: string;
+    subtitle?: string;
+    color?: string
+}): Promise<{ project: Project }> {
+    return apiRequest('/api/projects', {
+        method: 'POST',
+        body: JSON.stringify(data)
+    });
+}
+
+/**
+ * 更新项目信息
+ */
+export async function updateProject(
+    projectId: string,
+    data: Partial<Pick<Project, 'title' | 'subtitle' | 'color'>>
+): Promise<{ project: Project }> {
+    return apiRequest(`/api/projects/${projectId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(data)
+    });
+}
+
+/**
+ * 删除项目
+ */
+export async function deleteProject(projectId: string, userId?: string): Promise<{ success: boolean }> {
+    const qs = userId ? `?userId=${userId}` : '';
+    return apiRequest(`/api/projects/${projectId}${qs}`, {
+        method: 'DELETE'
+    });
+}
+
+/**
+ * 论文类型定义（与后端一致）
+ */
+
+export interface PaperRecord {
+    id: string;
+    project_id: string | null;
+    user_id: string;
+    file_url: string;
+    filename: string;
+    title: string | null;
+    full_text: string | null;
+    status: 'uploading' | 'processing' | 'ready' | 'failed';
+    authors: string | null;
+    year: number | null;
+    progress: number;
+    deleted_at: string | null;
+    created_at: string;
+    updated_at: string;
+}
+
+/**
+ * 获取论文列表
+ */
+export async function fetchPapers(params: {
+    userId: string;
+    projectId?: string;
+    status?: string;
+    includeDeleted?: boolean;
+}): Promise<{ papers: PaperRecord[] }> {
+    const searchParams = new URLSearchParams();
+    searchParams.set('userId', params.userId);
+    if (params.projectId) searchParams.set('projectId', params.projectId);
+    if (params.status) searchParams.set('status', params.status);
+    if (params.includeDeleted) searchParams.set('includeDeleted', 'true');
+
+    return apiRequest(`/api/papers?${searchParams.toString()}`);
+}
+
+/**
+ * 获取单篇论文详情
+ */
+export async function fetchPaper(
+    paperId: string,
+    options?: { includeMetadata?: boolean }
+): Promise<{ paper: PaperRecord; metadata?: any[]; figures?: any[] }> {
+    const searchParams = new URLSearchParams();
+    if (options?.includeMetadata) searchParams.set('includeMetadata', 'true');
+    const qs = searchParams.toString();
+    return apiRequest(`/api/papers/${paperId}${qs ? `?${qs}` : ''}`);
+}
+
+/**
+ * 更新论文信息
+ */
+export async function updatePaper(
+    paperId: string,
+    data: Partial<Pick<PaperRecord, 'title' | 'authors' | 'year' | 'status' | 'progress' | 'project_id' | 'deleted_at'>>
+): Promise<{ paper: PaperRecord }> {
+    return apiRequest(`/api/papers/${paperId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+    });
+}
+
+/**
+ * 删除论文
+ */
+export async function deletePaper(
+    paperId: string,
+    permanent: boolean = false
+): Promise<{ success: boolean; message: string }> {
+    const qs = permanent ? '?permanent=true' : '';
+    return apiRequest(`/api/papers/${paperId}${qs}`, {
+        method: 'DELETE',
+    });
+}
+
+/**
+ * 恢复已删除的论文（清除 deleted_at）
+ */
+export async function restorePaper(paperId: string): Promise<{ paper: PaperRecord }> {
+    return updatePaper(paperId, { deleted_at: null as any });
+}
+
+// ============================================
+// 文件上传相关 API
+// ============================================
+
+/**
+ * 获取预签名上传 URL
+ */
+export async function getUploadSignedUrl(params: {
+    filename: string;
+    contentType: string;
+    userId: string;
+    projectId?: string;
+}): Promise<{ uploadUrl: string; publicUrl: string; fileId: string }> {
+    return apiRequest('/api/upload/sign', {
+        method: 'POST',
+        body: JSON.stringify(params),
+    });
+}
+
+/**
+ * 上传文件到 R2（使用预签名 URL 直传）
+ */
+export async function uploadFileToR2(
+    uploadUrl: string,
+    file: File
+): Promise<void> {
+    const response = await fetch(uploadUrl, {
+        method: 'PUT',
+        body: file,
+        headers: {
+            'Content-Type': file.type,
+        },
+    });
+
+    if (!response.ok) {
+        throw new Error(`文件上传失败: ${response.status}`);
+    }
+}
+
+/**
+ * 触发 PDF 解析（通知 Python 服务）
+ */
+export async function triggerPdfParsing(params: {
+    fileUrl: string;
+    paperId: string;
+}): Promise<void> {
+    const pythonServiceUrl = (import.meta as any).env.VITE_PYTHON_SERVICE_URL || 'http://localhost:8000';
+
+    const response = await fetch(`${pythonServiceUrl}/parse_pdf`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            file_url: params.fileUrl,
+            paper_id: params.paperId,
+        }),
+    });
+
+    if (!response.ok) {
+        console.error('触发 PDF 解析失败');
+    }
+}
+
+/**
+ * 完整的论文上传流程（服务端代理上传）
+ * 1. 通过 FormData 将文件上传到后端
+ * 2. 后端代理上传到 R2 + 创建 DB 记录
+ * 3. 更新论文信息（标题、作者等）
+ * 4. 触发 Python 服务解析 PDF
+ */
+export async function uploadPaper(params: {
+    file: File;
+    userId: string;
+    title?: string;
+    authors?: string;
+    projectId?: string;
+    onProgress?: (stage: string) => void;
+}): Promise<PaperRecord> {
+    const { file, userId, title, authors, projectId, onProgress } = params;
+
+    // 步骤 1: 通过后端代理上传文件到 R2
+    onProgress?.('正在上传文件...');
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('userId', userId);
+    if (projectId && isValidUUID(projectId)) {
+        formData.append('projectId', projectId);
+    }
+
+    const uploadRes = await fetch(`${API_BASE}/api/upload/file`, {
+        method: 'POST',
+        body: formData,
+        // 注意：FormData 不设置 Content-Type，让浏览器自动添加 boundary
+    });
+
+    if (!uploadRes.ok) {
+        const errData = await uploadRes.json().catch(() => ({}));
+        throw new Error(errData.error || `上传失败: ${uploadRes.status}`);
+    }
+
+    const { paper: createdPaper, publicUrl, fileId } = await uploadRes.json();
+
+    // 步骤 2: 更新论文信息（标题、作者等）+ 状态改为 processing
+    onProgress?.('正在处理论文...');
+    const updateData: Record<string, any> = { status: 'processing' };
+    if (title) updateData.title = title;
+    if (authors) updateData.authors = authors;
+
+    const { paper } = await updatePaper(fileId, updateData);
+
+    // 步骤 3: 触发 Python 服务解析 PDF
+    onProgress?.('正在解析 PDF 内容...');
+    await triggerPdfParsing({
+        fileUrl: publicUrl,
+        paperId: fileId,
+    }).catch(err => {
+        // PDF 解析失败不应阻断主流程
+        console.warn('触发 PDF 解析服务失败（可能未启动）:', err);
+    });
+
+    return paper;
+}
+
+
+// ============================================
+// 元数据相关 API（逐层披露机制）
+// ============================================
+
+/**
+ * 获取论文结构化元数据
+ */
+export async function fetchPaperMetadata(
+    paperId: string,
+    options?: {
+        sections?: string[];   // 筛选特定章节
+        summaryOnly?: boolean; // 仅返回摘要，不返回全文
+    }
+): Promise<{ metadata: any[]; figures: any[]; totalSections: number; totalFigures: number }> {
+    const searchParams = new URLSearchParams();
+    if (options?.sections) searchParams.set('sections', options.sections.join(','));
+    if (options?.summaryOnly) searchParams.set('summaryOnly', 'true');
+    const qs = searchParams.toString();
+    return apiRequest(`/api/papers/${paperId}/metadata${qs ? `?${qs}` : ''}`);
+}
+
+// ============================================
+// AI 辅助相关 API
+// ============================================
+
+/**
+ * 触发论文翻译
+ */
+export async function translatePaper(paperId: string): Promise<{
+    success: boolean;
+    translatedCount: number;
+    remainingCount?: number;
+    message?: string;
+    sections?: any[];
+}> {
+    return apiRequest(`/api/papers/${paperId}/translate`, { method: 'POST' });
+}
+
+/**
+ * 与 AI 助手对话（流式响应）
+ * 注意：返回原始 Response 对象供调用方处理流
+ */
+export async function chatWithPaper(params: {
+    question: string;
+    paperId: string;
+    history?: { role: 'user' | 'assistant'; content: string }[];
+}): Promise<Response> {
+    const url = `${API_BASE}/api/chat`;
+    return fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params),
+    });
+}
+// ============================================
+// 高亮标注相关 API
+// ============================================
+
+export interface Highlight {
+    id: string;
+    paper_id: string;
+    user_id: string;
+    position_data: any; // JSON
+    content: string;
+    annotation?: string;
+    color: string;
+    created_at: string;
+}
+
+export async function fetchHighlights(params: { paperId: string; userId: string }): Promise<{ highlights: Highlight[] }> {
+    return apiRequest(`/api/highlights?paperId=${params.paperId}&userId=${params.userId}`);
+}
+
+export async function createHighlight(data: {
+    userId: string;
+    paperId: string;
+    content: string;
+    positionData: any;
+    color?: string;
+    annotation?: string;
+}): Promise<{ highlight: Highlight }> {
+    return apiRequest('/api/highlights', {
+        method: 'POST',
+        body: JSON.stringify(data)
+    });
+}
+
+export async function deleteHighlight(id: string, userId?: string): Promise<{ success: boolean }> {
+    const qs = userId ? `?userId=${userId}` : '';
+    return apiRequest(`/api/highlights/${id}${qs}`, { method: 'DELETE' });
+}
+
+// ============================================
+// 笔记相关 API
+// ============================================
+
+export interface Note {
+    id: string;
+    paper_id: string;
+    user_id: string;
+    content: string;
+    format: string;
+    created_at: string;
+    updated_at: string;
+}
+
+export async function fetchNotes(params: { paperId: string; userId: string }): Promise<{ notes: Note[] }> {
+    return apiRequest(`/api/notes?paperId=${params.paperId}&userId=${params.userId}`);
+}
+
+export async function createNote(data: {
+    userId: string;
+    paperId: string;
+    content: string;
+    format?: string;
+}): Promise<{ note: Note }> {
+    return apiRequest('/api/notes', {
+        method: 'POST',
+        body: JSON.stringify(data)
+    });
+}
+
+export async function updateNote(id: string, content: string, userId?: string): Promise<{ note: Note }> {
+    return apiRequest(`/api/notes/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ content, userId })
+    });
+}
+
+export async function deleteNote(id: string, userId?: string): Promise<{ success: boolean }> {
+    const qs = userId ? `?userId=${userId}` : '';
+    return apiRequest(`/api/notes/${id}${qs}`, { method: 'DELETE' });
+}

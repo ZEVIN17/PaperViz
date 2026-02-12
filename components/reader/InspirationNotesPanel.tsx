@@ -16,6 +16,7 @@ import { Icon } from '../Icon';
 import { NoteEditorToolbar } from './NoteEditorToolbar';
 import { FontSize } from './extensions/FontSize';
 import { PdfQuoteBlock } from './extensions/PdfQuoteBlock';
+import { fetchNotes, createNote, updateNote, deleteNote } from '../../lib/api';
 
 export interface InspirationNotesPanelRef {
     insertQuote: (text: string, pageNumber: number) => void;
@@ -39,34 +40,19 @@ interface Note {
  */
 interface InspirationNotesPanelProps {
     onMinimize?: () => void;
+    paperId?: string;
+    userId?: string;
 }
-
-// ==================== 初始数据 ====================
-
-const INITIAL_NOTES: Note[] = [
-    {
-        id: '1',
-        title: '笔记：Transformer 架构效率分析',
-        content: '<p>这里的核心创新是完全移除了递归。通过仅依赖注意力机制，该模型实现了并行化处理。</p><p><mark>关于效率的关键点：</mark> 训练时间显著减少。</p>',
-        date: '10分钟前',
-        excerpt: '这里的核心创新是完全移除了递归。通过仅依赖注意力机制，该模型实现了并行化处理...',
-    },
-    {
-        id: '2',
-        title: '自注意力机制的数学表达',
-        content: '<p>Attention(Q, K, V) = softmax(QK^T / sqrt(d_k))V</p><p>缩放点积注意力对于梯度的稳定性至关重要。</p>',
-        date: '2小时前',
-        excerpt: 'Attention(Q, K, V) = softmax(QK^T / sqrt(d_k))V',
-    }
-];
 
 // ==================== 主面板组件 ====================
 
 export const InspirationNotesPanel = forwardRef<InspirationNotesPanelRef, InspirationNotesPanelProps>(({
     onMinimize,
+    paperId,
+    userId
 }, ref) => {
     const [view, setView] = useState<'list' | 'editor'>('list');
-    const [notes, setNotes] = useState<Note[]>(INITIAL_NOTES);
+    const [notes, setNotes] = useState<Note[]>([]);
     const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
 
     // 选择模式状态
@@ -81,6 +67,30 @@ export const InspirationNotesPanel = forwardRef<InspirationNotesPanelRef, Inspir
     // 容器宽度响应式支持
     const [containerWidth, setContainerWidth] = useState<number | null>(null);
     const containerRef = useRef<HTMLDivElement>(null);
+
+    // Load notes from API
+    useEffect(() => {
+        if (paperId && userId) {
+            fetchNotes({ paperId, userId }).then(({ notes: apiNotes }) => {
+                const mappedNotes = apiNotes.map(n => {
+                    // Try to extract title from content (first h1 or first line)
+                    const div = document.createElement('div');
+                    div.innerHTML = n.content;
+                    const title = div.querySelector('h1')?.innerText || div.innerText.split('\n')[0].substring(0, 20) || '未命名笔记';
+                    const plainText = div.innerText || '';
+
+                    return {
+                        id: n.id,
+                        title: title,
+                        content: n.content,
+                        date: new Date(n.created_at).toLocaleDateString(),
+                        excerpt: plainText.slice(0, 100) + (plainText.length > 100 ? '...' : '')
+                    };
+                });
+                setNotes(mappedNotes);
+            }).catch(err => console.error('Failed to load notes', err));
+        }
+    }, [paperId, userId]);
 
     // 监听容器宽度，用于气泡菜单自适应
     useEffect(() => {
@@ -102,6 +112,15 @@ export const InspirationNotesPanel = forwardRef<InspirationNotesPanelRef, Inspir
         return () => {
             window.removeEventListener('resize', updateWidth);
             resizeObserver.disconnect();
+        };
+    }, []);
+
+    // 组件卸载时清理防抖定时器，防止内存泄漏
+    useEffect(() => {
+        return () => {
+            if (saveTimerRef.current) {
+                clearTimeout(saveTimerRef.current);
+            }
         };
     }, []);
 
@@ -143,22 +162,38 @@ export const InspirationNotesPanel = forwardRef<InspirationNotesPanelRef, Inspir
         insertQuote: (text: string, pageNumber: number) => {
             // 1. 如果当前没有活跃笔记，自动创建一个新笔记
             if (!activeNoteId) {
-                const newId = Date.now().toString();
+                // Create temp ID, will be replaced by API call result in handleCreateNote logic if we moved it here
+                // But handleCreateNote is async with API now. 
+                // Let's use handleCreateNote to create, but we need to wait for it.
+                // For simplicity, we can just trigger creation and wait for effect or...
+                // Actually, let's create a local note first then sync to API.
+
+                const tempId = 'temp_' + Date.now();
                 const newNote: Note = {
-                    id: newId,
+                    id: tempId,
                     title: `笔记：引用 (P${pageNumber})`,
-                    content: '', // 后续会通过 editor.commands 插入内容
+                    content: '',
                     date: '刚刚',
                     excerpt: text.substring(0, 50) + '...',
                 };
+
                 setNotes(prev => [newNote, ...prev]);
-                setActiveNoteId(newId);
+                setActiveNoteId(tempId);
                 setView('editor');
 
-                // 注意：由于状态更新是异步的，editor 可能还没准备好。
-                // 我们需要一个副作用来处理这种情况，或者简单地延迟一下。
-                // 更稳健的做法是：这里只设置状态，利用 useEffect 监听 editor ready + pendingQuote。
-                // 为了简化，这里我们先设置一个 pendingQuote ref
+                // API Call
+                if (paperId && userId) {
+                    createNote({
+                        paperId,
+                        userId,
+                        content: `<h1>${newNote.title}</h1>`, // Init with title
+                        format: 'html'
+                    }).then(({ note }) => {
+                        setNotes(prev => prev.map(n => n.id === tempId ? { ...n, id: note.id } : n));
+                        setActiveNoteId(note.id);
+                    });
+                }
+
                 pendingQuoteRef.current = { text, pageNumber };
             } else {
                 // 2. 如果已有活跃笔记，直接插入
@@ -192,6 +227,9 @@ export const InspirationNotesPanel = forwardRef<InspirationNotesPanelRef, Inspir
             // 只在切换笔记时重置内容，避免输入时重置
             const currentContent = editor.getHTML();
             if (currentContent !== activeNote.content) {
+                // Avoid resetting if content is effectively same to prevent cursor jump? 
+                // But activeNote.content comes from state which comes from editor onUpdate.
+                // So checking likely safe.
                 editor.commands.setContent(activeNote.content || '');
             }
         }
@@ -201,18 +239,30 @@ export const InspirationNotesPanel = forwardRef<InspirationNotesPanelRef, Inspir
 
     // ========== 笔记操作 ==========
     const handleCreateNote = useCallback(() => {
-        const newId = Date.now().toString();
+        const tempId = 'temp_' + Date.now();
         const newNote: Note = {
-            id: newId,
+            id: tempId,
             title: '未命名笔记',
             content: '',
             date: '刚刚',
             excerpt: '',
         };
         setNotes(prev => [newNote, ...prev]);
-        setActiveNoteId(newId);
+        setActiveNoteId(tempId);
         setView('editor');
-    }, []);
+
+        if (paperId && userId) {
+            createNote({
+                paperId,
+                userId,
+                content: '',
+                format: 'html'
+            }).then(({ note }) => {
+                setNotes(prev => prev.map(n => n.id === tempId ? { ...n, id: note.id } : n));
+                setActiveNoteId(note.id);
+            });
+        }
+    }, [paperId, userId]);
 
     const handleOpenNote = useCallback((id: string) => {
         setActiveNoteId(id);
@@ -231,11 +281,37 @@ export const InspirationNotesPanel = forwardRef<InspirationNotesPanelRef, Inspir
             return updated;
         }));
 
-        // 模拟自动保存
         setIsSaved(false);
         if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = setTimeout(() => setIsSaved(true), 1000);
-    }, [activeNoteId]);
+
+        saveTimerRef.current = setTimeout(() => {
+            if (activeNoteId && paperId && userId) {
+                // For title update, we might need to inject it into content if backend doesn't support title?
+                // But for now backend just stores content. 
+                // So if 'title' is updated, we might not persist it unless we prepend it to content?
+                // Let's assume content update includes title if it's part of HTML.
+                // But title input is outside editor. 
+                // We should probably save payload with title if we can, or just save content.
+                // Ideally we sync title into content or have title column.
+                // For now, simple content update.
+
+                // Find current note state
+                setNotes(currentNotes => {
+                    const currentNote = currentNotes.find(n => n.id === activeNoteId);
+                    if (currentNote) {
+                        // Persist to API
+                        // Persist to API
+                        updateNote(activeNoteId, currentNote.content)
+                            .then(() => setIsSaved(true))
+                            .catch(() => setIsSaved(false)); // Error state?
+                    }
+                    return currentNotes;
+                });
+            } else {
+                setIsSaved(true);
+            }
+        }, 1000);
+    }, [activeNoteId, paperId, userId]);
 
     // 导出笔记 (PDF Iframe 隔离方案：解决裁切与样式干扰)
     const handleExport = useCallback(async () => {
@@ -510,11 +586,21 @@ export const InspirationNotesPanel = forwardRef<InspirationNotesPanelRef, Inspir
             setIsDeleteConfirming(true);
             return;
         }
+
+        // Optimistic delete
         setNotes(prev => prev.filter(n => !selectedNoteIds.has(n.id)));
         setIsSelectionMode(false);
-        setSelectedNoteIds(new Set());
         setIsDeleteConfirming(false);
-    }, [isDeleteConfirming, selectedNoteIds]);
+
+        // API delete
+        if (paperId && userId) {
+            selectedNoteIds.forEach(id => {
+                deleteNote(id).catch(err => console.error('Failed to delete note', id, err));
+            });
+        }
+        setSelectedNoteIds(new Set());
+
+    }, [isDeleteConfirming, selectedNoteIds, paperId, userId]);
 
     // ==================== 列表视图 ====================
     if (view === 'list') {

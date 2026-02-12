@@ -31,6 +31,7 @@ const App: React.FC = () => {
           <Route path="/auth/update-password" element={<UpdatePassword />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/reader" element={<Reader />} />
+          <Route path="/reader/:paperId" element={<Reader />} />
         </Routes>
       </div>
     </HashRouter>
