@@ -330,16 +330,39 @@ export async function fetchPaperMetadata(
 // ============================================
 
 /**
- * 触发论文翻译
+ * 翻译状态类型
  */
-export async function translatePaper(paperId: string): Promise<{
-    success: boolean;
-    translatedCount: number;
-    remainingCount?: number;
+export type TranslationStatus = 'not_found' | 'pending' | 'extracting' | 'translating' | 'completed' | 'failed';
+
+export interface TranslationParagraph {
+    en: string;
+    zh: string;
+}
+
+export interface TranslationResult {
+    paper_id: string;
+    status: TranslationStatus;
+    paragraphs?: TranslationParagraph[];
+    total_paragraphs?: number;
+    translated_count?: number;
+    model?: string;
+    error_message?: string;
     message?: string;
-    sections?: any[];
-}> {
+    success?: boolean;
+}
+
+/**
+ * 触发论文全文翻译
+ */
+export async function translatePaper(paperId: string): Promise<TranslationResult> {
     return apiRequest(`/api/papers/${paperId}/translate`, { method: 'POST' });
+}
+
+/**
+ * 查询翻译状态和结果
+ */
+export async function getTranslationStatus(paperId: string): Promise<TranslationResult> {
+    return apiRequest(`/api/papers/${paperId}/translate`);
 }
 
 /**

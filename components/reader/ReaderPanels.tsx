@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
-import { fetchPaperMetadata, translatePaper, chatWithPaper } from '@/lib/api';
+import { translatePaper, getTranslationStatus, chatWithPaper } from '@/lib/api';
+import type { TranslationParagraph, TranslationStatus } from '@/lib/api';
 import { Icon } from '../Icon';
 
 // 面板组件通用属性
@@ -368,64 +369,172 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize }) => {
 export { InspirationNotesPanel } from './InspirationNotesPanel';
 
 // --- 4. BilingualPanel (双语透镜) ---
-export const BilingualPanel: React.FC<PanelProps> = ({ onMinimize }) => {
-    const { paperId } = useParams<{ paperId: string }>();
-    const [metadata, setMetadata] = useState<any[]>([]);
-    const [loading, setLoading] = useState(false);
-    const [translating, setTranslating] = useState(false);
+type DisplayMode = 'bilingual' | 'chinese';
 
-    // Fetch on mount
-    useEffect(() => {
+interface BilingualPanelProps extends PanelProps {
+    onScrollSync?: (paragraphIndex: number) => void;
+}
+
+export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onScrollSync }) => {
+    const { paperId } = useParams<{ paperId: string }>();
+    const [status, setStatus] = useState<TranslationStatus>('not_found');
+    const [paragraphs, setParagraphs] = useState<TranslationParagraph[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [displayMode, setDisplayMode] = useState<DisplayMode>('bilingual');
+    const [errorMsg, setErrorMsg] = useState<string | null>(null);
+    const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+    const contentRef = useRef<HTMLDivElement>(null);
+    const paragraphRefs = useRef<(HTMLDivElement | null)[]>([]);
+
+    // 是否正在执行翻译流程（用于防止轮询时 not_found 跳回）
+    const isTranslatingRef = useRef(false);
+
+    // 加载翻译状态
+    const checkStatus = useCallback(async () => {
         if (!paperId) return;
-        setLoading(true);
-        fetchPaperMetadata(paperId)
-            .then(res => setMetadata((res.metadata || []).filter((s: any) => s.content))) // 仅展示有内容的章节
-            .catch(err => console.error(err))
-            .finally(() => setLoading(false));
+        try {
+            const res = await getTranslationStatus(paperId);
+            // 如果当前正在翻译流程中，忽略 not_found 状态（避免竞态跳回）
+            if (res.status === 'not_found' && isTranslatingRef.current) {
+                return;
+            }
+            setStatus(res.status);
+            if (res.status === 'completed' && res.paragraphs) {
+                setParagraphs(res.paragraphs);
+                stopPolling();
+                isTranslatingRef.current = false;
+            } else if (res.status === 'failed') {
+                setErrorMsg(res.error_message || '翻译失败');
+                stopPolling();
+                isTranslatingRef.current = false;
+            }
+        } catch {
+            // 静默处理
+        } finally {
+            setLoading(false);
+        }
     }, [paperId]);
 
-    const handleTranslate = async () => {
-        if (!paperId || translating) return;
-        setTranslating(true);
+    const stopPolling = useCallback(() => {
+        if (pollTimerRef.current) {
+            clearInterval(pollTimerRef.current);
+            pollTimerRef.current = null;
+        }
+    }, []);
+
+    const startPolling = useCallback(() => {
+        stopPolling();
+        pollTimerRef.current = setInterval(() => {
+            checkStatus();
+        }, 3000);
+    }, [checkStatus, stopPolling]);
+
+    // 初始化：检查是否已有翻译
+    useEffect(() => {
+        checkStatus();
+        return () => stopPolling();
+    }, [paperId]);
+
+    // 触发翻译
+    const handleStartTranslate = async () => {
+        if (!paperId) return;
+        isTranslatingRef.current = true;
+        setStatus('extracting');
+        setErrorMsg(null);
         try {
             const res = await translatePaper(paperId);
-            if (res.success || res.translatedCount > 0) {
-                // Refresh
-                const metaRes = await fetchPaperMetadata(paperId);
-                setMetadata((metaRes.metadata || []).filter((s: any) => s.content));
-            }
-        } catch (err) {
-            console.error('Translation failed:', err);
-        } finally {
-            setTranslating(false);
+            setStatus(res.status || 'extracting');
+            startPolling();
+        } catch (err: any) {
+            isTranslatingRef.current = false;
+            setErrorMsg(err.message || '翻译服务不可用');
+            setStatus('failed');
         }
     };
 
-    const canTranslate = metadata.length > 0 && metadata.some((s: any) => !s.translation);
+    // 重试翻译
+    const handleRetry = () => {
+        setErrorMsg(null);
+        handleStartTranslate();
+    };
+
+    // 左右同步滚动
+    const handleParagraphVisible = useCallback((index: number) => {
+        if (displayMode === 'chinese' && onScrollSync) {
+            onScrollSync(index);
+        }
+    }, [displayMode, onScrollSync]);
+
+    // 纯中文模式下的滚动观察
+    useEffect(() => {
+        if (displayMode !== 'chinese' || paragraphs.length === 0) return;
+
+        const observer = new IntersectionObserver(
+            (entries) => {
+                for (const entry of entries) {
+                    if (entry.isIntersecting) {
+                        const idx = Number((entry.target as HTMLElement).dataset.paraIdx);
+                        if (!isNaN(idx)) handleParagraphVisible(idx);
+                    }
+                }
+            },
+            { root: contentRef.current, threshold: 0.5 }
+        );
+
+        paragraphRefs.current.forEach((el) => {
+            if (el) observer.observe(el);
+        });
+
+        return () => observer.disconnect();
+    }, [displayMode, paragraphs, handleParagraphVisible]);
+
+    // 进行中的状态描述
+    const statusLabel: Record<string, string> = {
+        extracting: '正在提取论文内容...',
+        translating: '正在进行 AI 翻译...',
+        pending: '翻译排队中...',
+    };
+
+    const isProcessing = status === 'extracting' || status === 'translating' || status === 'pending';
 
     return (
         <div className="flex flex-col h-full bg-background-light relative">
-            <div className="px-8 py-6 flex items-end justify-between z-10 shrink-0 border-b border-dashed border-[#e6e2df] bg-background-light/95 backdrop-blur sticky top-0">
+            {/* 顶栏 */}
+            <div className="px-6 py-5 flex items-end justify-between z-10 shrink-0 border-b border-dashed border-[#e6e2df] bg-background-light/95 backdrop-blur sticky top-0">
                 <div>
                     <h2 className="text-2xl font-bold text-ink flex items-center gap-2 font-display">
                         <Icon name="translate" className="text-primary text-[28px]" />
                         双语透镜
                     </h2>
-                    <p className="text-sm text-gray-500 mt-1 font-sans">Real-time translation alignment</p>
+                    <p className="text-sm text-gray-500 mt-1 font-sans">Full-text translation alignment</p>
                 </div>
-                <div className="flex items-center gap-2">
-                    {canTranslate && (
-                        <button
-                            onClick={handleTranslate}
-                            disabled={translating}
-                            className="text-sm text-primary hover:text-primary-dark font-bold px-3 py-1 rounded-full border border-primary/20 hover:bg-primary/5 transition-colors flex items-center gap-1"
-                        >
-                            {translating ? (
-                                <><Icon name="sync" className="animate-spin text-sm" /> 翻译中...</>
-                            ) : (
-                                <><Icon name="g_translate" className="text-sm" /> 开始翻译</>
-                            )}
-                        </button>
+                <div className="flex items-center gap-1.5">
+                    {/* 显示模式切换（仅翻译完成后显示） */}
+                    {status === 'completed' && paragraphs.length > 0 && (
+                        <div className="flex bg-gray-100 rounded-full p-0.5 border border-gray-200">
+                            <button
+                                onClick={() => setDisplayMode('bilingual')}
+                                className={`px-3 py-1 rounded-full text-xs font-bold transition-all font-sans ${
+                                    displayMode === 'bilingual'
+                                        ? 'bg-white text-primary shadow-sm'
+                                        : 'text-gray-500 hover:text-gray-700'
+                                }`}
+                                title="中英对照"
+                            >
+                                中英对照
+                            </button>
+                            <button
+                                onClick={() => setDisplayMode('chinese')}
+                                className={`px-3 py-1 rounded-full text-xs font-bold transition-all font-sans ${
+                                    displayMode === 'chinese'
+                                        ? 'bg-white text-primary shadow-sm'
+                                        : 'text-gray-500 hover:text-gray-700'
+                                }`}
+                                title="纯中文"
+                            >
+                                纯中文
+                            </button>
+                        </div>
                     )}
                     {onMinimize && (
                         <button
@@ -438,31 +547,145 @@ export const BilingualPanel: React.FC<PanelProps> = ({ onMinimize }) => {
                     )}
                 </div>
             </div>
-            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+
+            {/* 内容区 */}
+            <div ref={contentRef} className="flex-1 overflow-y-auto p-6 space-y-6">
                 {loading ? (
-                    <div className="flex justify-center p-8 text-gray-400">Loading...</div>
-                ) : metadata.length === 0 ? (
-                    <div className="text-center p-8 text-gray-400">
-                        <p>暂无内容，请等待解析完成或手动刷新</p>
+                    <div className="flex justify-center p-8 text-gray-400">
+                        <Icon name="sync" className="animate-spin mr-2" /> 检查翻译状态...
                     </div>
-                ) : (
-                    metadata.map((section: any, idx: number) => (
-                        <div key={section.id || idx} className="group hover:bg-white hover:shadow-sm rounded-xl p-4 transition-all border border-transparent hover:border-gray-100">
-                            {section.section_title && (
-                                <h3 className="text-lg font-bold text-ink mb-2 font-display">{section.section_title}</h3>
-                            )}
-                            <p className="text-base text-ink font-display leading-relaxed mb-3 text-justify">{section.content}</p>
-                            {section.translation && (
-                                <div className="pl-4 border-l-2 border-primary/20 group-hover:border-primary transition-colors">
-                                    <p className="text-base text-gray-600 font-wenkai leading-relaxed text-justify">{section.translation}</p>
-                                </div>
-                            )}
+                ) : status === 'not_found' ? (
+                    /* ========== 确认翻译引导卡片 ========== */
+                    <div className="flex flex-col items-center justify-center h-full py-12 animate-fade-in-up">
+                        <div className="bg-white rounded-2xl shadow-xl border border-primary/10 p-8 max-w-md w-full text-center">
+                            <div className="w-20 h-20 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-5 border border-primary/20">
+                                <Icon name="g_translate" className="text-4xl text-primary" />
+                            </div>
+                            <h3 className="text-xl font-bold text-ink font-display mb-2">全文翻译</h3>
+                            <p className="text-gray-500 font-sans text-sm leading-relaxed mb-2">
+                                点击下方按钮，系统将自动提取论文内容并翻译为中文。
+                            </p>
+                            <p className="text-gray-400 font-sans text-xs leading-relaxed mb-6">
+                                翻译过程包括 PDF 文本提取和 AI 翻译，结果将自动保存。您可以先使用其他功能，稍后回来查看结果。
+                            </p>
+                            <button
+                                onClick={handleStartTranslate}
+                                className="px-8 py-2.5 rounded-full bg-primary text-white text-sm font-bold shadow-tactile hover:bg-primary-dark transition-all active:translate-y-px font-sans flex items-center gap-2 mx-auto"
+                            >
+                                <Icon name="g_translate" className="text-base" />
+                                确认翻译全文
+                            </button>
+                            <p className="text-gray-400 font-sans text-[11px] mt-4 leading-relaxed">
+                                <Icon name="info" className="text-xs align-text-bottom mr-0.5" />
+                                翻译过程可能需要 30~90 秒，期间可切换其他功能
+                            </p>
                         </div>
-                    ))
+                    </div>
+                ) : isProcessing ? (
+                    /* ========== 翻译进行中动画 ========== */
+                    <div className="flex flex-col items-center justify-center h-full py-12 animate-fade-in-up">
+                        {/* 动画区域 */}
+                        <div className="relative w-32 h-32 mb-8">
+                            {/* 外圈旋转 */}
+                            <div className="absolute inset-0 rounded-full border-4 border-primary/10 border-t-primary animate-spin" style={{ animationDuration: '2s' }} />
+                            {/* 内圈反向旋转 */}
+                            <div className="absolute inset-3 rounded-full border-4 border-transparent border-b-primary/40 animate-spin" style={{ animationDuration: '1.5s', animationDirection: 'reverse' }} />
+                            {/* 中心图标 */}
+                            <div className="absolute inset-0 flex items-center justify-center">
+                                <Icon name="g_translate" className="text-3xl text-primary" />
+                            </div>
+                        </div>
+                        <h3 className="text-lg font-bold text-ink font-display mb-2">
+                            {statusLabel[status] || '处理中...'}
+                        </h3>
+                        <p className="text-sm text-gray-500 font-sans mb-4 text-center max-w-xs">
+                            {status === 'extracting' && '正在使用 PyMuPDF 从 PDF 中提取文本内容...'}
+                            {status === 'translating' && '正在使用 AI 模型将全文翻译为中文...'}
+                            {status === 'pending' && '翻译任务已加入队列，即将开始...'}
+                        </p>
+                        <p className="text-xs text-gray-400 font-sans">
+                            <Icon name="info" className="text-xs align-text-bottom mr-0.5" />
+                            您可以先切换到其他功能，翻译完成后回来即可查看
+                        </p>
+                        {/* 模拟段落骨架屏 */}
+                        <div className="w-full max-w-lg mt-10 space-y-4 opacity-40">
+                            {[85, 70, 90, 60, 80].map((w, i) => (
+                                <div key={i} className="space-y-2">
+                                    <div className="h-3 bg-gray-200 rounded-full animate-pulse" style={{ width: `${w}%`, animationDelay: `${i * 0.15}s` }} />
+                                    <div className="h-3 bg-gray-200 rounded-full animate-pulse" style={{ width: `${w - 15}%`, animationDelay: `${i * 0.15 + 0.05}s` }} />
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                ) : status === 'failed' ? (
+                    /* ========== 翻译失败 ========== */
+                    <div className="flex flex-col items-center justify-center h-full py-12 animate-fade-in-up">
+                        <div className="bg-white rounded-2xl shadow-xl border border-red-100 p-8 max-w-md w-full text-center">
+                            <div className="w-16 h-16 rounded-full bg-red-50 flex items-center justify-center mx-auto mb-4 border border-red-100">
+                                <Icon name="error" className="text-3xl text-red-500" />
+                            </div>
+                            <h3 className="text-lg font-bold text-ink font-display mb-2">翻译未完成</h3>
+                            <p className="text-gray-500 font-sans text-sm leading-relaxed mb-2">
+                                {errorMsg || '翻译过程中遇到了问题'}
+                            </p>
+                            <p className="text-gray-400 font-sans text-xs leading-relaxed mb-6">
+                                可能是网络波动或服务暂时繁忙，请稍后重试。
+                            </p>
+                            <button
+                                onClick={handleRetry}
+                                className="px-6 py-2 rounded-full bg-primary text-white text-sm font-bold shadow-sm hover:bg-primary-dark transition-all font-sans flex items-center gap-2 mx-auto"
+                            >
+                                <Icon name="refresh" className="text-base" />
+                                重新翻译
+                            </button>
+                        </div>
+                    </div>
+                ) : status === 'completed' && paragraphs.length > 0 ? (
+                    /* ========== 翻译结果展示 ========== */
+                    <>
+                        {displayMode === 'bilingual' ? (
+                            /* 中英对照模式 */
+                            paragraphs.map((para, idx) => (
+                                <div
+                                    key={idx}
+                                    ref={(el) => { paragraphRefs.current[idx] = el; }}
+                                    data-para-idx={idx}
+                                    className="group hover:bg-white hover:shadow-sm rounded-xl p-4 transition-all border border-transparent hover:border-gray-100"
+                                >
+                                    <p className="text-base text-ink font-display leading-relaxed mb-3 text-justify">
+                                        {para.en}
+                                    </p>
+                                    <div className="pl-4 border-l-2 border-primary/20 group-hover:border-primary transition-colors">
+                                        <p className="text-base text-gray-600 font-wenkai leading-relaxed text-justify">
+                                            {para.zh}
+                                        </p>
+                                    </div>
+                                </div>
+                            ))
+                        ) : (
+                            /* 纯中文模式 */
+                            paragraphs.map((para, idx) => (
+                                <div
+                                    key={idx}
+                                    ref={(el) => { paragraphRefs.current[idx] = el; }}
+                                    data-para-idx={idx}
+                                    className="group hover:bg-white hover:shadow-sm rounded-xl p-4 transition-all border border-transparent hover:border-gray-100"
+                                >
+                                    <p className="text-base text-ink font-wenkai leading-[1.9] text-justify">
+                                        {para.zh}
+                                    </p>
+                                </div>
+                            ))
+                        )}
+                    </>
+                ) : (
+                    <div className="text-center p-8 text-gray-400 font-sans">
+                        <p>暂无翻译数据</p>
+                    </div>
                 )}
             </div>
         </div>
-    )
+    );
 }
 
 // --- 5. VisionPanel (论文视界) ---
