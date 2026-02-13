@@ -5,6 +5,8 @@
 
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { NodeHttpHandler } from '@smithy/node-http-handler';
+import { HttpsProxyAgent } from 'https-proxy-agent';
 
 // 环境变量
 const R2_ACCOUNT_ID = process.env.R2_ACCOUNT_ID;
@@ -27,14 +29,27 @@ function validateR2Config() {
 export function createR2Client(): S3Client {
     validateR2Config();
 
-    return new S3Client({
+    const config: any = {
         region: 'auto',
         endpoint: `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
         credentials: {
             accessKeyId: R2_ACCESS_KEY_ID!,
             secretAccessKey: R2_SECRET_ACCESS_KEY!,
         },
-    });
+    };
+
+    // 如果配置了代理，使用代理
+    const proxyUrl = process.env.HTTPS_PROXY || process.env.HTTP_PROXY;
+    if (proxyUrl) {
+        console.log('使用代理连接 R2:', proxyUrl);
+        const agent = new HttpsProxyAgent(proxyUrl);
+        config.requestHandler = new NodeHttpHandler({
+            httpAgent: agent,
+            httpsAgent: agent,
+        });
+    }
+
+    return new S3Client(config);
 }
 
 /**

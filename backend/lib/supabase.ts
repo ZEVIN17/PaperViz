@@ -1,9 +1,26 @@
 /**
  * Supabase 客户端配置
  * 提供服务端和客户端两种客户端实例
+ * 支持通过代理访问海外 Supabase 实例
  */
 
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { HttpsProxyAgent } from 'https-proxy-agent';
+
+// 代理配置：为 Supabase 的 HTTP 请求提供代理支持
+const proxyUrl = process.env.HTTPS_PROXY || process.env.HTTP_PROXY;
+let proxyFetchFn: typeof globalThis.fetch | undefined;
+
+if (proxyUrl) {
+    try {
+        const agent = new HttpsProxyAgent(proxyUrl);
+        proxyFetchFn = ((url: any, init?: any) => {
+            return globalThis.fetch(url, { ...init, agent } as any);
+        }) as typeof globalThis.fetch;
+    } catch {
+        // 代理不可用时回退到直连
+    }
+}
 
 /**
  * 获取并验证 Supabase 配置
@@ -27,7 +44,9 @@ export function createSupabaseClient(): SupabaseClient {
     if (!anonKey) {
         throw new Error('缺少环境变量: SUPABASE_ANON_KEY');
     }
-    return createClient(url, anonKey);
+    return createClient(url, anonKey, {
+        ...(proxyFetchFn ? { global: { fetch: proxyFetchFn } } : {}),
+    });
 }
 
 /**
@@ -47,6 +66,7 @@ export function createSupabaseAdmin(): SupabaseClient {
             autoRefreshToken: false,
             persistSession: false,
         },
+        ...(proxyFetchFn ? { global: { fetch: proxyFetchFn } } : {}),
     });
 }
 

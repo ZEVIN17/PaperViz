@@ -2,9 +2,11 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { Logo } from '../components/Logo';
+import { DashboardSkeleton, FolderCardSkeleton, PaperRowSkeleton } from '../components/Skeleton';
 import { Paper } from '../types';
 import { supabase } from '../lib/supabase';
 import { fetchPapers, uploadPaper, updatePaper, deletePaper, restorePaper, PaperRecord, fetchProjects, createProject, updateProject, deleteProject, Project } from '../lib/api';
+import { cachedFetch, invalidateCache } from '../lib/cache';
 
 // Color Palette Definition
 const COLOR_OPTIONS = [
@@ -84,48 +86,66 @@ const Dashboard: React.FC = () => {
         });
     }, []);
 
-    // 从后端加载论文列表
+    // 从后端加载论文列表（带缓存）
     const loadPapers = useCallback(async () => {
         if (!currentUserId) return;
         setIsLoadingPapers(true);
         try {
-            // 并行加载活跃论文和已删除论文，减少等待时间
+            // 使用缓存 + stale-while-revalidate 策略
+            const updatePapersUI = (activeRes: { papers: PaperRecord[] }, deletedRes: { papers: PaperRecord[] }) => {
+                const mappedPapers: ArchivePaper[] = activeRes.papers.map(p => ({
+                    id: p.id,
+                    title: p.title || p.filename.replace('.pdf', ''),
+                    authors: p.authors || '',
+                    year: p.year || new Date().getFullYear(),
+                    type: 'PDF',
+                    coverStyle: 'standard' as const,
+                    progress: p.progress || 0,
+                    folderId: p.project_id || undefined,
+                    themeId: 'default',
+                    _status: p.status,
+                    _fileUrl: p.file_url,
+                }));
+                setArchivePapers(mappedPapers);
+
+                const deletedOnly = deletedRes.papers.filter(p => p.deleted_at);
+                const mappedDeleted: DeletedPaper[] = deletedOnly.map(p => ({
+                    id: p.id,
+                    title: p.title || p.filename.replace('.pdf', ''),
+                    authors: p.authors || '',
+                    year: p.year || new Date().getFullYear(),
+                    type: 'PDF',
+                    coverStyle: 'standard' as const,
+                    progress: p.progress || 0,
+                    folderId: p.project_id || undefined,
+                    themeId: 'default',
+                    deletedAt: new Date(p.deleted_at!).toLocaleDateString(),
+                }));
+                setDeletedPapers(mappedDeleted);
+            };
+
             const [activeRes, deletedRes] = await Promise.all([
-                fetchPapers({ userId: currentUserId }),
-                fetchPapers({ userId: currentUserId, includeDeleted: true }),
+                cachedFetch(
+                    `papers_${currentUserId}`,
+                    () => fetchPapers({ userId: currentUserId }),
+                    5 * 60 * 1000,
+                    (freshData) => {
+                        // 后台刷新回调
+                        cachedFetch(
+                            `papers_deleted_${currentUserId}`,
+                            () => fetchPapers({ userId: currentUserId, includeDeleted: true }),
+                            5 * 60 * 1000,
+                        ).then(deletedData => updatePapersUI(freshData, deletedData));
+                    },
+                ),
+                cachedFetch(
+                    `papers_deleted_${currentUserId}`,
+                    () => fetchPapers({ userId: currentUserId, includeDeleted: true }),
+                    5 * 60 * 1000,
+                ),
             ]);
 
-            // 映射活跃论文
-            const mappedPapers: ArchivePaper[] = activeRes.papers.map(p => ({
-                id: p.id,
-                title: p.title || p.filename.replace('.pdf', ''),
-                authors: p.authors || '',
-                year: p.year || new Date().getFullYear(),
-                type: 'PDF',
-                coverStyle: 'standard' as const,
-                progress: p.progress || 0,
-                folderId: p.project_id || undefined,
-                themeId: 'default',
-                _status: p.status,
-                _fileUrl: p.file_url,
-            }));
-            setArchivePapers(mappedPapers);
-
-            // 映射已删除论文（回收站）
-            const deletedOnly = deletedRes.papers.filter(p => p.deleted_at);
-            const mappedDeleted: DeletedPaper[] = deletedOnly.map(p => ({
-                id: p.id,
-                title: p.title || p.filename.replace('.pdf', ''),
-                authors: p.authors || '',
-                year: p.year || new Date().getFullYear(),
-                type: 'PDF',
-                coverStyle: 'standard' as const,
-                progress: p.progress || 0,
-                folderId: p.project_id || undefined,
-                themeId: 'default',
-                deletedAt: new Date(p.deleted_at!).toLocaleDateString(),
-            }));
-            setDeletedPapers(mappedDeleted);
+            updatePapersUI(activeRes, deletedRes);
         } catch (err) {
             console.error('加载论文列表失败:', err);
         } finally {
@@ -228,11 +248,29 @@ const Dashboard: React.FC = () => {
     // Deleted Papers State
     const [deletedPapers, setDeletedPapers] = useState<DeletedPaper[]>([]);
 
-    // Load projects from backend
+    // Load projects from backend（带缓存）
     const loadProjects = useCallback(async () => {
         if (!currentUserId) return;
         try {
-            const { projects } = await fetchProjects(currentUserId);
+            const result = await cachedFetch(
+                `projects_${currentUserId}`,
+                () => fetchProjects(currentUserId),
+                5 * 60 * 1000,
+                (freshData) => {
+                    // 后台刷新回调：用最新数据更新 UI
+                    const mappedFolders = freshData.projects.map(p => {
+                        const colorOpt = COLOR_OPTIONS.find(c => c.hex === p.color) || COLOR_OPTIONS[6];
+                        return {
+                            id: p.id, title: p.title, subtitle: p.subtitle || '',
+                            itemCount: 0, progress: 0,
+                            gradientFrom: colorOpt.hex, gradientTo: colorOpt.gradientTo,
+                            borderColor: colorOpt.border, textColor: '#171412', themeId: 'custom'
+                        };
+                    });
+                    setFolders(mappedFolders);
+                },
+            );
+            const projects = result.projects;
             // Map API projects to UI folders
             const mappedFolders = projects.map(p => {
                 const colorOpt = COLOR_OPTIONS.find(c => c.hex === p.color) || COLOR_OPTIONS[6];
@@ -478,6 +516,7 @@ const Dashboard: React.FC = () => {
 
             setIsProjectModalOpen(false);
             setProjectFormData({ title: '', subtitle: '', color: COLOR_OPTIONS[6] });
+            invalidateCache('projects_');
 
         } catch (err: any) {
             console.error('Failed to save project', err);
@@ -494,6 +533,8 @@ const Dashboard: React.FC = () => {
         if (editingProjectId) {
             try {
                 await deleteProject(editingProjectId);
+                invalidateCache('projects_');
+                invalidateCache('papers_');
 
                 // Remove folder locally
                 setFolders(prev => prev.filter(f => f.id !== editingProjectId));
@@ -561,7 +602,8 @@ const Dashboard: React.FC = () => {
                 });
                 setUploadProgress(null);
                 setIsCreatePaperModalOpen(false);
-                // 重新加载论文列表
+                // 清除缓存并重新加载论文列表
+                invalidateCache('papers_');
                 await loadPapers();
             } catch (err: any) {
                 console.error('上传论文失败:', err);
@@ -635,6 +677,7 @@ const Dashboard: React.FC = () => {
         try {
             // 调用后端软删除 API
             await deletePaper(editPaperFormData.id);
+            invalidateCache('papers_');
 
             // 本地同步更新
             const paperToDelete = archivePapers.find(p => p.id === editPaperFormData.id);
@@ -685,6 +728,7 @@ const Dashboard: React.FC = () => {
     const handleRestore = async (paper: DeletedPaper) => {
         try {
             await restorePaper(paper.id);
+            invalidateCache('papers_');
             setDeletedPapers(prev => prev.filter(p => p.id !== paper.id));
             const folderExists = folders.some(f => f.id === paper.folderId);
             const restoredPaper: ArchivePaper = {
@@ -700,6 +744,7 @@ const Dashboard: React.FC = () => {
     const handlePermanentDelete = async (id: string) => {
         try {
             await deletePaper(id, true);
+            invalidateCache('papers_');
             setDeletedPapers(prev => prev.filter(p => p.id !== id));
         } catch (err) {
             console.error('永久删除论文失败:', err);
@@ -713,6 +758,7 @@ const Dashboard: React.FC = () => {
                 await Promise.all(
                     deletedPapers.map(paper => deletePaper(paper.id, true))
                 );
+                invalidateCache('papers_');
                 setDeletedPapers([]);
             } catch (err) {
                 console.error('清空回收站失败:', err);
@@ -1037,6 +1083,13 @@ const Dashboard: React.FC = () => {
     return (
         <div className="h-screen bg-background-light flex flex-col relative overflow-hidden">
             <style>{`
+        /* Skeleton loading animation */
+        @keyframes skeleton-pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.4; }
+            100% { opacity: 1; }
+        }
+
         /* Inertia Lag Animation (Physics-based follow) */
         @keyframes inertiaLag {
           0% { transform: rotate(0deg); }
@@ -1353,6 +1406,18 @@ const Dashboard: React.FC = () => {
                                     </div>
 
                                     {/* Existing Folders */}
+                                    {isLoadingPapers && folders.length === 0 && Array.from({ length: 3 }).map((_, i) => (
+                                        <div key={`skel-folder-${i}`} className="w-full aspect-[3/2] rounded-r-2xl rounded-l-sm overflow-hidden" style={{
+                                            background: 'linear-gradient(135deg, rgba(193,154,107,0.15), rgba(193,154,107,0.08))',
+                                            borderLeftWidth: '12px', borderLeftColor: 'rgba(193,154,107,0.15)',
+                                            animation: 'skeleton-pulse 1.5s ease-in-out infinite',
+                                        }}>
+                                            <div className="p-6 h-full flex flex-col justify-between">
+                                                <div style={{ width: '60%', height: 20, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.06)' }} />
+                                                <div style={{ width: '40%', height: 14, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.04)' }} />
+                                            </div>
+                                        </div>
+                                    ))}
                                     {folders.map(folder => (
                                         <div
                                             key={folder.id}
@@ -1466,6 +1531,23 @@ const Dashboard: React.FC = () => {
                                     </div>
                                 </div>
 
+                                {isLoadingPapers && archivePapers.length === 0 && Array.from({ length: 6 }).map((_, i) => (
+                                    <div key={`skel-paper-${i}`} className="aspect-[3/4] rounded-r-lg rounded-l-[2px] overflow-hidden" style={{
+                                        background: 'linear-gradient(145deg, #faf6f1, #f0eae3)',
+                                        borderLeft: '6px solid rgba(160,82,45,0.15)',
+                                        animation: 'skeleton-pulse 1.5s ease-in-out infinite',
+                                        animationDelay: `${i * 0.1}s`,
+                                    }}>
+                                        <div className="p-5 h-full flex flex-col justify-between">
+                                            <div>
+                                                <div style={{ width: '80%', height: 14, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.06)', marginBottom: 10 }} />
+                                                <div style={{ width: '55%', height: 10, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.04)', marginBottom: 6 }} />
+                                                <div style={{ width: '40%', height: 10, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.03)' }} />
+                                            </div>
+                                            <div style={{ width: '30%', height: 8, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.04)' }} />
+                                        </div>
+                                    </div>
+                                ))}
                                 {archivePapers.map((paper) => {
                                     const styleClass = getPaperStyle();
                                     return (

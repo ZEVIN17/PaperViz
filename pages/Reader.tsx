@@ -2,9 +2,11 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { Logo } from '../components/Logo';
+import { ReaderSkeleton } from '../components/Skeleton';
 import { ReaderMode } from '../types';
 import { supabase } from '../lib/supabase';
 import { fetchPaper, PaperRecord } from '../lib/api';
+import { cachedFetch } from '../lib/cache';
 import {
     StudyAssistantPanel,
     InspirationNotesPanel,
@@ -62,7 +64,12 @@ const Reader: React.FC = () => {
         }
 
         setIsLoadingPaper(true);
-        fetchPaper(paperId)
+        cachedFetch(
+            `paper_${paperId}`,
+            () => fetchPaper(paperId),
+            10 * 60 * 1000, // 10 分钟缓存
+            (freshData) => setPaperData(freshData.paper),
+        )
             .then(({ paper }) => {
                 setPaperData(paper);
             })
@@ -488,6 +495,12 @@ const Reader: React.FC = () => {
             </header>
 
             <main className="flex flex-1 overflow-hidden relative">
+                {/* 加载骨架屏 */}
+                {isLoadingPaper && !paperData && (
+                    <div className="absolute inset-0 z-10 bg-background-light">
+                        <ReaderSkeleton />
+                    </div>
+                )}
                 {/* 使用可拖拽分割布局 */}
                 <div className="hidden md:flex flex-1 h-full">
                     <ResizableSplitter

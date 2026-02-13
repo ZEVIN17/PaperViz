@@ -13,7 +13,11 @@
     "dependencies": {
         "@aws-sdk/client-s3": "^3.540.0",
         "@aws-sdk/s3-request-presigner": "^3.540.0",
+        "@smithy/node-http-handler": "^4.4.10",
         "@supabase/supabase-js": "^2.45.0",
+        "global-agent": "^4.1.2",
+        "http-proxy-agent": "^7.0.2",
+        "https-proxy-agent": "^7.0.6",
         "next": "^14.2.0",
         "openai": "^4.77.0",
         "pg": "^8.18.0",
@@ -22,6 +26,7 @@
         "socks": "^2.8.7"
     },
     "devDependencies": {
+        "@types/global-agent": "^3.0.0",
         "@types/node": "^20.16.0",
         "@types/react": "^18.3.0",
         "typescript": "^5.5.0"
