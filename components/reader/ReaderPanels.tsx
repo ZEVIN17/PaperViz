@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import { translatePaper, getTranslationStatus, chatWithPaper } from '@/lib/api';
-import type { TranslationParagraph, TranslationStatus } from '@/lib/api';
+import type { TranslationParagraph, TranslationBlock, TranslationStatus } from '@/lib/api';
 import { Icon } from '../Icon';
 
 // 面板组件通用属性
@@ -368,17 +368,139 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize }) => {
 // 已拆分为独立组件文件
 export { InspirationNotesPanel } from './InspirationNotesPanel';
 
-// --- 4. BilingualPanel (双语透镜) ---
-type DisplayMode = 'bilingual' | 'chinese';
+// --- 4. BilingualPanel (双语透镜) v3 ---
+type DisplayMode = 'bilingual' | 'chinese' | 'english';
 
 interface BilingualPanelProps extends PanelProps {
     onScrollSync?: (paragraphIndex: number) => void;
 }
 
+/**
+ * 判断 block 是否是 v3 结构化格式
+ */
+function isV3Block(block: any): block is TranslationBlock {
+    return block && typeof block.type === 'string' && ['heading', 'paragraph', 'figure'].includes(block.type);
+}
+
+/**
+ * 渲染单个 heading block
+ */
+const HeadingBlock: React.FC<{ block: TranslationBlock; mode: DisplayMode }> = ({ block, mode }) => {
+    const level = block.level || 2;
+    const en = block.en || '';
+    const zh = block.zh || '';
+
+    const sizeClass = level === 1
+        ? 'text-2xl font-display'
+        : level === 2
+            ? 'text-xl font-display'
+            : 'text-lg font-display';
+
+    return (
+        <div className="mb-2 mt-6 first:mt-0">
+            {(mode === 'bilingual' || mode === 'english') && (
+                <div className={`font-bold text-ink ${sizeClass} ${level <= 2 ? 'border-b border-primary/10 pb-2' : ''}`}>
+                    {en}
+                </div>
+            )}
+            {(mode === 'bilingual' || mode === 'chinese') && zh && (
+                <div className={`font-bold ${sizeClass} ${mode === 'bilingual' ? 'text-primary/80 mt-1' : 'text-ink'} ${mode === 'chinese' && level <= 2 ? 'border-b border-primary/10 pb-2' : ''}`}>
+                    {zh}
+                </div>
+            )}
+        </div>
+    );
+};
+
+/**
+ * 渲染单个 paragraph block
+ */
+const ParagraphBlock: React.FC<{ block: TranslationBlock; mode: DisplayMode; idx: number }> = ({ block, mode, idx }) => {
+    const en = block.en || '';
+    const zh = block.zh || '';
+
+    return (
+        <div className="group hover:bg-white hover:shadow-sm rounded-xl p-4 transition-all border border-transparent hover:border-gray-100">
+            {(mode === 'bilingual' || mode === 'english') && (
+                <p className="text-base text-ink font-display leading-relaxed text-justify">
+                    {en}
+                </p>
+            )}
+            {mode === 'bilingual' && zh && (
+                <div className="mt-3 pl-4 border-l-2 border-primary/20 group-hover:border-primary transition-colors">
+                    <p className="text-base text-gray-600 font-wenkai leading-relaxed text-justify">
+                        {zh}
+                    </p>
+                </div>
+            )}
+            {mode === 'chinese' && (
+                <p className="text-base text-ink font-wenkai leading-[1.9] text-justify">
+                    {zh || en}
+                </p>
+            )}
+        </div>
+    );
+};
+
+/**
+ * 渲染 figure block（图片）
+ */
+const FigureBlock: React.FC<{ block: TranslationBlock; mode: DisplayMode }> = ({ block, mode }) => {
+    const [enlarged, setEnlarged] = useState(false);
+    const url = block.image_url || '';
+    const caption = block.caption || '';
+    const zhCaption = block.zh || caption;
+
+    if (!url) return null;
+
+    return (
+        <>
+            <div className="my-4 bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                <div
+                    className="flex items-center justify-center p-4 cursor-zoom-in bg-gray-50"
+                    onClick={() => setEnlarged(true)}
+                >
+                    <img
+                        src={url}
+                        alt={caption}
+                        className="max-w-full max-h-[400px] object-contain rounded"
+                        loading="lazy"
+                    />
+                </div>
+                {(caption || zhCaption) && (
+                    <div className="px-4 py-2 border-t border-gray-100 bg-white">
+                        {(mode === 'bilingual' || mode === 'english') && caption && (
+                            <p className="text-sm text-gray-500 font-sans text-center">{caption}</p>
+                        )}
+                        {(mode === 'bilingual' || mode === 'chinese') && zhCaption && zhCaption !== caption && (
+                            <p className="text-sm text-primary/70 font-sans text-center">{zhCaption}</p>
+                        )}
+                    </div>
+                )}
+            </div>
+            {/* 放大模态框 */}
+            {enlarged && (
+                <div
+                    className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center cursor-zoom-out"
+                    onClick={() => setEnlarged(false)}
+                >
+                    <img
+                        src={url}
+                        alt={caption}
+                        className="max-w-[90vw] max-h-[90vh] object-contain rounded-lg shadow-2xl"
+                    />
+                </div>
+            )}
+        </>
+    );
+};
+
 export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onScrollSync }) => {
     const { paperId } = useParams<{ paperId: string }>();
     const [status, setStatus] = useState<TranslationStatus>('not_found');
-    const [paragraphs, setParagraphs] = useState<TranslationParagraph[]>([]);
+    const [blocks, setBlocks] = useState<TranslationBlock[]>([]);
+    const [legacyParagraphs, setLegacyParagraphs] = useState<TranslationParagraph[]>([]);
+    const [schemaVersion, setSchemaVersion] = useState<string>('v1');
     const [loading, setLoading] = useState(true);
     const [displayMode, setDisplayMode] = useState<DisplayMode>('bilingual');
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -394,13 +516,22 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onSc
         if (!paperId) return;
         try {
             const res = await getTranslationStatus(paperId);
-            // 如果当前正在翻译流程中，忽略 not_found 状态（避免竞态跳回）
             if (res.status === 'not_found' && isTranslatingRef.current) {
                 return;
             }
             setStatus(res.status);
             if (res.status === 'completed' && res.paragraphs) {
-                setParagraphs(res.paragraphs);
+                const version = res.schema_version || 'v1';
+                setSchemaVersion(version);
+
+                if (version === 'v3' && res.paragraphs.length > 0 && isV3Block(res.paragraphs[0])) {
+                    setBlocks(res.paragraphs as TranslationBlock[]);
+                    setLegacyParagraphs([]);
+                } else {
+                    // v1 兼容：旧格式 {en, zh}
+                    setLegacyParagraphs(res.paragraphs as TranslationParagraph[]);
+                    setBlocks([]);
+                }
                 stopPolling();
                 isTranslatingRef.current = false;
             } else if (res.status === 'failed') {
@@ -429,13 +560,11 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onSc
         }, 3000);
     }, [checkStatus, stopPolling]);
 
-    // 初始化：检查是否已有翻译
     useEffect(() => {
         checkStatus();
         return () => stopPolling();
     }, [paperId]);
 
-    // 触发翻译
     const handleStartTranslate = async () => {
         if (!paperId) return;
         isTranslatingRef.current = true;
@@ -452,43 +581,11 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onSc
         }
     };
 
-    // 重试翻译
     const handleRetry = () => {
         setErrorMsg(null);
         handleStartTranslate();
     };
 
-    // 左右同步滚动
-    const handleParagraphVisible = useCallback((index: number) => {
-        if (displayMode === 'chinese' && onScrollSync) {
-            onScrollSync(index);
-        }
-    }, [displayMode, onScrollSync]);
-
-    // 纯中文模式下的滚动观察
-    useEffect(() => {
-        if (displayMode !== 'chinese' || paragraphs.length === 0) return;
-
-        const observer = new IntersectionObserver(
-            (entries) => {
-                for (const entry of entries) {
-                    if (entry.isIntersecting) {
-                        const idx = Number((entry.target as HTMLElement).dataset.paraIdx);
-                        if (!isNaN(idx)) handleParagraphVisible(idx);
-                    }
-                }
-            },
-            { root: contentRef.current, threshold: 0.5 }
-        );
-
-        paragraphRefs.current.forEach((el) => {
-            if (el) observer.observe(el);
-        });
-
-        return () => observer.disconnect();
-    }, [displayMode, paragraphs, handleParagraphVisible]);
-
-    // 进行中的状态描述
     const statusLabel: Record<string, string> = {
         extracting: '正在提取论文内容...',
         translating: '正在进行 AI 翻译...',
@@ -496,6 +593,7 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onSc
     };
 
     const isProcessing = status === 'extracting' || status === 'translating' || status === 'pending';
+    const hasContent = (blocks.length > 0) || (legacyParagraphs.length > 0);
 
     return (
         <div className="flex flex-col h-full bg-background-light relative">
@@ -509,8 +607,8 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onSc
                     <p className="text-sm text-gray-500 mt-1 font-sans">Full-text translation alignment</p>
                 </div>
                 <div className="flex items-center gap-1.5">
-                    {/* 显示模式切换（仅翻译完成后显示） */}
-                    {status === 'completed' && paragraphs.length > 0 && (
+                    {/* 显示模式切换（翻译完成后显示） */}
+                    {status === 'completed' && hasContent && (
                         <div className="flex bg-gray-100 rounded-full p-0.5 border border-gray-200">
                             <button
                                 onClick={() => setDisplayMode('bilingual')}
@@ -519,9 +617,8 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onSc
                                         ? 'bg-white text-primary shadow-sm'
                                         : 'text-gray-500 hover:text-gray-700'
                                 }`}
-                                title="中英对照"
                             >
-                                中英对照
+                                双语
                             </button>
                             <button
                                 onClick={() => setDisplayMode('chinese')}
@@ -530,9 +627,18 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onSc
                                         ? 'bg-white text-primary shadow-sm'
                                         : 'text-gray-500 hover:text-gray-700'
                                 }`}
-                                title="纯中文"
                             >
-                                纯中文
+                                中文
+                            </button>
+                            <button
+                                onClick={() => setDisplayMode('english')}
+                                className={`px-3 py-1 rounded-full text-xs font-bold transition-all font-sans ${
+                                    displayMode === 'english'
+                                        ? 'bg-white text-primary shadow-sm'
+                                        : 'text-gray-500 hover:text-gray-700'
+                                }`}
+                            >
+                                English
                             </button>
                         </div>
                     )}
@@ -549,7 +655,7 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onSc
             </div>
 
             {/* 内容区 */}
-            <div ref={contentRef} className="flex-1 overflow-y-auto p-6 space-y-6">
+            <div ref={contentRef} className="flex-1 overflow-y-auto p-6 space-y-1">
                 {loading ? (
                     <div className="flex justify-center p-8 text-gray-400">
                         <Icon name="sync" className="animate-spin mr-2" /> 检查翻译状态...
@@ -566,7 +672,7 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onSc
                                 点击下方按钮，系统将自动提取论文内容并翻译为中文。
                             </p>
                             <p className="text-gray-400 font-sans text-xs leading-relaxed mb-6">
-                                翻译过程包括 PDF 文本提取和 AI 翻译，结果将自动保存。您可以先使用其他功能，稍后回来查看结果。
+                                v3 全新升级：结构化提取标题 · 嵌入论文图片 · 智能双语混排
                             </p>
                             <button
                                 onClick={handleStartTranslate}
@@ -584,13 +690,9 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onSc
                 ) : isProcessing ? (
                     /* ========== 翻译进行中动画 ========== */
                     <div className="flex flex-col items-center justify-center h-full py-12 animate-fade-in-up">
-                        {/* 动画区域 */}
                         <div className="relative w-32 h-32 mb-8">
-                            {/* 外圈旋转 */}
                             <div className="absolute inset-0 rounded-full border-4 border-primary/10 border-t-primary animate-spin" style={{ animationDuration: '2s' }} />
-                            {/* 内圈反向旋转 */}
                             <div className="absolute inset-3 rounded-full border-4 border-transparent border-b-primary/40 animate-spin" style={{ animationDuration: '1.5s', animationDirection: 'reverse' }} />
-                            {/* 中心图标 */}
                             <div className="absolute inset-0 flex items-center justify-center">
                                 <Icon name="g_translate" className="text-3xl text-primary" />
                             </div>
@@ -599,7 +701,7 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onSc
                             {statusLabel[status] || '处理中...'}
                         </h3>
                         <p className="text-sm text-gray-500 font-sans mb-4 text-center max-w-xs">
-                            {status === 'extracting' && '正在使用 PyMuPDF 从 PDF 中提取文本内容...'}
+                            {status === 'extracting' && '正在提取论文内容：标题、段落、图片...'}
                             {status === 'translating' && '正在使用 AI 模型将全文翻译为中文...'}
                             {status === 'pending' && '翻译任务已加入队列，即将开始...'}
                         </p>
@@ -607,7 +709,6 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onSc
                             <Icon name="info" className="text-xs align-text-bottom mr-0.5" />
                             您可以先切换到其他功能，翻译完成后回来即可查看
                         </p>
-                        {/* 模拟段落骨架屏 */}
                         <div className="w-full max-w-lg mt-10 space-y-4 opacity-40">
                             {[85, 70, 90, 60, 80].map((w, i) => (
                                 <div key={i} className="space-y-2">
@@ -640,40 +741,46 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onSc
                             </button>
                         </div>
                     </div>
-                ) : status === 'completed' && paragraphs.length > 0 ? (
-                    /* ========== 翻译结果展示 ========== */
+                ) : status === 'completed' && hasContent ? (
+                    /* ========== v3 结构化渲染 / v1 兼容渲染 ========== */
                     <>
-                        {displayMode === 'bilingual' ? (
-                            /* 中英对照模式 */
-                            paragraphs.map((para, idx) => (
+                        {blocks.length > 0 ? (
+                            /* v3: 结构化 blocks 渲染 */
+                            blocks.map((block, idx) => {
+                                if (block.type === 'heading') {
+                                    return <HeadingBlock key={idx} block={block} mode={displayMode} />;
+                                }
+                                if (block.type === 'figure') {
+                                    return <FigureBlock key={idx} block={block} mode={displayMode} />;
+                                }
+                                return <ParagraphBlock key={idx} block={block} mode={displayMode} idx={idx} />;
+                            })
+                        ) : (
+                            /* v1 兼容: 旧的 {en, zh} 段落 */
+                            legacyParagraphs.map((para, idx) => (
                                 <div
                                     key={idx}
                                     ref={(el) => { paragraphRefs.current[idx] = el; }}
                                     data-para-idx={idx}
                                     className="group hover:bg-white hover:shadow-sm rounded-xl p-4 transition-all border border-transparent hover:border-gray-100"
                                 >
-                                    <p className="text-base text-ink font-display leading-relaxed mb-3 text-justify">
-                                        {para.en}
-                                    </p>
-                                    <div className="pl-4 border-l-2 border-primary/20 group-hover:border-primary transition-colors">
-                                        <p className="text-base text-gray-600 font-wenkai leading-relaxed text-justify">
+                                    {displayMode !== 'chinese' && (
+                                        <p className="text-base text-ink font-display leading-relaxed mb-3 text-justify">
+                                            {para.en}
+                                        </p>
+                                    )}
+                                    {displayMode === 'bilingual' && (
+                                        <div className="pl-4 border-l-2 border-primary/20 group-hover:border-primary transition-colors">
+                                            <p className="text-base text-gray-600 font-wenkai leading-relaxed text-justify">
+                                                {para.zh}
+                                            </p>
+                                        </div>
+                                    )}
+                                    {displayMode === 'chinese' && (
+                                        <p className="text-base text-ink font-wenkai leading-[1.9] text-justify">
                                             {para.zh}
                                         </p>
-                                    </div>
-                                </div>
-                            ))
-                        ) : (
-                            /* 纯中文模式 */
-                            paragraphs.map((para, idx) => (
-                                <div
-                                    key={idx}
-                                    ref={(el) => { paragraphRefs.current[idx] = el; }}
-                                    data-para-idx={idx}
-                                    className="group hover:bg-white hover:shadow-sm rounded-xl p-4 transition-all border border-transparent hover:border-gray-100"
-                                >
-                                    <p className="text-base text-ink font-wenkai leading-[1.9] text-justify">
-                                        {para.zh}
-                                    </p>
+                                    )}
                                 </div>
                             ))
                         )}

@@ -159,7 +159,7 @@ export async function GET(
             updated_at: data.updated_at,
         };
 
-        // 完成时返回段落数据
+        // 完成时返回段落数据（兼容 v1 和 v3）
         if (data.status === 'completed' && data.translated_paragraphs) {
             let paragraphs = data.translated_paragraphs;
             if (typeof paragraphs === 'string') {
@@ -170,6 +170,15 @@ export async function GET(
                 }
             }
             result.paragraphs = paragraphs;
+
+            // v3: 从 source_paragraphs 中提取 schema_version 和 figure_urls
+            const sourceMeta = data.source_paragraphs;
+            if (sourceMeta && typeof sourceMeta === 'object' && !Array.isArray(sourceMeta)) {
+                result.schema_version = sourceMeta.schema_version || 'v1';
+                result.figure_urls = sourceMeta.figure_urls || [];
+            } else {
+                result.schema_version = 'v1';
+            }
         }
 
         return NextResponse.json(result, { headers: corsHeaders });

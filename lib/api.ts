@@ -334,21 +334,38 @@ export async function fetchPaperMetadata(
  */
 export type TranslationStatus = 'not_found' | 'pending' | 'extracting' | 'translating' | 'completed' | 'failed';
 
+/**
+ * v1 旧格式段落（兼容）
+ */
 export interface TranslationParagraph {
     en: string;
     zh: string;
 }
 
+/**
+ * v3 结构化 block 类型
+ */
+export interface TranslationBlock {
+    type: 'heading' | 'paragraph' | 'figure';
+    level?: number;       // heading 级别 (1-3)
+    en?: string;          // 英文文本
+    zh?: string;          // 中文翻译
+    image_url?: string;   // figure 图片地址
+    caption?: string;     // figure 原始图注
+}
+
 export interface TranslationResult {
     paper_id: string;
     status: TranslationStatus;
-    paragraphs?: TranslationParagraph[];
+    paragraphs?: (TranslationParagraph | TranslationBlock)[];
     total_paragraphs?: number;
     translated_count?: number;
     model?: string;
     error_message?: string;
     message?: string;
     success?: boolean;
+    schema_version?: string;   // 'v1' | 'v3'
+    figure_urls?: string[];
 }
 
 /**
