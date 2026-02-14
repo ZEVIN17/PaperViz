@@ -1,12 +1,13 @@
 """
-PaperViz Python 翻译服务 v3 — Markdown 双语混排 + 图片提取
-==========================================================
+PaperViz Python 翻译服务 v5 — Marker 提取 + Markdown 单轨 + 并行翻译
+====================================================================
 流程：
-1. 接收翻译请求（paper_id + file_url）
-2. 下载 PDF → PyMuPDF 结构化提取（标题/段落/图片）
-3. 图片上传至 R2 → 生成公开 URL
-4. 将全文一次性发送给 qwen-flash 翻译（超长论文自动分批）
-5. 生成结构化双语 blocks → 存入 Supabase
+1. 接收翻译请求 (paper_id + file_url)
+2. 下载 PDF
+3. 解析链路: Marker (首选) → PaddleOCR Job (回退) → PyMuPDF (兜底)
+4. 产物：markdown_content (英文 Markdown, 图片已上传 R2)
+5. 翻译：按段落切片 → 并行分批翻译 → markdown_zh (中文 Markdown)
+6. 写入 Supabase → status=completed, schema_version=md_v3
 """
 
 import os
@@ -16,8 +17,7 @@ import json
 import base64
 import time
 import logging
-import statistics
-import tempfile
+import asyncio
 import traceback
 from typing import Optional
 
@@ -41,18 +41,20 @@ SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 LLM_API_KEY = os.getenv("LLM_API_KEY") or os.getenv("DASHSCOPE_API_KEY", "")
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1")
 LLM_TRANSLATE_MODEL = os.getenv("LLM_TRANSLATE_MODEL", "qwen-flash")
-PADDLE_OCR_API_URL = os.getenv("PADDLE_OCR_API_URL", "")
-PADDLE_OCR_TOKEN = os.getenv("PADDLE_OCR_TOKEN", "")
 
-# R2 配置
+PADDLE_OCR_JOB_URL = os.getenv("PADDLE_OCR_JOB_URL", "")
+PADDLE_OCR_TOKEN = os.getenv("PADDLE_OCR_TOKEN", "")
+PADDLE_OCR_MODEL = os.getenv("PADDLE_OCR_MODEL", "PaddleOCR-VL")
+
 R2_PUBLIC_URL = os.getenv("R2_PUBLIC_URL", "")
 R2_ACCOUNT_ID = os.getenv("R2_ACCOUNT_ID", "")
 R2_ACCESS_KEY_ID = os.getenv("R2_ACCESS_KEY_ID", "")
 R2_SECRET_ACCESS_KEY = os.getenv("R2_SECRET_ACCESS_KEY", "")
 R2_BUCKET_NAME = os.getenv("R2_BUCKET_NAME", "paperviz")
 
-# 翻译分批阈值：每批最多处理的英文字符数（保证输出 < 32K tokens）
 MAX_CHARS_PER_BATCH = 55000
+MAX_TRANSLATE_CONCURRENCY = 4
+PADDLE_JOB_TIMEOUT = 180
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("paperviz-translate")
@@ -60,7 +62,7 @@ logger = logging.getLogger("paperviz-translate")
 # ============================================
 # FastAPI 应用
 # ============================================
-app = FastAPI(title="PaperViz Translation Service", version="3.0.0")
+app = FastAPI(title="PaperViz Translation Service", version="5.0.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 llm_client = OpenAI(api_key=LLM_API_KEY, base_url=LLM_BASE_URL)
@@ -70,7 +72,6 @@ llm_client = OpenAI(api_key=LLM_API_KEY, base_url=LLM_BASE_URL)
 # R2 / S3 工具函数
 # ============================================
 def _get_s3_client():
-    """获取或创建 S3 客户端（延迟初始化）"""
     import boto3
     from botocore.config import Config as BotoConfig
     return boto3.client(
@@ -84,14 +85,12 @@ def _get_s3_client():
 
 
 def download_from_r2_s3(file_key: str) -> bytes:
-    """通过 S3 SDK 直接从 R2 bucket 下载文件"""
     s3 = _get_s3_client()
     response = s3.get_object(Bucket=R2_BUCKET_NAME, Key=file_key)
     return response["Body"].read()
 
 
 def upload_to_r2(data: bytes, key: str, content_type: str = "image/png") -> str:
-    """上传文件到 R2，返回公共 URL"""
     s3 = _get_s3_client()
     s3.put_object(Bucket=R2_BUCKET_NAME, Key=key, Body=data, ContentType=content_type)
     return f"{R2_PUBLIC_URL.rstrip('/')}/{key}"
@@ -110,16 +109,12 @@ def supabase_headers():
 
 
 async def supabase_upsert_translation(paper_id: str, data: dict):
-    """插入或更新 paper_translations 表"""
     async with httpx.AsyncClient(timeout=30) as client:
         check = await client.get(
             f"{SUPABASE_URL}/rest/v1/paper_translations?paper_id=eq.{paper_id}&select=id",
             headers=supabase_headers(),
         )
-        if check.status_code == 401:
-            raise Exception("Supabase 认证失败，请检查 SUPABASE_SERVICE_ROLE_KEY")
         existing = check.json() if check.status_code == 200 else []
-
         if existing and len(existing) > 0:
             resp = await client.patch(
                 f"{SUPABASE_URL}/rest/v1/paper_translations?paper_id=eq.{paper_id}",
@@ -134,198 +129,44 @@ async def supabase_upsert_translation(paper_id: str, data: dict):
             )
         if resp.status_code >= 400:
             logger.error(f"Supabase 操作失败: {resp.status_code} {resp.text}")
-            raise Exception(f"Supabase 操作失败: HTTP {resp.status_code} - {resp.text}")
+            raise Exception(f"Supabase error: {resp.status_code}")
+
+
+async def supabase_upsert_figures(paper_id: str, figures: list[dict]):
+    if not figures:
+        return
+    async with httpx.AsyncClient(timeout=30) as client:
+        await client.delete(
+            f"{SUPABASE_URL}/rest/v1/paper_figures?paper_id=eq.{paper_id}",
+            headers=supabase_headers(),
+        )
+        rows = [{
+            "paper_id": paper_id,
+            "figure_type": fig.get("figure_type", "figure"),
+            "caption": fig.get("caption", ""),
+            "page_number": fig.get("page_number"),
+            "image_url": fig.get("image_url", ""),
+            "sort_order": i,
+        } for i, fig in enumerate(figures)]
+        if rows:
+            resp = await client.post(
+                f"{SUPABASE_URL}/rest/v1/paper_figures",
+                headers=supabase_headers(),
+                json=rows,
+            )
+            if resp.status_code >= 400:
+                logger.warning(f"paper_figures 写入失败: {resp.status_code}")
 
 
 # ============================================
-# PDF 结构化提取 (v3)
+# 图片压缩
 # ============================================
-def extract_structured_content(pdf_bytes: bytes, paper_id: str) -> list[dict]:
-    """
-    使用 PyMuPDF 提取结构化内容：标题 / 段落 / 图片。
-    返回按阅读顺序排列的 blocks 列表。
-    """
-    doc = fitz.open(stream=pdf_bytes, filetype="pdf")
-
-    # ── Step 1: 统计正文字号（众数）────────────────────────
-    font_sizes: list[float] = []
-    for page in doc:
-        text_dict = page.get_text("dict", flags=fitz.TEXT_PRESERVE_WHITESPACE)
-        for block in text_dict.get("blocks", []):
-            if block.get("type") != 0:
-                continue
-            for line in block.get("lines", []):
-                for span in line.get("spans", []):
-                    size = round(span["size"], 1)
-                    text = span["text"].strip()
-                    if len(text) > 5:
-                        font_sizes.append(size)
-
-    if not font_sizes:
-        doc.close()
-        return []
-
-    body_font_size = statistics.mode(font_sizes)
-    logger.info(f"[{paper_id}] 正文字号: {body_font_size}pt")
-
-    # ── Step 2: 逐页提取 ────────────────────────────────
-    all_blocks: list[dict] = []
-    figure_counter = 0
-
-    for page_num in range(len(doc)):
-        page = doc[page_num]
-        page_blocks: list[dict] = []
-
-        # ─ 2a: 文本块 ─
-        text_dict = page.get_text("dict", flags=fitz.TEXT_PRESERVE_WHITESPACE)
-        for block in text_dict.get("blocks", []):
-            if block.get("type") != 0:
-                continue
-            bbox = block["bbox"]
-            y_pos = bbox[1]
-
-            # 合并 block 内所有 span 的文本和格式
-            spans_text = []
-            max_font_size = 0.0
-            is_bold = False
-            for line in block.get("lines", []):
-                line_text = ""
-                for span in line.get("spans", []):
-                    line_text += span["text"]
-                    fs = span["size"]
-                    if fs > max_font_size:
-                        max_font_size = fs
-                    if "Bold" in span.get("font", "") or "Heavy" in span.get("font", ""):
-                        is_bold = True
-                spans_text.append(line_text)
-
-            full_text = "\n".join(spans_text).strip()
-            full_text = re.sub(r"\s+", " ", full_text.replace("\n", " ")).strip()
-
-            if not full_text or len(full_text) < 3:
-                continue
-
-            # 过滤页眉页脚（短字符串 + 纯数字/符号）
-            if len(full_text) < 25 and re.match(r"^[\d\s\-\.\|\/\,\:]+$", full_text):
-                continue
-
-            # ── 标题判定 ──
-            is_title = False
-            title_level = 3
-            font_diff = max_font_size - body_font_size
-
-            if font_diff >= 1.5 and len(full_text) < 120:
-                is_title = True
-                if font_diff >= 6:
-                    title_level = 1
-                elif font_diff >= 3:
-                    title_level = 2
-                else:
-                    title_level = 3
-            elif is_bold and len(full_text) < 80 and font_diff >= 0.5:
-                is_title = True
-                title_level = 3
-
-            # 关键词辅助标题检测
-            lower = full_text.lower()
-            if re.match(
-                r"^(abstract|introduction|conclusion|references|acknowledgements?"
-                r"|related\s+work|methodology|experiments?|results?"
-                r"|discussion|appendix|background|overview|summary)",
-                lower,
-            ):
-                if not is_title and len(full_text) < 80:
-                    is_title = True
-                if is_title and title_level > 2:
-                    title_level = 2
-
-            if is_title:
-                page_blocks.append({
-                    "type": "heading",
-                    "level": title_level,
-                    "content": full_text,
-                    "page": page_num + 1,
-                    "y": y_pos,
-                })
-            else:
-                page_blocks.append({
-                    "type": "paragraph",
-                    "content": full_text,
-                    "page": page_num + 1,
-                    "y": y_pos,
-                })
-
-        # ─ 2b: 图片块 ─
-        try:
-            img_list = page.get_images(full=True)
-            for img_idx, img_info in enumerate(img_list):
-                xref = img_info[0]
-                try:
-                    rects = page.get_image_rects(img_info)
-                    if not rects:
-                        continue
-                    rect = rects[0]
-                    # 过滤太小的图片（图标、装饰）
-                    if rect.width < 80 or rect.height < 60:
-                        continue
-
-                    # 提取图片字节
-                    pix = fitz.Pixmap(doc, xref)
-                    if pix.alpha:
-                        pix = fitz.Pixmap(fitz.csRGB, pix)
-                    img_bytes = pix.tobytes("png")
-                    pix = None  # free memory
-
-                    # 压缩大图（宽度限制 1200px）
-                    img_bytes = _compress_image(img_bytes, max_width=1200)
-
-                    # 上传到 R2
-                    figure_counter += 1
-                    r2_key = f"papers/{paper_id}/figures/fig-{page_num + 1}-{img_idx}.png"
-                    try:
-                        img_url = upload_to_r2(img_bytes, r2_key)
-                    except Exception as upload_err:
-                        logger.warning(f"[{paper_id}] 图片上传失败: {upload_err}")
-                        b64 = base64.b64encode(img_bytes).decode()
-                        img_url = f"data:image/png;base64,{b64}"
-
-                    page_blocks.append({
-                        "type": "figure",
-                        "image_url": img_url,
-                        "caption": f"Figure {figure_counter}",
-                        "page": page_num + 1,
-                        "y": rect.y0,
-                    })
-                except Exception as img_err:
-                    logger.debug(f"[{paper_id}] 图片提取跳过 page={page_num + 1} xref={xref}: {img_err}")
-        except Exception:
-            pass
-
-        # ─ 2c: 按 y 坐标排序本页 blocks ─
-        page_blocks.sort(key=lambda b: b["y"])
-        all_blocks.extend(page_blocks)
-
-    doc.close()
-
-    # ── Step 3: 合并跨页断行段落 ────────────────────────
-    merged = _merge_paragraph_blocks(all_blocks)
-
-    headings = sum(1 for b in merged if b["type"] == "heading")
-    paragraphs = sum(1 for b in merged if b["type"] == "paragraph")
-    figures = sum(1 for b in merged if b["type"] == "figure")
-    logger.info(f"[{paper_id}] 结构化提取: {headings} 标题, {paragraphs} 段落, {figures} 图片")
-
-    return merged
-
-
-def _compress_image(img_bytes: bytes, max_width: int = 1200) -> bytes:
-    """压缩图片，限制最大宽度"""
+def _compress_image_bytes(img_bytes: bytes, max_width: int = 1200) -> bytes:
     try:
         img = Image.open(io.BytesIO(img_bytes))
         if img.width > max_width:
             ratio = max_width / img.width
-            new_size = (max_width, int(img.height * ratio))
-            img = img.resize(new_size, Image.LANCZOS)
+            img = img.resize((max_width, int(img.height * ratio)), Image.LANCZOS)
         buf = io.BytesIO()
         img.save(buf, format="PNG", optimize=True)
         return buf.getvalue()
@@ -333,253 +174,495 @@ def _compress_image(img_bytes: bytes, max_width: int = 1200) -> bytes:
         return img_bytes
 
 
-def _merge_paragraph_blocks(blocks: list[dict]) -> list[dict]:
-    """合并跨页断行的段落"""
-    if not blocks:
-        return []
-
-    merged: list[dict] = []
-    for block in blocks:
-        if block["type"] != "paragraph":
-            merged.append(block)
-            continue
-
-        text = block["content"]
-
-        # 尝试与上一个段落合并（跨页断句）
-        if merged and merged[-1]["type"] == "paragraph":
-            prev = merged[-1]["content"]
-            if (
-                prev[-1:] in (",", ";", "-")
-                or (text and text[0].islower())
-                or prev.endswith("-")
-            ):
-                if prev.endswith("-"):
-                    merged[-1]["content"] = prev[:-1] + text
-                else:
-                    merged[-1]["content"] = prev + " " + text
-                continue
-
-        merged.append(block)
-
-    return merged
+def _pil_to_png_bytes(pil_img: Image.Image, max_width: int = 1200) -> bytes:
+    """将 PIL Image 转为 PNG bytes 并压缩"""
+    if pil_img.width > max_width:
+        ratio = max_width / pil_img.width
+        pil_img = pil_img.resize((max_width, int(pil_img.height * ratio)), Image.LANCZOS)
+    if pil_img.mode == "RGBA":
+        bg = Image.new("RGB", pil_img.size, (255, 255, 255))
+        bg.paste(pil_img, mask=pil_img.split()[3])
+        pil_img = bg
+    elif pil_img.mode != "RGB":
+        pil_img = pil_img.convert("RGB")
+    buf = io.BytesIO()
+    pil_img.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
 
 
 # ============================================
-# PaddleOCR 兜底
+# 提取方案 1: Marker (首选)
 # ============================================
-async def extract_text_paddleocr(pdf_bytes: bytes) -> list[str]:
-    """PaddleOCR 兜底提取"""
-    if not PADDLE_OCR_API_URL or not PADDLE_OCR_TOKEN:
-        return []
+_marker_converter = None
+
+
+def _get_marker_converter():
+    """延迟初始化 Marker（只加载一次，首次需要下载模型）"""
+    global _marker_converter
+    if _marker_converter is None:
+        logger.info("🔄 正在加载 Marker 模型（首次加载需要下载约 1GB 模型文件）...")
+        from marker.converters.pdf import PdfConverter
+        from marker.config.parser import ConfigParser
+        config = ConfigParser({"output_format": "markdown"})
+        _marker_converter = PdfConverter(config=config.generate_config_dict())
+        logger.info("✅ Marker 模型加载完成")
+    return _marker_converter
+
+
+def extract_via_marker(pdf_bytes: bytes, paper_id: str) -> Optional[dict]:
+    """
+    使用 Marker 将 PDF 转为高质量 Markdown。
+    返回 {"markdown": str, "figures": [...], "figure_urls": [...]}
+    """
     try:
-        b64_pdf = base64.b64encode(pdf_bytes).decode("utf-8")
-        async with httpx.AsyncClient(timeout=120) as client:
+        converter = _get_marker_converter()
+        result = converter(io.BytesIO(pdf_bytes))
+
+        markdown_text = result.markdown
+        images_dict = result.images   # {name: PIL.Image}
+        metadata = result.metadata
+
+        logger.info(f"[{paper_id}] Marker: md={len(markdown_text)} chars, "
+                     f"images={len(images_dict)}, pages={metadata.get('pages', '?')}")
+
+        # 上传图片到 R2，替换 markdown 中的引用
+        figure_rows = []
+        figure_urls = []
+        for img_name, pil_img in images_dict.items():
+            try:
+                img_bytes = _pil_to_png_bytes(pil_img)
+                r2_key = f"papers/{paper_id}/figures/{img_name}"
+                r2_url = upload_to_r2(img_bytes, r2_key, "image/png")
+                markdown_text = markdown_text.replace(img_name, r2_url)
+                figure_urls.append(r2_url)
+                figure_rows.append({
+                    "figure_type": "figure",
+                    "caption": img_name,
+                    "page_number": 0,
+                    "image_url": r2_url,
+                })
+                logger.info(f"[{paper_id}] 📷 {img_name} → R2 ({len(img_bytes)} bytes)")
+            except Exception as e:
+                logger.warning(f"[{paper_id}] 图片上传失败 {img_name}: {e}")
+
+        return {"markdown": markdown_text, "figures": figure_rows, "figure_urls": figure_urls}
+
+    except Exception as e:
+        logger.error(f"[{paper_id}] Marker 提取失败: {e}")
+        traceback.print_exc()
+        return None
+
+
+# ============================================
+# 提取方案 2: PaddleOCR Job (回退)
+# ============================================
+async def extract_via_paddle_job(pdf_bytes: bytes, paper_id: str) -> Optional[dict]:
+    """PaddleOCR Job API → Markdown + 图片"""
+    if not PADDLE_OCR_JOB_URL or not PADDLE_OCR_TOKEN:
+        return None
+    try:
+        # 提交
+        async with httpx.AsyncClient(timeout=60) as client:
             resp = await client.post(
-                PADDLE_OCR_API_URL,
-                headers={
-                    "Authorization": f"token {PADDLE_OCR_TOKEN}",
-                    "Content-Type": "application/json",
-                },
-                json={"pdf": b64_pdf, "use_ocr": True},
+                PADDLE_OCR_JOB_URL,
+                headers={"Authorization": f"token {PADDLE_OCR_TOKEN}"},
+                files={"file": (f"{paper_id}.pdf", pdf_bytes, "application/pdf")},
+                data={"model": PADDLE_OCR_MODEL},
             )
-            if resp.status_code == 200:
-                result = resp.json()
-                texts = []
-                if isinstance(result, dict) and "result" in result:
-                    for page_result in result["result"]:
-                        if isinstance(page_result, dict) and "text" in page_result:
-                            texts.append(page_result["text"])
-                        elif isinstance(page_result, list):
-                            for blk in page_result:
-                                if isinstance(blk, dict) and "text" in blk:
-                                    texts.append(blk["text"])
-                return texts
-    except Exception as e:
-        logger.error(f"PaddleOCR 调用异常: {e}")
-    return []
+            if resp.status_code != 200:
+                logger.warning(f"[{paper_id}] Paddle 提交失败: {resp.status_code}")
+                return None
+            job_id = resp.json().get("data", {}).get("jobId")
+            if not job_id:
+                return None
+            logger.info(f"[{paper_id}] Paddle Job: {job_id}")
 
-
-# ============================================
-# AI 翻译 (v3) — 单次/自动分批
-# ============================================
-TRANSLATE_SYSTEM_PROMPT = (
-    "你是学术论文翻译助手。将英文翻译为简体中文。要求：准确流畅，"
-    "保留术语首次出现时英文原文（括号标注），公式变量不翻译。"
-)
-
-
-def translate_blocks(blocks: list[dict]) -> list[dict]:
-    """
-    对结构化 blocks 执行翻译。
-    heading / paragraph → 发送给 LLM 翻译
-    figure → 简单翻译图注
-    """
-    # 收集需要翻译的文本块及其索引
-    translatable: list[tuple[int, dict]] = []
-    for i, block in enumerate(blocks):
-        if block["type"] in ("heading", "paragraph"):
-            translatable.append((i, block))
-
-    if not translatable:
-        return blocks
-
-    # 构建编号文本
-    numbered_texts: list[str] = []
-    for idx, (orig_i, block) in enumerate(translatable):
-        numbered_texts.append(f"[{idx}] {block['content']}")
-
-    full_text = "\n\n".join(numbered_texts)
-    total_chars = len(full_text)
-    logger.info(f"待翻译: {len(translatable)} 块, {total_chars} 字符")
-
-    # 根据字符量决定是否分批
-    if total_chars <= MAX_CHARS_PER_BATCH:
-        translations = _call_translate_llm(numbered_texts, list(range(len(numbered_texts))))
-    else:
-        # 自动分批（基于输出限制 32K tokens）
-        translations = {}
-        batch: list[str] = []
-        batch_indices: list[int] = []
-        batch_chars = 0
-        batch_count = 0
-
-        for idx, text in enumerate(numbered_texts):
-            char_count = len(text)
-            if batch_chars + char_count > MAX_CHARS_PER_BATCH and batch:
-                batch_count += 1
-                logger.info(f"翻译批次 {batch_count}: {len(batch)} 块, {batch_chars} 字符")
-                batch_result = _call_translate_llm(batch, batch_indices)
-                translations.update(batch_result)
-                batch = []
-                batch_indices = []
-                batch_chars = 0
-
-            batch.append(text)
-            batch_indices.append(idx)
-            batch_chars += char_count
-
-        if batch:
-            batch_count += 1
-            logger.info(f"翻译批次 {batch_count}: {len(batch)} 块, {batch_chars} 字符")
-            batch_result = _call_translate_llm(batch, batch_indices)
-            translations.update(batch_result)
-
-        logger.info(f"共 {batch_count} 个批次翻译完成")
-
-    # 将翻译结果写入 blocks
-    for idx, (orig_i, block) in enumerate(translatable):
-        zh = translations.get(idx, "")
-        blocks[orig_i]["zh"] = zh
-
-    # 处理图片图注翻译
-    for block in blocks:
-        if block["type"] == "figure":
-            caption = block.get("caption", "")
-            zh_caption = re.sub(r"^Figure\s+(\d+)", r"图 \1", caption)
-            zh_caption = re.sub(r"^Table\s+(\d+)", r"表 \1", zh_caption)
-            block["zh"] = zh_caption
-
-    return blocks
-
-
-def _call_translate_llm(numbered_texts: list[str], indices: list[int]) -> dict[int, str]:
-    """调用 LLM 翻译编号文本，返回 {index: 中文翻译}"""
-    full_text = "\n\n".join(numbered_texts)
-
-    prompt = (
-        "请翻译以下学术论文内容为中文。每段以 [N] 编号标记。\n"
-        "请严格按原编号输出翻译，格式为：[N] 翻译内容\n"
-        "不要合并或拆分段落，不要添加额外内容。\n\n"
-        f"{full_text}"
-    )
-
-    try:
-        t0 = time.time()
-        response = llm_client.chat.completions.create(
-            model=LLM_TRANSLATE_MODEL,
-            messages=[
-                {"role": "system", "content": TRANSLATE_SYSTEM_PROMPT},
-                {"role": "user", "content": prompt},
-            ],
-            temperature=0.15,
-            max_tokens=30000,
-        )
-        elapsed = time.time() - t0
-
-        translated_text = response.choices[0].message.content or ""
-        usage = response.usage
-        if usage:
-            logger.info(
-                f"LLM 翻译完成 ({elapsed:.1f}s): "
-                f"input={usage.prompt_tokens} output={usage.completion_tokens} tokens"
-            )
+        # 轮询
+        poll_url = f"{PADDLE_OCR_JOB_URL}/{job_id}"
+        start = time.time()
+        result_url = ""
+        while time.time() - start < PADDLE_JOB_TIMEOUT:
+            await asyncio.sleep(5)
+            async with httpx.AsyncClient(timeout=30) as client:
+                resp = await client.get(poll_url, headers={"Authorization": f"token {PADDLE_OCR_TOKEN}"})
+                if resp.status_code != 200:
+                    continue
+                data = resp.json().get("data", {})
+                state = (data.get("state") or "").lower()
+                progress = data.get("extractProgress", {})
+                if progress:
+                    logger.info(f"[{paper_id}] Paddle: {progress.get('extractedPages', '?')}/{progress.get('totalPages', '?')}")
+                if state in ("done", "completed"):
+                    ru = data.get("resultUrl")
+                    result_url = ru.get("jsonUrl", "") if isinstance(ru, dict) else ""
+                    break
+                elif state in ("failed", "error"):
+                    return None
         else:
-            logger.info(f"LLM 翻译完成 ({elapsed:.1f}s)")
+            return None
+        if not result_url:
+            return None
 
-        return _parse_numbered_translations(translated_text, indices)
+        # 下载 JSONL
+        async with httpx.AsyncClient(timeout=60) as client:
+            resp = await client.get(result_url)
+            if resp.status_code != 200:
+                return None
+
+        page_texts = []
+        all_images: dict[str, str] = {}
+        for line in resp.text.strip().split("\n"):
+            if not line.strip():
+                continue
+            try:
+                obj = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            for pr in obj.get("result", {}).get("layoutParsingResults", []):
+                md_obj = pr.get("markdown", {})
+                if isinstance(md_obj, dict):
+                    if md_obj.get("text"):
+                        page_texts.append(md_obj["text"])
+                    if isinstance(md_obj.get("images"), dict):
+                        all_images.update(md_obj["images"])
+                elif isinstance(md_obj, str) and md_obj:
+                    page_texts.append(md_obj)
+
+        if not page_texts:
+            return None
+
+        markdown = "\n\n".join(page_texts)
+
+        # 图片处理 → R2
+        figure_rows = []
+        figure_urls = []
+        for idx, (local_path, remote_url) in enumerate(all_images.items()):
+            if not remote_url or not remote_url.startswith("http"):
+                continue
+            try:
+                async with httpx.AsyncClient(timeout=30) as client:
+                    img_resp = await client.get(remote_url)
+                    if img_resp.status_code != 200:
+                        continue
+                img_bytes = _compress_image_bytes(img_resp.content)
+                r2_key = f"papers/{paper_id}/figures/paddle-{idx}.png"
+                r2_url = upload_to_r2(img_bytes, r2_key)
+                markdown = markdown.replace(f'src="{local_path}"', f'src="{r2_url}"')
+                markdown = markdown.replace(f']({local_path})', f']({r2_url})')
+                markdown = markdown.replace(remote_url, r2_url)
+                figure_urls.append(r2_url)
+                figure_rows.append({
+                    "figure_type": "figure", "caption": f"Figure {idx + 1}",
+                    "page_number": 0, "image_url": r2_url,
+                })
+            except Exception as e:
+                logger.warning(f"[{paper_id}] Paddle 图片失败: {e}")
+
+        logger.info(f"[{paper_id}] Paddle 成功: md={len(markdown)}, images={len(figure_urls)}")
+        return {"markdown": markdown, "figures": figure_rows, "figure_urls": figure_urls}
 
     except Exception as e:
-        logger.error(f"LLM 翻译调用失败: {e}")
-        return {idx: "[翻译失败]" for idx in indices}
+        logger.error(f"[{paper_id}] Paddle 异常: {e}")
+        traceback.print_exc()
+        return None
 
 
-def _parse_numbered_translations(text: str, expected_indices: list[int]) -> dict[int, str]:
-    """解析 LLM 返回的编号翻译文本"""
-    result: dict[int, str] = {}
+# ============================================
+# 提取方案 3: PyMuPDF (兜底)
+# ============================================
+def extract_via_pymupdf(pdf_bytes: bytes, paper_id: str) -> dict:
+    """PyMuPDF 提取文本 + 图片 → 拼成 Markdown"""
+    doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+    md_lines: list[str] = []
+    figure_rows = []
+    figure_urls = []
+    fig_counter = 0
 
-    # 匹配 [N] 开头的段落
-    pattern = r"\[(\d+)\]\s*(.*?)(?=\n\s*\[\d+\]|\Z)"
-    matches = re.findall(pattern, text, re.DOTALL)
+    for page_num in range(len(doc)):
+        page = doc[page_num]
+        text = page.get_text("text").strip()
+        if text:
+            md_lines.append(text)
+            md_lines.append("")
+        try:
+            for img_idx, img_info in enumerate(page.get_images(full=True)):
+                xref = img_info[0]
+                rects = page.get_image_rects(img_info)
+                if not rects:
+                    continue
+                rect = rects[0]
+                if rect.width < 80 or rect.height < 60:
+                    continue
+                pix = fitz.Pixmap(doc, xref)
+                if pix.alpha:
+                    pix = fitz.Pixmap(fitz.csRGB, pix)
+                img_bytes = _compress_image_bytes(pix.tobytes("png"))
+                pix = None
+                fig_counter += 1
+                r2_key = f"papers/{paper_id}/figures/pymupdf-{page_num}-{img_idx}.png"
+                try:
+                    r2_url = upload_to_r2(img_bytes, r2_key)
+                    md_lines.append(f"![Figure {fig_counter}]({r2_url})")
+                    md_lines.append("")
+                    figure_urls.append(r2_url)
+                    figure_rows.append({
+                        "figure_type": "figure",
+                        "caption": f"Figure {fig_counter}",
+                        "page_number": page_num + 1,
+                        "image_url": r2_url,
+                    })
+                except Exception:
+                    pass
+        except Exception:
+            pass
 
-    for num_str, content in matches:
-        idx = int(num_str)
-        result[idx] = content.strip()
+    doc.close()
+    markdown = "\n".join(md_lines)
+    logger.info(f"[{paper_id}] PyMuPDF: md={len(markdown)}, images={fig_counter}")
+    return {"markdown": markdown, "figures": figure_rows, "figure_urls": figure_urls}
 
-    missing = [i for i in expected_indices if i not in result]
-    if missing:
-        logger.warning(f"翻译结果缺失 {len(missing)} 个段落: {missing[:10]}...")
 
+# ============================================
+# Markdown 占位保护
+# ============================================
+_PH_PREFIX = "\u27e6PV_"
+_PH_SUFFIX = "\u27e7"
+_PROTECT_PATTERNS = [
+    (r"!\[[^\]]*\]\([^)]+\)", "IMG"),
+    (r"\[[^\]]*\]\([^)]+\)", "LINK"),
+    (r"```[\s\S]*?```", "CODE"),
+    (r"`[^`]+`", "ICODE"),
+    (r"\$\$[\s\S]*?\$\$", "DMATH"),
+    (r"(?<!\$)\$(?!\$)[^$\n]+\$(?!\$)", "IMATH"),
+    (r"\\[a-zA-Z]+\{[^}]*\}", "TEX"),
+    (r"<table[\s\S]*?</table>", "TABLE"),
+    (r"<img\s[^>]+/?>", "HTMLIMG"),
+    (r"<div[^>]*>.*?</div>", "DIV"),
+]
+
+
+def protect_markdown(text: str) -> tuple[str, list[tuple[str, str]]]:
+    placeholders: list[tuple[str, str]] = []
+    result = text
+    for pattern, tag in _PROTECT_PATTERNS:
+        for match in re.finditer(pattern, result):
+            ph = f"{_PH_PREFIX}{tag}_{len(placeholders)}{_PH_SUFFIX}"
+            placeholders.append((ph, match.group()))
+            result = result.replace(match.group(), ph, 1)
+    return result, placeholders
+
+
+def restore_markdown(text: str, placeholders: list[tuple[str, str]]) -> str:
+    result = text
+    for ph, original in reversed(placeholders):
+        result = result.replace(ph, original)
     return result
 
 
 # ============================================
-# Markdown 生成 (v3)
+# Markdown 切片 (按 \n\n 自然段落)
 # ============================================
-def generate_bilingual_markdown(blocks: list[dict]) -> str:
-    """从结构化 blocks 生成双语 Markdown"""
-    lines: list[str] = []
+def split_markdown_segments(markdown: str) -> list[dict]:
+    """按自然段落切片，保留格式标记不翻译"""
+    segments: list[dict] = []
+    in_code = False
+    code_buf: list[str] = []
+    para_buf: list[str] = []
 
-    for block in blocks:
-        btype = block["type"]
-        en = block.get("content", "")
-        zh = block.get("zh", "")
+    def flush_para():
+        nonlocal para_buf
+        if para_buf:
+            text = "\n".join(para_buf).strip()
+            if text:
+                segments.append({"type": "translatable", "text": text})
+            para_buf = []
 
-        if btype == "heading":
-            level = block.get("level", 2)
-            prefix = "#" * level
-            lines.append(f"{prefix} {en}")
-            if zh:
-                lines.append(f"> **{zh}**")
-            lines.append("")
+    for line in markdown.split("\n"):
+        stripped = line.strip()
 
-        elif btype == "paragraph":
-            lines.append(en)
-            lines.append("")
-            if zh:
-                lines.append(f"> {zh}")
-                lines.append("")
+        if stripped.startswith("```"):
+            if in_code:
+                code_buf.append(line)
+                segments.append({"type": "protected", "text": "\n".join(code_buf)})
+                code_buf = []
+                in_code = False
+            else:
+                flush_para()
+                in_code = True
+                code_buf = [line]
+            continue
+        if in_code:
+            code_buf.append(line)
+            continue
 
-        elif btype == "figure":
-            url = block.get("image_url", "")
-            caption = block.get("caption", "")
-            zh_cap = block.get("zh", caption)
-            lines.append(f"![{caption}]({url})")
-            if zh_cap:
-                lines.append(f"*{zh_cap}*")
-            lines.append("")
+        if not stripped:
+            flush_para()
+            continue
 
-    return "\n".join(lines)
+        if (re.match(r"^!\[[^\]]*\]\([^)]+\)$", stripped) or
+            re.match(r"^<(img|table|div)\s", stripped, re.I) or
+            stripped == "---"):
+            flush_para()
+            segments.append({"type": "protected", "text": stripped})
+            continue
+
+        para_buf.append(line)
+
+    flush_para()
+    if code_buf:
+        segments.append({"type": "protected", "text": "\n".join(code_buf)})
+
+    return segments
+
+
+# ============================================
+# Markdown 翻译
+# ============================================
+TRANSLATE_SYSTEM_PROMPT = (
+    "你是学术论文翻译专家。将英文学术内容翻译为简体中文。要求：\n"
+    "1. 翻译准确流畅，适合中文学术阅读习惯\n"
+    "2. 术语首次出现时括号保留英文原文\n"
+    "3. 保留所有 Markdown 标记（#, ##, -, *, > 等）\n"
+    "4. 绝对不要翻译 LaTeX 公式（$...$ 或 $$...$$）\n"
+    "5. 绝对不要修改图片链接 ![...](...)\n"
+    "6. 绝对不要修改 HTML 标签 <table>, <img>, <div> 等\n"
+    "7. 占位符（形如 ⟦PV_...⟧）原样保留\n"
+    "8. 保持原有的段落结构和换行\n"
+)
+
+
+async def translate_markdown(
+    markdown: str, paper_id: str, progress_callback=None,
+) -> str:
+    """翻译 Markdown → 中文 Markdown"""
+    segments = split_markdown_segments(markdown)
+    translatable = [(i, seg) for i, seg in enumerate(segments) if seg["type"] == "translatable"]
+
+    if not translatable:
+        return markdown
+
+    items: list[tuple[int, int, str, list]] = []
+    for num_idx, (seg_idx, seg) in enumerate(translatable):
+        protected, placeholders = protect_markdown(seg["text"])
+        items.append((seg_idx, num_idx, protected, placeholders))
+
+    # 分批
+    batches: list[list[tuple[int, int, str, list]]] = []
+    current_batch: list[tuple[int, int, str, list]] = []
+    current_chars = 0
+    for item in items:
+        char_count = len(item[2])
+        if current_chars + char_count > MAX_CHARS_PER_BATCH and current_batch:
+            batches.append(current_batch)
+            current_batch = []
+            current_chars = 0
+        current_batch.append(item)
+        current_chars += char_count
+    if current_batch:
+        batches.append(current_batch)
+
+    logger.info(f"[{paper_id}] 翻译: {len(translatable)} 段, {len(batches)} 批次")
+
+    semaphore = asyncio.Semaphore(MAX_TRANSLATE_CONCURRENCY)
+    translations: dict[int, str] = {}
+    done_count = 0
+
+    async def do_batch(batch_idx: int, batch: list):
+        nonlocal done_count
+        async with semaphore:
+            numbered_texts = [f"[{item[1]}] {item[2]}" for item in batch]
+            indices = [item[1] for item in batch]
+            logger.info(f"[{paper_id}] 批次 {batch_idx + 1}/{len(batches)}: {len(batch)} 段")
+            raw = await _call_translate_llm(numbered_texts, indices)
+            for idx, zh in raw.items():
+                phs = next((item[3] for item in batch if item[1] == idx), [])
+                translations[idx] = restore_markdown(zh, phs)
+            done_count += len(batch)
+            if progress_callback:
+                await progress_callback(done_count, len(translatable))
+
+    await asyncio.gather(*[do_batch(i, b) for i, b in enumerate(batches)])
+
+    # 回填 → 拼装中文 Markdown
+    for num_idx, (seg_idx, seg) in enumerate(translatable):
+        segments[seg_idx]["zh"] = translations.get(num_idx, seg["text"])
+
+    result_lines: list[str] = []
+    for seg in segments:
+        if seg["type"] == "protected":
+            result_lines.append(seg["text"])
+        else:
+            result_lines.append(seg.get("zh", seg["text"]))
+        result_lines.append("")
+
+    return "\n".join(result_lines).strip()
+
+
+async def _call_translate_llm(numbered_texts: list[str], indices: list[int]) -> dict[int, str]:
+    loop = asyncio.get_event_loop()
+    return await loop.run_in_executor(None, _call_translate_llm_sync, numbered_texts, indices)
+
+
+def _call_translate_llm_sync(numbered_texts: list[str], indices: list[int]) -> dict[int, str]:
+    full_text = "\n\n".join(numbered_texts)
+    prompt = (
+        "请翻译以下学术论文内容为中文。每段以 [N] 编号标记。\n"
+        "请严格按原编号输出翻译，格式为：[N] 翻译内容\n"
+        "不要合并或拆分段落。保留所有 Markdown 格式标记。\n"
+        "占位符（形如 ⟦PV_...⟧）请原样保留。\n\n"
+        f"{full_text}"
+    )
+
+    for attempt in range(3):
+        try:
+            t0 = time.time()
+            response = llm_client.chat.completions.create(
+                model=LLM_TRANSLATE_MODEL,
+                messages=[
+                    {"role": "system", "content": TRANSLATE_SYSTEM_PROMPT},
+                    {"role": "user", "content": prompt},
+                ],
+                temperature=0.1,
+                max_tokens=30000,
+                extra_body={"enable_thinking": False},
+            )
+            elapsed = time.time() - t0
+            text = response.choices[0].message.content or ""
+            usage = response.usage
+            if usage:
+                logger.info(f"LLM ({elapsed:.1f}s): in={usage.prompt_tokens}, out={usage.completion_tokens}")
+
+            result = _parse_numbered_translations(text, indices)
+
+            missing = [i for i in indices if i not in result]
+            if missing and attempt < 2:
+                logger.warning(f"缺失 {len(missing)} 段, 重试...")
+                retry_texts = []
+                for t in numbered_texts:
+                    m = re.match(r"\[(\d+)\]", t)
+                    if m and int(m.group(1)) in missing:
+                        retry_texts.append(t)
+                if retry_texts:
+                    result.update(_call_translate_llm_sync(retry_texts, missing))
+            return result
+        except Exception as e:
+            if attempt < 2:
+                logger.warning(f"LLM 失败 (attempt {attempt + 1}): {e}")
+                time.sleep(2)
+            else:
+                logger.error(f"LLM 最终失败: {e}")
+                return {idx: "[翻译失败]" for idx in indices}
+    return {idx: "[翻译失败]" for idx in indices}
+
+
+def _parse_numbered_translations(text: str, expected: list[int]) -> dict[int, str]:
+    result: dict[int, str] = {}
+    for m in re.finditer(r"\[(\d+)\]\s*(.*?)(?=\n\s*\[\d+\]|\Z)", text, re.DOTALL):
+        result[int(m.group(1))] = m.group(2).strip()
+    missing = [i for i in expected if i not in result]
+    if missing:
+        logger.warning(f"翻译缺失 {len(missing)} 段: {missing[:10]}")
+    return result
 
 
 # ============================================
@@ -592,45 +675,36 @@ class TranslateRequest(BaseModel):
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "service": "paperviz-translate", "version": "3.0.0"}
+    return {"status": "ok", "service": "paperviz-translate", "version": "5.0.0"}
 
 
 @app.post("/translate")
 async def start_translation(req: TranslateRequest, background_tasks: BackgroundTasks):
-    """触发论文翻译（异步后台执行）"""
     logger.info(f"收到翻译请求: paper_id={req.paper_id}")
-
     try:
         await supabase_upsert_translation(req.paper_id, {
             "status": "extracting",
             "error_message": None,
+            "schema_version": "md_v3",
         })
     except Exception as e:
-        logger.error(f"[{req.paper_id}] 无法创建翻译记录: {e}")
-        raise HTTPException(status_code=500, detail=f"无法创建翻译记录: {e}")
-
+        raise HTTPException(status_code=500, detail=str(e))
     background_tasks.add_task(do_translate, req.paper_id, req.file_url)
     return {"success": True, "message": "翻译任务已启动", "paper_id": req.paper_id}
 
 
 @app.get("/translate/status/{paper_id}")
-async def get_translation_status(paper_id: str):
-    """查询翻译状态"""
+async def get_translate_status(paper_id: str):
     async with httpx.AsyncClient(timeout=15) as client:
         resp = await client.get(
             f"{SUPABASE_URL}/rest/v1/paper_translations?paper_id=eq.{paper_id}&select=*",
             headers=supabase_headers(),
         )
-
-        if resp.status_code == 400:
-            return {"paper_id": paper_id, "status": "not_found"}
         if resp.status_code != 200:
-            raise HTTPException(status_code=500, detail="查询翻译状态失败")
-
+            return {"paper_id": paper_id, "status": "not_found"}
         data = resp.json()
         if not data:
             return {"paper_id": paper_id, "status": "not_found"}
-
         record = data[0]
         result = {
             "paper_id": paper_id,
@@ -639,107 +713,114 @@ async def get_translation_status(paper_id: str):
             "translated_count": record.get("translated_count", 0),
             "error_message": record.get("error_message"),
             "model": record.get("model"),
+            "schema_version": record.get("schema_version", "v1"),
         }
-
         if record.get("status") == "completed":
-            tp = record.get("translated_paragraphs")
-            if tp:
-                result["paragraphs"] = tp
-            sp = record.get("source_paragraphs")
-            if sp and isinstance(sp, dict):
-                result["schema_version"] = sp.get("schema_version", "v1")
-                result["figure_urls"] = sp.get("figure_urls", [])
-
+            result["markdown_content"] = record.get("markdown_content") or ""
+            result["markdown_zh"] = record.get("markdown_zh") or ""
+            result["figure_urls"] = record.get("figure_urls") or []
+            result["paragraphs"] = []  # 兼容前端
         return result
 
 
 # ============================================
-# 翻译主流程 (v3)
+# 翻译主流程 v5
 # ============================================
 async def do_translate(paper_id: str, file_url: str):
-    """后台翻译任务"""
     try:
-        # ── 1. 下载 PDF ──
+        # 1. 下载 PDF
         pdf_bytes = await _download_pdf(paper_id, file_url)
-        logger.info(f"[{paper_id}] PDF 下载完成, {len(pdf_bytes)} bytes")
+        logger.info(f"[{paper_id}] PDF: {len(pdf_bytes)} bytes")
 
-        # ── 2. 结构化提取 ──
-        logger.info(f"[{paper_id}] 开始结构化提取...")
-        blocks = extract_structured_content(pdf_bytes, paper_id)
-
-        total_chars = sum(len(b.get("content", "")) for b in blocks if b["type"] == "paragraph")
+        # 2. 提取 — Marker → PaddleOCR → PyMuPDF
+        markdown = ""
+        figure_rows: list[dict] = []
+        figure_urls: list[str] = []
         extracted_by = "pymupdf"
 
-        # 质量检查：文本太少时用 PaddleOCR 兜底
-        if total_chars < 500:
-            logger.warning(f"[{paper_id}] PyMuPDF 提取文本过少 ({total_chars} chars), 尝试 PaddleOCR")
-            ocr_texts = await extract_text_paddleocr(pdf_bytes)
-            if ocr_texts and sum(len(t) for t in ocr_texts) > total_chars:
-                figure_blocks = [b for b in blocks if b["type"] == "figure"]
-                blocks = [
-                    {"type": "paragraph", "content": t, "page": 0, "y": i}
-                    for i, t in enumerate(ocr_texts)
-                ]
-                blocks.extend(figure_blocks)
-                total_chars = sum(len(t) for t in ocr_texts)
-                extracted_by = "paddleocr"
-                logger.info(f"[{paper_id}] PaddleOCR 提取: {total_chars} chars")
+        # 2a: Marker
+        logger.info(f"[{paper_id}] 尝试 Marker 提取...")
+        try:
+            marker_result = await asyncio.get_event_loop().run_in_executor(
+                None, extract_via_marker, pdf_bytes, paper_id
+            )
+        except Exception as e:
+            logger.warning(f"[{paper_id}] Marker 失败: {e}")
+            marker_result = None
 
-        if not blocks:
-            raise Exception("无法从 PDF 中提取有效文本")
+        if marker_result and len(marker_result.get("markdown", "")) > 200:
+            extracted_by = "marker"
+            markdown = marker_result["markdown"]
+            figure_rows = marker_result.get("figures", [])
+            figure_urls = marker_result.get("figure_urls", [])
+            logger.info(f"[{paper_id}] ✅ Marker: md={len(markdown)}, images={len(figure_urls)}")
+        else:
+            # 2b: PaddleOCR
+            logger.info(f"[{paper_id}] 尝试 PaddleOCR...")
+            paddle_result = await extract_via_paddle_job(pdf_bytes, paper_id)
+            if paddle_result and len(paddle_result.get("markdown", "")) > 200:
+                extracted_by = "paddle_job"
+                markdown = paddle_result["markdown"]
+                figure_rows = paddle_result.get("figures", [])
+                figure_urls = paddle_result.get("figure_urls", [])
+                logger.info(f"[{paper_id}] ✅ PaddleOCR: md={len(markdown)}, images={len(figure_urls)}")
+            else:
+                # 2c: PyMuPDF
+                logger.info(f"[{paper_id}] 使用 PyMuPDF 兜底...")
+                pymupdf_result = extract_via_pymupdf(pdf_bytes, paper_id)
+                extracted_by = "pymupdf"
+                markdown = pymupdf_result["markdown"]
+                figure_rows = pymupdf_result.get("figures", [])
+                figure_urls = pymupdf_result.get("figure_urls", [])
 
-        text_blocks = [b for b in blocks if b["type"] in ("heading", "paragraph")]
-        figure_blocks = [b for b in blocks if b["type"] == "figure"]
-        figure_urls = [b["image_url"] for b in figure_blocks if "image_url" in b]
+        if not markdown or len(markdown) < 100:
+            raise Exception("无法从 PDF 提取有效文本")
 
-        logger.info(
-            f"[{paper_id}] 提取结果: {len(text_blocks)} 文本块, "
-            f"{len(figure_blocks)} 图片, {total_chars} 字符"
-        )
+        segments = split_markdown_segments(markdown)
+        total_segments = sum(1 for s in segments if s["type"] == "translatable")
+        logger.info(f"[{paper_id}] 提取完成 (source={extracted_by}): {total_segments} 段, {len(figure_urls)} 图")
+
+        await supabase_upsert_figures(paper_id, figure_rows)
 
         await supabase_upsert_translation(paper_id, {
             "status": "translating",
-            "total_paragraphs": len(text_blocks),
+            "total_paragraphs": total_segments,
+            "translated_count": 0,
             "extracted_by": extracted_by,
+            "markdown_content": markdown,
+            "figure_urls": figure_urls if figure_urls else None,
         })
 
-        # ── 3. AI 翻译 ──
+        # 3. 翻译
         logger.info(f"[{paper_id}] 开始翻译 (model={LLM_TRANSLATE_MODEL})...")
-        translated_blocks = translate_blocks(blocks)
 
-        # ── 4. 清理 blocks 并存入数据库 ──
-        clean_blocks = []
-        for b in translated_blocks:
-            clean = {"type": b["type"]}
-            if b["type"] == "heading":
-                clean["level"] = b.get("level", 2)
-                clean["en"] = b.get("content", "")
-                clean["zh"] = b.get("zh", "")
-            elif b["type"] == "paragraph":
-                clean["en"] = b.get("content", "")
-                clean["zh"] = b.get("zh", "")
-            elif b["type"] == "figure":
-                clean["image_url"] = b.get("image_url", "")
-                clean["caption"] = b.get("caption", "")
-                clean["zh"] = b.get("zh", "")
-            clean_blocks.append(clean)
+        async def on_progress(done: int, total: int):
+            try:
+                await supabase_upsert_translation(paper_id, {"translated_count": done})
+            except Exception:
+                pass
 
+        markdown_zh = await translate_markdown(markdown, paper_id, progress_callback=on_progress)
+
+        # 4. 完成
         await supabase_upsert_translation(paper_id, {
             "status": "completed",
-            "translated_paragraphs": clean_blocks,
-            "translated_count": len(text_blocks),
+            "translated_count": total_segments,
+            "total_paragraphs": total_segments,
             "model": LLM_TRANSLATE_MODEL,
-            "total_paragraphs": len(text_blocks),
-            "source_paragraphs": {
-                "schema_version": "v3",
-                "figure_urls": figure_urls,
-            },
+            "schema_version": "md_v3",
+            "markdown_content": markdown,
+            "markdown_zh": markdown_zh,
+            "figure_urls": figure_urls if figure_urls else None,
+            "source_paragraphs": json.dumps({
+                "extracted_by": extracted_by,
+                "segment_count": total_segments,
+                "figure_count": len(figure_urls),
+            }),
+            "translated_paragraphs": None,
         })
 
-        logger.info(
-            f"[{paper_id}] ✅ 翻译完成！"
-            f"{len(text_blocks)} 文本块, {len(figure_blocks)} 图片"
-        )
+        logger.info(f"[{paper_id}] ✅ 翻译完成！ {total_segments} 段, {len(figure_urls)} 图, source={extracted_by}")
 
     except Exception as e:
         error_msg = f"{type(e).__name__}: {str(e)}"
@@ -751,41 +832,33 @@ async def do_translate(paper_id: str, file_url: str):
         })
 
 
+# ============================================
+# PDF 下载
+# ============================================
 async def _download_pdf(paper_id: str, file_url: str) -> bytes:
-    """下载 PDF（多策略：公共URL → R2公共URL → S3 SDK）"""
     pdf_bytes = None
-
     if file_url and file_url.startswith("http"):
-        logger.info(f"[{paper_id}] 下载 PDF: {file_url[:80]}...")
         async with httpx.AsyncClient(timeout=60, follow_redirects=True) as client:
             resp = await client.get(file_url)
             if resp.status_code == 200:
                 pdf_bytes = resp.content
-            else:
-                logger.warning(f"[{paper_id}] HTTP {resp.status_code}")
-
     if pdf_bytes is None:
         r2_key = file_url.lstrip("/") if file_url else ""
         if R2_PUBLIC_URL and r2_key:
             public_url = R2_PUBLIC_URL.rstrip("/") + "/" + r2_key
-            logger.info(f"[{paper_id}] 尝试 R2 公共 URL")
             async with httpx.AsyncClient(timeout=60, follow_redirects=True) as client:
                 resp = await client.get(public_url)
                 if resp.status_code == 200:
                     pdf_bytes = resp.content
-
         if pdf_bytes is None and R2_ACCESS_KEY_ID and r2_key:
-            logger.info(f"[{paper_id}] 尝试 S3 SDK 直连")
             pdf_bytes = download_from_r2_s3(r2_key)
-
-    if pdf_bytes is None or len(pdf_bytes) == 0:
-        raise Exception("无法下载 PDF 文件")
-
+    if not pdf_bytes:
+        raise Exception("无法下载 PDF")
     return pdf_bytes
 
 
 # ============================================
-# 保留旧的 /parse_pdf 端点
+# 兼容旧 /parse_pdf
 # ============================================
 class ParseRequest(BaseModel):
     paper_id: str
@@ -794,66 +867,8 @@ class ParseRequest(BaseModel):
 
 @app.post("/parse_pdf")
 async def parse_pdf(req: ParseRequest, background_tasks: BackgroundTasks):
-    """兼容旧 PDF 解析端点"""
-    logger.info(f"收到 parse_pdf 请求: paper_id={req.paper_id}")
-    background_tasks.add_task(do_parse_pdf_legacy, req.paper_id, req.file_url)
+    background_tasks.add_task(do_translate, req.paper_id, req.file_url)
     return {"success": True, "message": "PDF 解析已启动"}
-
-
-async def do_parse_pdf_legacy(paper_id: str, file_url: str):
-    """旧解析逻辑"""
-    try:
-        pdf_bytes = await _download_pdf(paper_id, file_url)
-        blocks = extract_structured_content(pdf_bytes, paper_id)
-        paragraphs = [b["content"] for b in blocks if b["type"] == "paragraph"]
-
-        if not paragraphs:
-            return
-
-        sections = []
-        for i, text in enumerate(paragraphs):
-            section_type = "body"
-            title = None
-            lower = text.lower()
-            if i == 0 or "abstract" in lower[:50]:
-                section_type = "abstract"
-                title = "Abstract"
-            elif any(kw in lower[:30] for kw in ["introduction", "1 ", "1."]):
-                section_type = "introduction"
-                title = "Introduction"
-            elif any(kw in lower[:30] for kw in ["conclusion", "summary"]):
-                section_type = "conclusion"
-                title = "Conclusion"
-            elif any(kw in lower[:30] for kw in ["reference", "bibliography"]):
-                section_type = "references"
-                title = "References"
-            sections.append({
-                "type": section_type,
-                "title": title,
-                "content": text,
-                "tokenCount": len(text) // 4,
-            })
-
-        backend_url = os.getenv("BACKEND_URL", "http://localhost:3001")
-        callback_secret = os.getenv("OCR_CALLBACK_SECRET", "")
-        async with httpx.AsyncClient(timeout=30) as client:
-            await client.post(
-                f"{backend_url}/api/papers/{paper_id}/metadata",
-                headers={
-                    "Content-Type": "application/json",
-                    "Authorization": f"Bearer {callback_secret}",
-                },
-                json={"sections": sections},
-            )
-        async with httpx.AsyncClient(timeout=15) as client:
-            await client.patch(
-                f"{SUPABASE_URL}/rest/v1/papers?id=eq.{paper_id}",
-                headers=supabase_headers(),
-                json={"status": "ready", "progress": 100},
-            )
-        logger.info(f"[{paper_id}] parse_pdf 完成: {len(sections)} 章节")
-    except Exception as e:
-        logger.error(f"[{paper_id}] parse_pdf 失败: {e}")
 
 
 # ============================================
@@ -861,7 +876,7 @@ async def do_parse_pdf_legacy(paper_id: str, file_url: str):
 # ============================================
 if __name__ == "__main__":
     port = int(os.getenv("PORT", "8000"))
-    logger.info(f"🚀 PaperViz Translation Service v3 on port {port}")
+    logger.info(f"🚀 PaperViz Translation Service v5 on port {port}")
     logger.info(f"   Model: {LLM_TRANSLATE_MODEL}")
-    logger.info(f"   Max chars/batch: {MAX_CHARS_PER_BATCH}")
+    logger.info(f"   提取优先级: Marker → PaddleOCR → PyMuPDF")
     uvicorn.run(app, host="0.0.0.0", port=port)

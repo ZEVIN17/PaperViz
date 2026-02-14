@@ -364,8 +364,10 @@ export interface TranslationResult {
     error_message?: string;
     message?: string;
     success?: boolean;
-    schema_version?: string;   // 'v1' | 'v3'
+    schema_version?: string;   // 'v1' | 'v3' | 'md_v3'
     figure_urls?: string[];
+    markdown_content?: string;  // 双语混排 Markdown
+    markdown_zh?: string;       // 纯中文 Markdown
 }
 
 /**

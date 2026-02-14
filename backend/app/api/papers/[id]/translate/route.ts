@@ -155,29 +155,40 @@ export async function GET(
             translated_count: data.translated_count || 0,
             model: data.model,
             error_message: data.error_message,
+            schema_version: data.schema_version || 'v1',
             created_at: data.created_at,
             updated_at: data.updated_at,
         };
 
-        // 完成时返回段落数据（兼容 v1 和 v3）
-        if (data.status === 'completed' && data.translated_paragraphs) {
-            let paragraphs = data.translated_paragraphs;
-            if (typeof paragraphs === 'string') {
-                try {
-                    paragraphs = JSON.parse(paragraphs);
-                } catch {
-                    paragraphs = [];
+        // 完成时返回全部双轨数据
+        if (data.status === 'completed') {
+            // blocks (translated_paragraphs)
+            if (data.translated_paragraphs) {
+                let paragraphs = data.translated_paragraphs;
+                if (typeof paragraphs === 'string') {
+                    try {
+                        paragraphs = JSON.parse(paragraphs);
+                    } catch {
+                        paragraphs = [];
+                    }
                 }
+                result.paragraphs = paragraphs;
             }
-            result.paragraphs = paragraphs;
 
-            // v3: 从 source_paragraphs 中提取 schema_version 和 figure_urls
-            const sourceMeta = data.source_paragraphs;
-            if (sourceMeta && typeof sourceMeta === 'object' && !Array.isArray(sourceMeta)) {
-                result.schema_version = sourceMeta.schema_version || 'v1';
-                result.figure_urls = sourceMeta.figure_urls || [];
-            } else {
-                result.schema_version = 'v1';
+            // Markdown 双轨
+            result.markdown_content = data.markdown_content || '';
+            result.markdown_zh = data.markdown_zh || '';
+            result.figure_urls = data.figure_urls || [];
+
+            // 兼容旧数据：从 source_paragraphs 补齐
+            if (!result.schema_version || result.schema_version === 'v1') {
+                const sourceMeta = data.source_paragraphs;
+                if (sourceMeta && typeof sourceMeta === 'object' && !Array.isArray(sourceMeta)) {
+                    result.schema_version = sourceMeta.schema_version || 'v1';
+                    if (!result.figure_urls?.length) {
+                        result.figure_urls = sourceMeta.figure_urls || [];
+                    }
+                }
             }
         }
 

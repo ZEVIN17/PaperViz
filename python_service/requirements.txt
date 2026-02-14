@@ -1,4 +1,4 @@
-# PaperViz Python OCR 服务依赖
+# PaperViz Python 翻译服务依赖 (v5)
 
 # Web 框架
 fastapi>=0.109.0
@@ -7,10 +7,22 @@ uvicorn[standard]>=0.27.0
 # PDF 处理
 PyMuPDF>=1.23.0
 
-# HTTP 客户端（让 supabase 解决版本）
+# Marker — PDF → Markdown 高质量提取
+marker-pdf>=1.10.0
+
+# LLM 调用
+openai>=1.0.0
+
+# 图片处理
+Pillow>=10.0.0
+
+# R2 / S3 上传
+boto3>=1.34.0
+
+# HTTP 客户端
 httpx
 
-# Supabase 客户端（可选直接更新数据库）
+# Supabase 客户端
 supabase>=2.3.0
 
 # 环境变量

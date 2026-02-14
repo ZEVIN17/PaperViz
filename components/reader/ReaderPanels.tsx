@@ -1,5 +1,11 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
+import ReactMarkdown from 'react-markdown';
+import remarkMath from 'remark-math';
+import remarkGfm from 'remark-gfm';
+import rehypeKatex from 'rehype-katex';
+import rehypeRaw from 'rehype-raw';
+import 'katex/dist/katex.min.css';
 import { translatePaper, getTranslationStatus, chatWithPaper } from '@/lib/api';
 import type { TranslationParagraph, TranslationBlock, TranslationStatus } from '@/lib/api';
 import { Icon } from '../Icon';
@@ -414,10 +420,74 @@ const HeadingBlock: React.FC<{ block: TranslationBlock; mode: DisplayMode }> = (
 
 /**
  * 渲染单个 paragraph block
+ * 支持普通文本和 HTML 内容（<div><img>、<table> 等）
  */
 const ParagraphBlock: React.FC<{ block: TranslationBlock; mode: DisplayMode; idx: number }> = ({ block, mode, idx }) => {
+    const [enlargedImg, setEnlargedImg] = useState<string | null>(null);
     const en = block.en || '';
     const zh = block.zh || '';
+
+    // 检测是否为 HTML 内容（图片/表格/div）
+    const isHtml = (text: string) => /^<(div|table|img)\s/i.test(text.trim());
+    const enIsHtml = isHtml(en);
+    const zhIsHtml = isHtml(zh);
+
+    // 如果是 <div><img> 则提取图片并正确渲染
+    const renderHtmlBlock = (html: string) => {
+        const imgMatch = html.match(/<img\s[^>]*src="([^"]+)"[^>]*>/i);
+        if (imgMatch) {
+            const url = imgMatch[1];
+            const widthMatch = html.match(/width="([^"]+)"/i);
+            const imgWidth = widthMatch?.[1];
+            const imgStyle: React.CSSProperties = imgWidth
+                ? { width: imgWidth, maxWidth: '100%', height: 'auto' }
+                : { maxWidth: '100%', maxHeight: '600px' };
+            return (
+                <figure className="my-3 flex flex-col items-center">
+                    <div className="flex justify-center cursor-zoom-in" style={imgWidth ? { width: '100%' } : undefined} onClick={() => setEnlargedImg(url)}>
+                        <img src={url} alt="" style={imgStyle} className="object-contain" loading="lazy" />
+                    </div>
+                </figure>
+            );
+        }
+        // 表格或其他 HTML
+        if (html.trim().startsWith('<table')) {
+            return (
+                <div className="my-3 overflow-x-auto rounded-xl border border-gray-200 shadow-sm bg-white">
+                    <div className="md-table-wrap" dangerouslySetInnerHTML={{ __html: html }} />
+                </div>
+            );
+        }
+        // 通用 div（caption 等）
+        const textOnly = html.replace(/<[^>]+>/g, '').trim();
+        if (textOnly) {
+            return <p className="text-sm text-gray-500 text-center">{textOnly}</p>;
+        }
+        return null;
+    };
+
+    if (enIsHtml || zhIsHtml) {
+        return (
+            <>
+                <div className="px-4">
+                    {(mode === 'bilingual' || mode === 'english') && enIsHtml && renderHtmlBlock(en)}
+                    {(mode === 'bilingual' || mode === 'chinese') && zhIsHtml && renderHtmlBlock(zh)}
+                    {/* 如果只有一侧是 HTML，另一侧正常渲染文本 */}
+                    {(mode === 'bilingual' || mode === 'english') && !enIsHtml && en && (
+                        <p className="text-base text-ink font-display leading-relaxed text-justify">{en}</p>
+                    )}
+                    {(mode === 'bilingual' || mode === 'chinese') && !zhIsHtml && zh && (
+                        <p className="text-base text-gray-600 font-wenkai leading-relaxed text-justify">{zh}</p>
+                    )}
+                </div>
+                {enlargedImg && (
+                    <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center cursor-zoom-out" onClick={() => setEnlargedImg(null)}>
+                        <img src={enlargedImg} alt="" className="max-w-[90vw] max-h-[90vh] object-contain rounded-lg shadow-2xl" />
+                    </div>
+                )}
+            </>
+        );
+    }
 
     return (
         <div className="group hover:bg-white hover:shadow-sm rounded-xl p-4 transition-all border border-transparent hover:border-gray-100">
@@ -495,12 +565,139 @@ const FigureBlock: React.FC<{ block: TranslationBlock; mode: DisplayMode }> = ({
     );
 };
 
+/**
+ * ReactMarkdown 渲染器 — 用于 md_v3 schema
+ * 支持 LaTeX 公式、GFM 表格、HTML 标签、图片
+ */
+const MarkdownRenderer: React.FC<{
+    markdownContent: string;
+    markdownZh: string;
+    mode: DisplayMode;
+}> = ({ markdownContent, markdownZh, mode }) => {
+    const [enlargedImg, setEnlargedImg] = useState<string | null>(null);
+
+    const mdComponents: Record<string, React.FC<any>> = React.useMemo(() => ({
+        img: ({ src, alt, ...props }: any) => (
+            <figure className="my-5 flex flex-col items-center">
+                <div className="flex justify-center cursor-zoom-in" onClick={() => setEnlargedImg(src || '')}>
+                    <img
+                        src={src}
+                        alt={alt || ''}
+                        style={{ maxWidth: '100%', maxHeight: '600px' }}
+                        className="object-contain"
+                        loading="lazy"
+                        {...props}
+                    />
+                </div>
+                {alt && alt !== 'image' && (
+                    <figcaption className="mt-2 px-6 text-center text-sm text-gray-600 leading-relaxed font-sans">
+                        {alt}
+                    </figcaption>
+                )}
+            </figure>
+        ),
+        table: ({ children, ...props }: any) => (
+            <div className="my-4 overflow-x-auto rounded-xl border border-gray-200 shadow-sm bg-white">
+                <table className="md-table w-full border-collapse text-sm leading-relaxed" {...props}>
+                    {children}
+                </table>
+            </div>
+        ),
+        th: ({ children, ...props }: any) => (
+            <th className="px-3 py-2 border border-gray-200 bg-gray-50 font-semibold text-center" {...props}>{children}</th>
+        ),
+        td: ({ children, ...props }: any) => (
+            <td className="px-3 py-2 border border-gray-200 text-center" {...props}>{children}</td>
+        ),
+        tr: ({ children, ...props }: any) => (
+            <tr className="even:bg-gray-50 hover:bg-gray-100" {...props}>{children}</tr>
+        ),
+        h1: ({ children }: any) => (
+            <h1 className="text-2xl font-bold font-display text-ink mt-6 mb-2 first:mt-0 border-b border-primary/10 pb-2">{children}</h1>
+        ),
+        h2: ({ children }: any) => (
+            <h2 className="text-xl font-bold font-display text-ink mt-6 mb-2 border-b border-primary/10 pb-2">{children}</h2>
+        ),
+        h3: ({ children }: any) => (
+            <h3 className="text-lg font-bold font-display text-ink mt-5 mb-2">{children}</h3>
+        ),
+        h4: ({ children }: any) => (
+            <h4 className="text-base font-bold font-display text-ink mt-4 mb-1">{children}</h4>
+        ),
+        p: ({ children }: any) => (
+            <p className={`text-base leading-relaxed text-justify mb-3 ${mode === 'chinese' ? 'text-ink font-wenkai leading-[1.9]' : 'text-ink font-display'}`}>
+                {children}
+            </p>
+        ),
+        blockquote: ({ children }: any) => (
+            <blockquote className="pl-4 border-l-2 border-primary/20 my-3 text-gray-600">
+                {children}
+            </blockquote>
+        ),
+        hr: () => <hr className="border-t border-gray-200 my-4" />,
+        ul: ({ children }: any) => <ul className="list-disc pl-6 mb-3 space-y-1">{children}</ul>,
+        ol: ({ children }: any) => <ol className="list-decimal pl-6 mb-3 space-y-1">{children}</ol>,
+        li: ({ children }: any) => <li className="text-base leading-relaxed">{children}</li>,
+        code: ({ inline, className, children, ...props }: any) => {
+            if (inline) {
+                return <code className="px-1.5 py-0.5 rounded bg-gray-100 text-sm font-mono text-primary" {...props}>{children}</code>;
+            }
+            return (
+                <pre className="my-3 p-4 bg-gray-50 rounded-xl border border-gray-200 overflow-x-auto">
+                    <code className={`text-sm font-mono ${className || ''}`} {...props}>{children}</code>
+                </pre>
+            );
+        },
+        a: ({ href, children }: any) => (
+            <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary underline hover:text-primary-dark">{children}</a>
+        ),
+    }), [mode, setEnlargedImg]);
+
+    const renderMarkdown = (text: string) => (
+        <ReactMarkdown
+            remarkPlugins={[remarkMath, remarkGfm]}
+            rehypePlugins={[rehypeKatex, rehypeRaw]}
+            components={mdComponents}
+        >
+            {text}
+        </ReactMarkdown>
+    );
+
+    return (
+        <>
+            {mode === 'bilingual' ? (
+                <div className="space-y-6">
+                    <div className="rounded-xl bg-white/50 p-4 border border-primary/10">
+                        <div className="text-xs font-bold text-primary/60 mb-2 font-sans uppercase tracking-wide">中文翻译</div>
+                        <div className="font-wenkai">{renderMarkdown(markdownZh)}</div>
+                    </div>
+                    <div className="rounded-xl bg-gray-50/50 p-4 border border-gray-200">
+                        <div className="text-xs font-bold text-gray-400 mb-2 font-sans uppercase tracking-wide">English Original</div>
+                        <div className="font-display">{renderMarkdown(markdownContent)}</div>
+                    </div>
+                </div>
+            ) : (
+                renderMarkdown(mode === 'chinese' ? markdownZh : markdownContent)
+            )}
+            {enlargedImg && (
+                <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center cursor-zoom-out" onClick={() => setEnlargedImg(null)}>
+                    <img src={enlargedImg} alt="" className="max-w-[90vw] max-h-[90vh] object-contain rounded-lg shadow-2xl" />
+                </div>
+            )}
+        </>
+    );
+};
+
 export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onScrollSync }) => {
     const { paperId } = useParams<{ paperId: string }>();
     const [status, setStatus] = useState<TranslationStatus>('not_found');
     const [blocks, setBlocks] = useState<TranslationBlock[]>([]);
     const [legacyParagraphs, setLegacyParagraphs] = useState<TranslationParagraph[]>([]);
     const [schemaVersion, setSchemaVersion] = useState<string>('v1');
+    const [markdownZh, setMarkdownZh] = useState<string>('');
+    const [markdownContent, setMarkdownContent] = useState<string>('');
+    const [translatedCount, setTranslatedCount] = useState(0);
+    const [totalParagraphs, setTotalParagraphs] = useState(0);
     const [loading, setLoading] = useState(true);
     const [displayMode, setDisplayMode] = useState<DisplayMode>('bilingual');
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -520,17 +717,27 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onSc
                 return;
             }
             setStatus(res.status);
-            if (res.status === 'completed' && res.paragraphs) {
+            setTranslatedCount(res.translated_count || 0);
+            setTotalParagraphs(res.total_paragraphs || 0);
+
+            if (res.status === 'completed') {
                 const version = res.schema_version || 'v1';
                 setSchemaVersion(version);
 
-                if (version === 'v3' && res.paragraphs.length > 0 && isV3Block(res.paragraphs[0])) {
-                    setBlocks(res.paragraphs as TranslationBlock[]);
-                    setLegacyParagraphs([]);
-                } else {
-                    // v1 兼容：旧格式 {en, zh}
-                    setLegacyParagraphs(res.paragraphs as TranslationParagraph[]);
-                    setBlocks([]);
+                // 存储 Markdown 数据（md_v3）
+                if (res.markdown_zh) setMarkdownZh(res.markdown_zh);
+                if (res.markdown_content) setMarkdownContent(res.markdown_content);
+
+                // blocks 数据
+                if (res.paragraphs && res.paragraphs.length > 0) {
+                    if ((version === 'v3' || version === 'md_v3') && isV3Block(res.paragraphs[0])) {
+                        setBlocks(res.paragraphs as TranslationBlock[]);
+                        setLegacyParagraphs([]);
+                    } else {
+                        // v1 兼容：旧格式 {en, zh}
+                        setLegacyParagraphs(res.paragraphs as TranslationParagraph[]);
+                        setBlocks([]);
+                    }
                 }
                 stopPolling();
                 isTranslatingRef.current = false;
@@ -593,7 +800,7 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onSc
     };
 
     const isProcessing = status === 'extracting' || status === 'translating' || status === 'pending';
-    const hasContent = (blocks.length > 0) || (legacyParagraphs.length > 0);
+    const hasContent = (blocks.length > 0) || (legacyParagraphs.length > 0) || !!markdownZh;
 
     return (
         <div className="flex flex-col h-full bg-background-light relative">
@@ -688,7 +895,7 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onSc
                         </div>
                     </div>
                 ) : isProcessing ? (
-                    /* ========== 翻译进行中动画 ========== */
+                    /* ========== 翻译进行中动画 + 进度条 ========== */
                     <div className="flex flex-col items-center justify-center h-full py-12 animate-fade-in-up">
                         <div className="relative w-32 h-32 mb-8">
                             <div className="absolute inset-0 rounded-full border-4 border-primary/10 border-t-primary animate-spin" style={{ animationDuration: '2s' }} />
@@ -705,6 +912,21 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onSc
                             {status === 'translating' && '正在使用 AI 模型将全文翻译为中文...'}
                             {status === 'pending' && '翻译任务已加入队列，即将开始...'}
                         </p>
+                        {/* 翻译进度条 */}
+                        {status === 'translating' && totalParagraphs > 0 && (
+                            <div className="w-full max-w-xs mb-4">
+                                <div className="flex justify-between text-xs text-gray-500 font-sans mb-1">
+                                    <span>翻译进度</span>
+                                    <span>{translatedCount}/{totalParagraphs} 段</span>
+                                </div>
+                                <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
+                                    <div
+                                        className="h-full bg-primary rounded-full transition-all duration-500"
+                                        style={{ width: `${Math.min(100, (translatedCount / totalParagraphs) * 100)}%` }}
+                                    />
+                                </div>
+                            </div>
+                        )}
                         <p className="text-xs text-gray-400 font-sans">
                             <Icon name="info" className="text-xs align-text-bottom mr-0.5" />
                             您可以先切换到其他功能，翻译完成后回来即可查看
@@ -742,9 +964,16 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onSc
                         </div>
                     </div>
                 ) : status === 'completed' && hasContent ? (
-                    /* ========== v3 结构化渲染 / v1 兼容渲染 ========== */
+                    /* ========== md_v3 Markdown优先 / v3 blocks / v1 兼容 ========== */
                     <>
-                        {blocks.length > 0 ? (
+                        {schemaVersion === 'md_v3' && markdownZh ? (
+                            /* md_v3: Markdown 渲染（带图片、标题层级） */
+                            <MarkdownRenderer
+                                markdownContent={markdownContent}
+                                markdownZh={markdownZh}
+                                mode={displayMode}
+                            />
+                        ) : blocks.length > 0 ? (
                             /* v3: 结构化 blocks 渲染 */
                             blocks.map((block, idx) => {
                                 if (block.type === 'heading') {
