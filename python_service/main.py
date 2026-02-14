@@ -1,13 +1,15 @@
 """
-PaperViz Python 翻译服务 v5 — Marker 提取 + Markdown 单轨 + 并行翻译
+PaperViz Python 翻译服务 v5.1 — PaddleOCR 首选 + Markdown 单轨 + 并行翻译
 ====================================================================
 流程：
 1. 接收翻译请求 (paper_id + file_url)
 2. 下载 PDF
-3. 解析链路: Marker (首选) → PaddleOCR Job (回退) → PyMuPDF (兜底)
+3. 解析链路: PaddleOCR Job (首选) → Marker (可选回退) → PyMuPDF (兜底)
 4. 产物：markdown_content (英文 Markdown, 图片已上传 R2)
 5. 翻译：按段落切片 → 并行分批翻译 → markdown_zh (中文 Markdown)
 6. 写入 Supabase → status=completed, schema_version=md_v3
+
+注意：PaddleOCR 为远程 API，对服务器无 GPU/大内存要求（2核4G 即可）
 """
 
 import os
@@ -54,7 +56,10 @@ R2_BUCKET_NAME = os.getenv("R2_BUCKET_NAME", "paperviz")
 
 MAX_CHARS_PER_BATCH = 55000
 MAX_TRANSLATE_CONCURRENCY = 4
-PADDLE_JOB_TIMEOUT = 180
+PADDLE_JOB_TIMEOUT = 300
+
+# Marker 开关（设为 true 需要 GPU 或大内存服务器）
+ENABLE_MARKER = os.getenv("ENABLE_MARKER", "false").lower() in ("true", "1", "yes")
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("paperviz-translate")
@@ -62,7 +67,7 @@ logger = logging.getLogger("paperviz-translate")
 # ============================================
 # FastAPI 应用
 # ============================================
-app = FastAPI(title="PaperViz Translation Service", version="5.0.0")
+app = FastAPI(title="PaperViz Translation Service", version="5.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 llm_client = OpenAI(api_key=LLM_API_KEY, base_url=LLM_BASE_URL)
@@ -191,7 +196,7 @@ def _pil_to_png_bytes(pil_img: Image.Image, max_width: int = 1200) -> bytes:
 
 
 # ============================================
-# 提取方案 1: Marker (首选)
+# 提取方案 2: Marker (可选回退，需要 GPU/大内存)
 # ============================================
 _marker_converter = None
 
@@ -254,14 +259,15 @@ def extract_via_marker(pdf_bytes: bytes, paper_id: str) -> Optional[dict]:
 
 
 # ============================================
-# 提取方案 2: PaddleOCR Job (回退)
+# 提取方案 1: PaddleOCR Job (首选)
 # ============================================
 async def extract_via_paddle_job(pdf_bytes: bytes, paper_id: str) -> Optional[dict]:
-    """PaddleOCR Job API → Markdown + 图片"""
+    """PaddleOCR Job API → Markdown + 图片（首选方案，零本地 GPU 开销）"""
     if not PADDLE_OCR_JOB_URL or not PADDLE_OCR_TOKEN:
+        logger.warning(f"[{paper_id}] PaddleOCR 未配置 (PADDLE_OCR_JOB_URL / PADDLE_OCR_TOKEN)")
         return None
     try:
-        # 提交
+        # 1. 提交 Job
         async with httpx.AsyncClient(timeout=60) as client:
             resp = await client.post(
                 PADDLE_OCR_JOB_URL,
@@ -270,14 +276,16 @@ async def extract_via_paddle_job(pdf_bytes: bytes, paper_id: str) -> Optional[di
                 data={"model": PADDLE_OCR_MODEL},
             )
             if resp.status_code != 200:
-                logger.warning(f"[{paper_id}] Paddle 提交失败: {resp.status_code}")
+                logger.warning(f"[{paper_id}] Paddle 提交失败: {resp.status_code} {resp.text[:200]}")
                 return None
-            job_id = resp.json().get("data", {}).get("jobId")
+            job_data = resp.json().get("data", {})
+            job_id = job_data.get("jobId")
             if not job_id:
+                logger.warning(f"[{paper_id}] Paddle 返回无 jobId: {resp.text[:200]}")
                 return None
-            logger.info(f"[{paper_id}] Paddle Job: {job_id}")
+            logger.info(f"[{paper_id}] Paddle Job 已提交: {job_id}")
 
-        # 轮询
+        # 2. 轮询等待完成
         poll_url = f"{PADDLE_OCR_JOB_URL}/{job_id}"
         start = time.time()
         result_url = ""
@@ -291,26 +299,35 @@ async def extract_via_paddle_job(pdf_bytes: bytes, paper_id: str) -> Optional[di
                 state = (data.get("state") or "").lower()
                 progress = data.get("extractProgress", {})
                 if progress:
-                    logger.info(f"[{paper_id}] Paddle: {progress.get('extractedPages', '?')}/{progress.get('totalPages', '?')}")
+                    logger.info(f"[{paper_id}] Paddle 进度: {progress.get('extractedPages', '?')}/{progress.get('totalPages', '?')} 页")
                 if state in ("done", "completed"):
                     ru = data.get("resultUrl")
-                    result_url = ru.get("jsonUrl", "") if isinstance(ru, dict) else ""
+                    if isinstance(ru, dict):
+                        result_url = ru.get("jsonUrl", "") or ru.get("markdownUrl", "")
+                    elif isinstance(ru, str):
+                        result_url = ru
                     break
                 elif state in ("failed", "error"):
+                    err_msg = data.get("errorMessage", "unknown")
+                    logger.error(f"[{paper_id}] Paddle Job 失败: {err_msg}")
                     return None
         else:
+            logger.error(f"[{paper_id}] Paddle Job 超时 ({PADDLE_JOB_TIMEOUT}s)")
             return None
         if not result_url:
+            logger.error(f"[{paper_id}] Paddle Job 完成但无 resultUrl")
             return None
 
-        # 下载 JSONL
+        # 3. 下载 JSONL 结果
         async with httpx.AsyncClient(timeout=60) as client:
             resp = await client.get(result_url)
             if resp.status_code != 200:
+                logger.error(f"[{paper_id}] Paddle 结果下载失败: {resp.status_code}")
                 return None
 
-        page_texts = []
-        all_images: dict[str, str] = {}
+        # 4. 解析 JSONL → Markdown + 图片映射
+        page_texts: list[str] = []
+        all_images: dict[str, str] = {}  # {local_path: remote_url}
         for line in resp.text.strip().split("\n"):
             if not line.strip():
                 continue
@@ -318,47 +335,80 @@ async def extract_via_paddle_job(pdf_bytes: bytes, paper_id: str) -> Optional[di
                 obj = json.loads(line)
             except json.JSONDecodeError:
                 continue
+            # 遍历所有解析结果
             for pr in obj.get("result", {}).get("layoutParsingResults", []):
                 md_obj = pr.get("markdown", {})
                 if isinstance(md_obj, dict):
-                    if md_obj.get("text"):
-                        page_texts.append(md_obj["text"])
-                    if isinstance(md_obj.get("images"), dict):
-                        all_images.update(md_obj["images"])
+                    text = md_obj.get("text", "")
+                    if text:
+                        page_texts.append(text)
+                    images = md_obj.get("images")
+                    if isinstance(images, dict):
+                        all_images.update(images)
+                    elif isinstance(images, list):
+                        for img_item in images:
+                            if isinstance(img_item, dict):
+                                for k, v in img_item.items():
+                                    all_images[k] = v
                 elif isinstance(md_obj, str) and md_obj:
                     page_texts.append(md_obj)
 
         if not page_texts:
+            logger.warning(f"[{paper_id}] Paddle JSONL 解析为空")
             return None
 
         markdown = "\n\n".join(page_texts)
+        logger.info(f"[{paper_id}] Paddle 原始 Markdown: {len(markdown)} chars, 图片映射: {len(all_images)} 个")
 
-        # 图片处理 → R2
-        figure_rows = []
-        figure_urls = []
+        # 5. 图片处理 → 下载远程图片 → 压缩 → 上传 R2 → 替换 Markdown 中的引用
+        figure_rows: list[dict] = []
+        figure_urls: list[str] = []
         for idx, (local_path, remote_url) in enumerate(all_images.items()):
             if not remote_url or not remote_url.startswith("http"):
                 continue
             try:
-                async with httpx.AsyncClient(timeout=30) as client:
+                async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
                     img_resp = await client.get(remote_url)
                     if img_resp.status_code != 200:
+                        logger.warning(f"[{paper_id}] 图片下载失败 [{img_resp.status_code}]: {remote_url[:80]}")
                         continue
                 img_bytes = _compress_image_bytes(img_resp.content)
-                r2_key = f"papers/{paper_id}/figures/paddle-{idx}.png"
-                r2_url = upload_to_r2(img_bytes, r2_key)
+                ext = "png"
+                ct = img_resp.headers.get("content-type", "")
+                if "jpeg" in ct or "jpg" in ct:
+                    ext = "jpg"
+                r2_key = f"papers/{paper_id}/figures/paddle-{idx}.{ext}"
+                r2_url = upload_to_r2(img_bytes, r2_key, ct if ct.startswith("image/") else "image/png")
+
+                # 多种引用格式替换
+                # HTML: src="local_path" → src="r2_url"
                 markdown = markdown.replace(f'src="{local_path}"', f'src="{r2_url}"')
+                # Markdown: ](local_path) → ](r2_url)
                 markdown = markdown.replace(f']({local_path})', f']({r2_url})')
+                # 直接 URL 替换（有时 PaddleOCR 直接引用远程 URL）
                 markdown = markdown.replace(remote_url, r2_url)
+                # local_path 可能也出现在其他位置（如 alt 文本中带路径等）
+                if local_path.startswith("imgs/") or local_path.startswith("./imgs/"):
+                    # 尝试不带路径前缀的替换
+                    bare_name = local_path.split("/")[-1]
+                    markdown = markdown.replace(f'src="{bare_name}"', f'src="{r2_url}"')
+                    markdown = markdown.replace(f']({bare_name})', f']({r2_url})')
+
                 figure_urls.append(r2_url)
                 figure_rows.append({
-                    "figure_type": "figure", "caption": f"Figure {idx + 1}",
-                    "page_number": 0, "image_url": r2_url,
+                    "figure_type": "figure",
+                    "caption": f"Figure {idx + 1}",
+                    "page_number": 0,
+                    "image_url": r2_url,
                 })
+                logger.info(f"[{paper_id}] 📷 图片 {idx}: {local_path} → R2 ({len(img_bytes)} bytes)")
             except Exception as e:
-                logger.warning(f"[{paper_id}] Paddle 图片失败: {e}")
+                logger.warning(f"[{paper_id}] 图片处理失败 [{local_path}]: {e}")
 
-        logger.info(f"[{paper_id}] Paddle 成功: md={len(markdown)}, images={len(figure_urls)}")
+        # 6. 后处理：清理残留的本地图片引用（未在映射中但仍存在的 imgs/ 路径）
+        markdown = _cleanup_broken_image_refs(markdown)
+
+        logger.info(f"[{paper_id}] ✅ Paddle 提取完成: md={len(markdown)} chars, images={len(figure_urls)}")
         return {"markdown": markdown, "figures": figure_rows, "figure_urls": figure_urls}
 
     except Exception as e:
@@ -367,8 +417,25 @@ async def extract_via_paddle_job(pdf_bytes: bytes, paper_id: str) -> Optional[di
         return None
 
 
+def _cleanup_broken_image_refs(markdown: str) -> str:
+    """清理 Markdown 中残留的本地图片引用（imgs/xxx 等未被替换的路径）"""
+    # 清理 HTML img 标签中引用本地路径的
+    markdown = re.sub(
+        r'<img\s[^>]*src="(?:(?:\./)?imgs/[^"]+)"[^>]*/?>',
+        '',
+        markdown
+    )
+    # 清理 Markdown 图片语法中引用本地路径的
+    markdown = re.sub(
+        r'!\[[^\]]*\]\((?:(?:\./)?imgs/[^)]+)\)',
+        '',
+        markdown
+    )
+    return markdown
+
+
 # ============================================
-# 提取方案 3: PyMuPDF (兜底)
+# 提取方案 3: PyMuPDF (最终兜底)
 # ============================================
 def extract_via_pymupdf(pdf_bytes: bytes, paper_id: str) -> dict:
     """PyMuPDF 提取文本 + 图片 → 拼成 Markdown"""
@@ -463,7 +530,24 @@ def restore_markdown(text: str, placeholders: list[tuple[str, str]]) -> str:
 # Markdown 切片 (按 \n\n 自然段落)
 # ============================================
 def split_markdown_segments(markdown: str) -> list[dict]:
-    """按自然段落切片，保留格式标记不翻译"""
+    """
+    按自然段落切片，保留格式标记不翻译。
+    特别处理 PaddleOCR 输出的多行 HTML 块（<table>, <div>）
+    """
+    # 预处理：将多行 HTML 块整体标记为 protected
+    # 先提取所有 <table>...</table> 和 <div>...</div> 块
+    html_block_pattern = re.compile(
+        r'(<table[\s\S]*?</table>|<div[\s\S]*?</div>)',
+        re.IGNORECASE
+    )
+    # 将多行 HTML 块替换为单行占位，避免被逐行切割
+    html_blocks: list[str] = []
+    def _replace_html_block(m: re.Match) -> str:
+        idx = len(html_blocks)
+        html_blocks.append(m.group(0))
+        return f"__HTML_BLOCK_{idx}__"
+    processed = html_block_pattern.sub(_replace_html_block, markdown)
+
     segments: list[dict] = []
     in_code = False
     code_buf: list[str] = []
@@ -477,9 +561,10 @@ def split_markdown_segments(markdown: str) -> list[dict]:
                 segments.append({"type": "translatable", "text": text})
             para_buf = []
 
-    for line in markdown.split("\n"):
+    for line in processed.split("\n"):
         stripped = line.strip()
 
+        # 代码块
         if stripped.startswith("```"):
             if in_code:
                 code_buf.append(line)
@@ -495,13 +580,29 @@ def split_markdown_segments(markdown: str) -> list[dict]:
             code_buf.append(line)
             continue
 
+        # 空行 → 段落分隔
         if not stripped:
             flush_para()
             continue
 
+        # HTML 块占位 → protected，还原为原始 HTML
+        html_block_match = re.match(r'^__HTML_BLOCK_(\d+)__$', stripped)
+        if html_block_match:
+            flush_para()
+            block_idx = int(html_block_match.group(1))
+            segments.append({"type": "protected", "text": html_blocks[block_idx]})
+            continue
+
+        # 独立图片行 / 分隔线
         if (re.match(r"^!\[[^\]]*\]\([^)]+\)$", stripped) or
-            re.match(r"^<(img|table|div)\s", stripped, re.I) or
+            re.match(r"^<img\s", stripped, re.I) or
             stripped == "---"):
+            flush_para()
+            segments.append({"type": "protected", "text": stripped})
+            continue
+
+        # 块级公式 $$...$$ 单独一行
+        if stripped.startswith("$$") and stripped.endswith("$$") and len(stripped) > 4:
             flush_para()
             segments.append({"type": "protected", "text": stripped})
             continue
@@ -675,7 +776,13 @@ class TranslateRequest(BaseModel):
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "service": "paperviz-translate", "version": "5.0.0"}
+    return {
+        "status": "ok",
+        "service": "paperviz-translate",
+        "version": "5.1.0",
+        "extraction_priority": "PaddleOCR → Marker → PyMuPDF" if ENABLE_MARKER else "PaddleOCR → PyMuPDF",
+        "marker_enabled": ENABLE_MARKER,
+    }
 
 
 @app.post("/translate")
@@ -732,46 +839,47 @@ async def do_translate(paper_id: str, file_url: str):
         pdf_bytes = await _download_pdf(paper_id, file_url)
         logger.info(f"[{paper_id}] PDF: {len(pdf_bytes)} bytes")
 
-        # 2. 提取 — Marker → PaddleOCR → PyMuPDF
+        # 2. 提取 — PaddleOCR (首选) → Marker (可选) → PyMuPDF (兜底)
         markdown = ""
         figure_rows: list[dict] = []
         figure_urls: list[str] = []
         extracted_by = "pymupdf"
 
-        # 2a: Marker
-        logger.info(f"[{paper_id}] 尝试 Marker 提取...")
-        try:
-            marker_result = await asyncio.get_event_loop().run_in_executor(
-                None, extract_via_marker, pdf_bytes, paper_id
-            )
-        except Exception as e:
-            logger.warning(f"[{paper_id}] Marker 失败: {e}")
-            marker_result = None
+        # 2a: PaddleOCR Job API（首选 — 远程 API，无 GPU 要求）
+        logger.info(f"[{paper_id}] 尝试 PaddleOCR 提取（首选）...")
+        paddle_result = await extract_via_paddle_job(pdf_bytes, paper_id)
+        if paddle_result and len(paddle_result.get("markdown", "")) > 200:
+            extracted_by = "paddle_job"
+            markdown = paddle_result["markdown"]
+            figure_rows = paddle_result.get("figures", [])
+            figure_urls = paddle_result.get("figure_urls", [])
+            logger.info(f"[{paper_id}] ✅ PaddleOCR: md={len(markdown)}, images={len(figure_urls)}")
+        elif ENABLE_MARKER:
+            # 2b: Marker（可选回退 — 需要本地 GPU/大内存）
+            logger.info(f"[{paper_id}] PaddleOCR 失败，尝试 Marker 回退...")
+            try:
+                marker_result = await asyncio.get_event_loop().run_in_executor(
+                    None, extract_via_marker, pdf_bytes, paper_id
+                )
+            except Exception as e:
+                logger.warning(f"[{paper_id}] Marker 失败: {e}")
+                marker_result = None
 
-        if marker_result and len(marker_result.get("markdown", "")) > 200:
-            extracted_by = "marker"
-            markdown = marker_result["markdown"]
-            figure_rows = marker_result.get("figures", [])
-            figure_urls = marker_result.get("figure_urls", [])
-            logger.info(f"[{paper_id}] ✅ Marker: md={len(markdown)}, images={len(figure_urls)}")
-        else:
-            # 2b: PaddleOCR
-            logger.info(f"[{paper_id}] 尝试 PaddleOCR...")
-            paddle_result = await extract_via_paddle_job(pdf_bytes, paper_id)
-            if paddle_result and len(paddle_result.get("markdown", "")) > 200:
-                extracted_by = "paddle_job"
-                markdown = paddle_result["markdown"]
-                figure_rows = paddle_result.get("figures", [])
-                figure_urls = paddle_result.get("figure_urls", [])
-                logger.info(f"[{paper_id}] ✅ PaddleOCR: md={len(markdown)}, images={len(figure_urls)}")
-            else:
-                # 2c: PyMuPDF
-                logger.info(f"[{paper_id}] 使用 PyMuPDF 兜底...")
-                pymupdf_result = extract_via_pymupdf(pdf_bytes, paper_id)
-                extracted_by = "pymupdf"
-                markdown = pymupdf_result["markdown"]
-                figure_rows = pymupdf_result.get("figures", [])
-                figure_urls = pymupdf_result.get("figure_urls", [])
+            if marker_result and len(marker_result.get("markdown", "")) > 200:
+                extracted_by = "marker"
+                markdown = marker_result["markdown"]
+                figure_rows = marker_result.get("figures", [])
+                figure_urls = marker_result.get("figure_urls", [])
+                logger.info(f"[{paper_id}] ✅ Marker: md={len(markdown)}, images={len(figure_urls)}")
+
+        if not markdown or len(markdown) < 200:
+            # 2c: PyMuPDF 兜底
+            logger.info(f"[{paper_id}] 使用 PyMuPDF 兜底提取...")
+            pymupdf_result = extract_via_pymupdf(pdf_bytes, paper_id)
+            extracted_by = "pymupdf"
+            markdown = pymupdf_result["markdown"]
+            figure_rows = pymupdf_result.get("figures", [])
+            figure_urls = pymupdf_result.get("figure_urls", [])
 
         if not markdown or len(markdown) < 100:
             raise Exception("无法从 PDF 提取有效文本")
@@ -876,7 +984,8 @@ async def parse_pdf(req: ParseRequest, background_tasks: BackgroundTasks):
 # ============================================
 if __name__ == "__main__":
     port = int(os.getenv("PORT", "8000"))
-    logger.info(f"🚀 PaperViz Translation Service v5 on port {port}")
+    logger.info(f"🚀 PaperViz Translation Service v5.1 on port {port}")
     logger.info(f"   Model: {LLM_TRANSLATE_MODEL}")
-    logger.info(f"   提取优先级: Marker → PaddleOCR → PyMuPDF")
+    logger.info(f"   提取优先级: PaddleOCR (首选) → {'Marker → ' if ENABLE_MARKER else ''}PyMuPDF (兜底)")
+    logger.info(f"   Marker: {'✅ 已启用' if ENABLE_MARKER else '❌ 未启用 (设置 ENABLE_MARKER=true 开启)'}")
     uvicorn.run(app, host="0.0.0.0", port=port)
