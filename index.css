@@ -1,0 +1,35 @@
+/* ===== Responsive Image Rules ===== */
+/* 黄金法则: max-width: 100% + height: auto
+   - 小图保持原始尺寸，不被拉伸
+   - 大图自动缩小适应容器
+   - height: auto 保持正确纵横比 */
+
+/* 翻译面板 / Markdown 内容区域的图片 */
+.translation-panel img,
+.md-content img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  object-fit: contain;
+}
+
+/* 表格内图片 - 限制最大宽度防止撑破表格 */
+.md-table-wrap img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* 放大模态框中的图片 - 已用 Tailwind 类控制，此处增加保险 */
+.enlarged-overlay img {
+  max-width: 90vw;
+  max-height: 90vh;
+  object-fit: contain;
+}
+
+/* figure 容器内图片 */
+figure img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 0 auto;
+}

@@ -515,7 +515,7 @@ const ParagraphBlock: React.FC<{ block: TranslationBlock; mode: DisplayMode; idx
             return (
                 <figure className="my-3 flex flex-col items-center">
                     <div className="w-full flex justify-center cursor-zoom-in" onClick={() => setEnlargedImg(url)}>
-                        <img src={url} alt="" className="w-full h-auto object-contain" loading="lazy" />
+                        <img src={url} alt="" className="max-w-full h-auto object-contain" loading="lazy" />
                     </div>
                 </figure>
             );
@@ -599,7 +599,7 @@ const FigureBlock: React.FC<{ block: TranslationBlock; mode: DisplayMode }> = ({
                     <img
                         src={url}
                         alt={caption}
-                        className="w-full h-auto object-contain rounded"
+                        className="max-w-full h-auto object-contain rounded"
                         loading="lazy"
                     />
                 </div>
@@ -649,7 +649,7 @@ const MarkdownRenderer: React.FC<{
                     <img
                         src={src}
                         alt={alt || ''}
-                        className="w-full h-auto object-contain"
+                        className="max-w-full h-auto object-contain"
                         loading="lazy"
                         {...props}
                     />
