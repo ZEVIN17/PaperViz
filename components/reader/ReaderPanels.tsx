@@ -6,6 +6,7 @@ import remarkGfm from 'remark-gfm';
 import rehypeKatex from 'rehype-katex';
 import rehypeRaw from 'rehype-raw';
 import 'katex/dist/katex.min.css';
+import katex from 'katex';
 import { translatePaper, getTranslationStatus, chatWithPaper } from '@/lib/api';
 import type { TranslationParagraph, TranslationBlock, TranslationStatus } from '@/lib/api';
 import { Icon } from '../Icon';
@@ -13,6 +14,8 @@ import { Icon } from '../Icon';
 // 面板组件通用属性
 interface PanelProps {
     onMinimize?: () => void;
+    onFullscreen?: () => void;
+    isFullscreen?: boolean;
 }
 
 // --- 1. AI Study Assistant (研读助手) ---
@@ -30,7 +33,7 @@ const INITIAL_CHATS: ChatSession[] = [
     { id: '3', title: 'Encoder-Decoder', preview: '为什么 Encoder 和 Decoder 需要不同的注意力掩码？', date: '昨天' },
 ];
 
-export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize }) => {
+export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullscreen, isFullscreen }) => {
     const { paperId } = useParams<{ paperId: string }>();
     const [view, setView] = useState<'list' | 'chat'>('list');
     const [chats, setChats] = useState<ChatSession[]>(INITIAL_CHATS);
@@ -211,6 +214,15 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize }) => {
                             >
                                 <Icon name="add_comment" className="text-[16px]" /> 新对话
                             </button>
+                            {onFullscreen && (
+                                <button
+                                    onClick={onFullscreen}
+                                    className="w-8 h-8 rounded-full bg-white border border-gray-200 shadow-sm hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-primary transition-colors"
+                                    title="全屏显示"
+                                >
+                                    <Icon name="chevron_left" className="text-[18px]" />
+                                </button>
+                            )}
                             {onMinimize && (
                                 <button
                                     onClick={onMinimize}
@@ -302,7 +314,26 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize }) => {
                     </div>
                 </div>
                 {/* Reset Button Removed Here */}
-                <div className="flex gap-2"></div>
+                <div className="flex gap-2">
+                    {onFullscreen && (
+                        <button
+                            onClick={onFullscreen}
+                            className="w-8 h-8 rounded-full bg-white border border-gray-200 shadow-sm hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-primary transition-colors"
+                            title="全屏显示"
+                        >
+                            <Icon name="chevron_left" className="text-[18px]" />
+                        </button>
+                    )}
+                    {onMinimize && (
+                        <button
+                            onClick={onMinimize}
+                            className="w-8 h-8 rounded-full bg-white border border-gray-200 shadow-sm hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-primary transition-colors"
+                            title="最小化"
+                        >
+                            <Icon name="chevron_right" className="text-[18px]" />
+                        </button>
+                    )}
+                </div>
             </div>
 
             <div className="flex-1 px-8 pb-32 overflow-y-auto flex flex-col gap-6 pt-6">
@@ -375,7 +406,26 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize }) => {
 export { InspirationNotesPanel } from './InspirationNotesPanel';
 
 // --- 4. BilingualPanel (双语透镜) v3 ---
-type DisplayMode = 'bilingual' | 'chinese' | 'english';
+type DisplayMode = 'bilingual' | 'chinese';
+
+/**
+ * 将 HTML 字符串中的 LaTeX 表达式（$ ... $ 和 $$ ... $$）渲染为 KaTeX HTML
+ */
+function renderLatexInHtml(html: string): string {
+    // Display math: $$ ... $$
+    html = html.replace(/\$\$([\s\S]+?)\$\$/g, (_, math) => {
+        try {
+            return katex.renderToString(math.trim(), { displayMode: true, throwOnError: false });
+        } catch { return `$$${math}$$`; }
+    });
+    // Inline math: $ ... $ (not $$)
+    html = html.replace(/(?<!\$)\$(?!\$)([^\$\n]+?)\$(?!\$)/g, (_, math) => {
+        try {
+            return katex.renderToString(math.trim(), { displayMode: false, throwOnError: false });
+        } catch { return `$${math}$`; }
+    });
+    return html;
+}
 
 interface BilingualPanelProps extends PanelProps {
     onScrollSync?: (paragraphIndex: number) => void;
@@ -402,16 +452,26 @@ const HeadingBlock: React.FC<{ block: TranslationBlock; mode: DisplayMode }> = (
             ? 'text-xl font-display'
             : 'text-lg font-display';
 
+    const renderInline = (text: string) => (
+        <ReactMarkdown
+            remarkPlugins={[remarkMath, remarkGfm]}
+            rehypePlugins={[rehypeKatex, rehypeRaw]}
+            components={{ p: ({ children }) => <>{children}</> }}
+        >
+            {text}
+        </ReactMarkdown>
+    );
+
     return (
         <div className="mb-2 mt-6 first:mt-0">
-            {(mode === 'bilingual' || mode === 'english') && (
+            {mode === 'bilingual' && en && (
                 <div className={`font-bold text-ink ${sizeClass} ${level <= 2 ? 'border-b border-primary/10 pb-2' : ''}`}>
-                    {en}
+                    {renderInline(en)}
                 </div>
             )}
-            {(mode === 'bilingual' || mode === 'chinese') && zh && (
+            {(mode === 'bilingual' || mode === 'chinese') && (
                 <div className={`font-bold ${sizeClass} ${mode === 'bilingual' ? 'text-primary/80 mt-1' : 'text-ink'} ${mode === 'chinese' && level <= 2 ? 'border-b border-primary/10 pb-2' : ''}`}>
-                    {zh}
+                    {renderInline(zh || en)}
                 </div>
             )}
         </div>
@@ -432,29 +492,39 @@ const ParagraphBlock: React.FC<{ block: TranslationBlock; mode: DisplayMode; idx
     const enIsHtml = isHtml(en);
     const zhIsHtml = isHtml(zh);
 
+    // ReactMarkdown 内联渲染（支持 LaTeX）
+    const renderRichText = (text: string, className?: string) => (
+        <div className={className}>
+            <ReactMarkdown
+                remarkPlugins={[remarkMath, remarkGfm]}
+                rehypePlugins={[rehypeKatex, rehypeRaw]}
+                components={{
+                    p: ({ children }) => <p className="mb-0 last:mb-0">{children}</p>,
+                }}
+            >
+                {text}
+            </ReactMarkdown>
+        </div>
+    );
+
     // 如果是 <div><img> 则提取图片并正确渲染
     const renderHtmlBlock = (html: string) => {
         const imgMatch = html.match(/<img\s[^>]*src="([^"]+)"[^>]*>/i);
         if (imgMatch) {
             const url = imgMatch[1];
-            const widthMatch = html.match(/width="([^"]+)"/i);
-            const imgWidth = widthMatch?.[1];
-            const imgStyle: React.CSSProperties = imgWidth
-                ? { width: imgWidth, maxWidth: '100%', height: 'auto' }
-                : { maxWidth: '100%', maxHeight: '600px' };
             return (
                 <figure className="my-3 flex flex-col items-center">
-                    <div className="flex justify-center cursor-zoom-in" style={imgWidth ? { width: '100%' } : undefined} onClick={() => setEnlargedImg(url)}>
-                        <img src={url} alt="" style={imgStyle} className="object-contain" loading="lazy" />
+                    <div className="w-full flex justify-center cursor-zoom-in" onClick={() => setEnlargedImg(url)}>
+                        <img src={url} alt="" className="w-full h-auto object-contain" loading="lazy" />
                     </div>
                 </figure>
             );
         }
-        // 表格或其他 HTML
+        // 表格或其他 HTML（预处理 LaTeX）
         if (html.trim().startsWith('<table')) {
             return (
                 <div className="my-3 overflow-x-auto rounded-xl border border-gray-200 shadow-sm bg-white">
-                    <div className="md-table-wrap" dangerouslySetInnerHTML={{ __html: html }} />
+                    <div className="md-table-wrap" dangerouslySetInnerHTML={{ __html: renderLatexInHtml(html) }} />
                 </div>
             );
         }
@@ -470,15 +540,11 @@ const ParagraphBlock: React.FC<{ block: TranslationBlock; mode: DisplayMode; idx
         return (
             <>
                 <div className="px-4">
-                    {(mode === 'bilingual' || mode === 'english') && enIsHtml && renderHtmlBlock(en)}
+                    {mode === 'bilingual' && enIsHtml && renderHtmlBlock(en)}
                     {(mode === 'bilingual' || mode === 'chinese') && zhIsHtml && renderHtmlBlock(zh)}
                     {/* 如果只有一侧是 HTML，另一侧正常渲染文本 */}
-                    {(mode === 'bilingual' || mode === 'english') && !enIsHtml && en && (
-                        <p className="text-base text-ink font-display leading-relaxed text-justify">{en}</p>
-                    )}
-                    {(mode === 'bilingual' || mode === 'chinese') && !zhIsHtml && zh && (
-                        <p className="text-base text-gray-600 font-wenkai leading-relaxed text-justify">{zh}</p>
-                    )}
+                    {mode === 'bilingual' && !enIsHtml && en && renderRichText(en, 'text-base text-ink font-display leading-relaxed text-justify')}
+                    {(mode === 'bilingual' || mode === 'chinese') && !zhIsHtml && zh && renderRichText(zh, 'text-base text-gray-600 font-wenkai leading-relaxed text-justify')}
                 </div>
                 {enlargedImg && (
                     <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center cursor-zoom-out" onClick={() => setEnlargedImg(null)}>
@@ -491,22 +557,22 @@ const ParagraphBlock: React.FC<{ block: TranslationBlock; mode: DisplayMode; idx
 
     return (
         <div className="group hover:bg-white hover:shadow-sm rounded-xl p-4 transition-all border border-transparent hover:border-gray-100">
-            {(mode === 'bilingual' || mode === 'english') && (
-                <p className="text-base text-ink font-display leading-relaxed text-justify">
-                    {en}
-                </p>
+            {mode === 'bilingual' && (
+                <div className="text-base text-ink font-display leading-relaxed text-justify">
+                    {renderRichText(en)}
+                </div>
             )}
             {mode === 'bilingual' && zh && (
                 <div className="mt-3 pl-4 border-l-2 border-primary/20 group-hover:border-primary transition-colors">
-                    <p className="text-base text-gray-600 font-wenkai leading-relaxed text-justify">
-                        {zh}
-                    </p>
+                    <div className="text-base text-gray-600 font-wenkai leading-relaxed text-justify">
+                        {renderRichText(zh)}
+                    </div>
                 </div>
             )}
             {mode === 'chinese' && (
-                <p className="text-base text-ink font-wenkai leading-[1.9] text-justify">
-                    {zh || en}
-                </p>
+                <div className="text-base text-ink font-wenkai leading-[1.9] text-justify">
+                    {renderRichText(zh || en)}
+                </div>
             )}
         </div>
     );
@@ -533,13 +599,13 @@ const FigureBlock: React.FC<{ block: TranslationBlock; mode: DisplayMode }> = ({
                     <img
                         src={url}
                         alt={caption}
-                        className="max-w-full max-h-[400px] object-contain rounded"
+                        className="w-full h-auto object-contain rounded"
                         loading="lazy"
                     />
                 </div>
                 {(caption || zhCaption) && (
                     <div className="px-4 py-2 border-t border-gray-100 bg-white">
-                        {(mode === 'bilingual' || mode === 'english') && caption && (
+                        {mode === 'bilingual' && caption && (
                             <p className="text-sm text-gray-500 font-sans text-center">{caption}</p>
                         )}
                         {(mode === 'bilingual' || mode === 'chinese') && zhCaption && zhCaption !== caption && (
@@ -579,17 +645,16 @@ const MarkdownRenderer: React.FC<{
     const mdComponents: Record<string, React.FC<any>> = React.useMemo(() => ({
         img: ({ src, alt, ...props }: any) => (
             <figure className="my-5 flex flex-col items-center">
-                <div className="flex justify-center cursor-zoom-in" onClick={() => setEnlargedImg(src || '')}>
+                <div className="w-full flex justify-center cursor-zoom-in" onClick={() => setEnlargedImg(src || '')}>
                     <img
                         src={src}
                         alt={alt || ''}
-                        style={{ maxWidth: '100%', maxHeight: '600px' }}
-                        className="object-contain"
+                        className="w-full h-auto object-contain"
                         loading="lazy"
                         {...props}
                     />
                 </div>
-                {alt && alt !== 'image' && (
+                {alt && !/^image$/i.test(alt) && (
                     <figcaption className="mt-2 px-6 text-center text-sm text-gray-600 leading-relaxed font-sans">
                         {alt}
                     </figcaption>
@@ -603,12 +668,22 @@ const MarkdownRenderer: React.FC<{
                 </table>
             </div>
         ),
-        th: ({ children, ...props }: any) => (
-            <th className="px-3 py-2 border border-gray-200 bg-gray-50 font-semibold text-center" {...props}>{children}</th>
-        ),
-        td: ({ children, ...props }: any) => (
-            <td className="px-3 py-2 border border-gray-200 text-center" {...props}>{children}</td>
-        ),
+        th: ({ children, ...props }: any) => {
+            const processed = React.Children.map(children, child =>
+                typeof child === 'string' && child.includes('$')
+                    ? <span dangerouslySetInnerHTML={{ __html: renderLatexInHtml(child) }} />
+                    : child
+            );
+            return <th className="px-3 py-2 border border-gray-200 bg-gray-50 font-semibold text-center" {...props}>{processed}</th>;
+        },
+        td: ({ children, ...props }: any) => {
+            const processed = React.Children.map(children, child =>
+                typeof child === 'string' && child.includes('$')
+                    ? <span dangerouslySetInnerHTML={{ __html: renderLatexInHtml(child) }} />
+                    : child
+            );
+            return <td className="px-3 py-2 border border-gray-200 text-center" {...props}>{processed}</td>;
+        },
         tr: ({ children, ...props }: any) => (
             <tr className="even:bg-gray-50 hover:bg-gray-100" {...props}>{children}</tr>
         ),
@@ -663,21 +738,36 @@ const MarkdownRenderer: React.FC<{
         </ReactMarkdown>
     );
 
+    // 将 Markdown 按段落拆分（双空行分隔），用于双语交替渲染
+    const splitIntoBlocks = (md: string): string[] => {
+        if (!md) return [];
+        return md.split(/\n{2,}/).filter(s => s.trim());
+    };
+
     return (
         <>
-            {mode === 'bilingual' ? (
-                <div className="space-y-6">
-                    <div className="rounded-xl bg-white/50 p-4 border border-primary/10">
-                        <div className="text-xs font-bold text-primary/60 mb-2 font-sans uppercase tracking-wide">中文翻译</div>
-                        <div className="font-wenkai">{renderMarkdown(markdownZh)}</div>
+            {mode === 'bilingual' ? (() => {
+                const enBlocks = splitIntoBlocks(markdownContent);
+                const zhBlocks = splitIntoBlocks(markdownZh);
+                const maxLen = Math.max(enBlocks.length, zhBlocks.length);
+                return (
+                    <div className="space-y-2">
+                        {Array.from({ length: maxLen }).map((_, i) => (
+                            <div key={i} className="group hover:bg-white hover:shadow-sm rounded-xl p-4 transition-all border border-transparent hover:border-gray-100">
+                                {enBlocks[i] && (
+                                    <div className="font-display">{renderMarkdown(enBlocks[i])}</div>
+                                )}
+                                {zhBlocks[i] && (
+                                    <div className="mt-2 pl-4 border-l-2 border-primary/20 group-hover:border-primary transition-colors font-wenkai">
+                                        {renderMarkdown(zhBlocks[i])}
+                                    </div>
+                                )}
+                            </div>
+                        ))}
                     </div>
-                    <div className="rounded-xl bg-gray-50/50 p-4 border border-gray-200">
-                        <div className="text-xs font-bold text-gray-400 mb-2 font-sans uppercase tracking-wide">English Original</div>
-                        <div className="font-display">{renderMarkdown(markdownContent)}</div>
-                    </div>
-                </div>
-            ) : (
-                renderMarkdown(mode === 'chinese' ? markdownZh : markdownContent)
+                );
+            })() : (
+                <div className="font-wenkai">{renderMarkdown(markdownZh || markdownContent)}</div>
             )}
             {enlargedImg && (
                 <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center cursor-zoom-out" onClick={() => setEnlargedImg(null)}>
@@ -688,7 +778,7 @@ const MarkdownRenderer: React.FC<{
     );
 };
 
-export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onScrollSync }) => {
+export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFullscreen, isFullscreen, onScrollSync }) => {
     const { paperId } = useParams<{ paperId: string }>();
     const [status, setStatus] = useState<TranslationStatus>('not_found');
     const [blocks, setBlocks] = useState<TranslationBlock[]>([]);
@@ -814,6 +904,16 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onSc
                     <p className="text-sm text-gray-500 mt-1 font-sans">Full-text translation alignment</p>
                 </div>
                 <div className="flex items-center gap-1.5">
+                    {/* 全屏按钮（左侧） */}
+                    {onFullscreen && (
+                        <button
+                            onClick={onFullscreen}
+                            className="w-8 h-8 rounded-full bg-white border border-gray-200 shadow-sm hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-primary transition-colors"
+                            title="全屏显示"
+                        >
+                            <Icon name="chevron_left" className="text-[18px]" />
+                        </button>
+                    )}
                     {/* 显示模式切换（翻译完成后显示） */}
                     {status === 'completed' && hasContent && (
                         <div className="flex bg-gray-100 rounded-full p-0.5 border border-gray-200">
@@ -836,16 +936,6 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onSc
                                 }`}
                             >
                                 中文
-                            </button>
-                            <button
-                                onClick={() => setDisplayMode('english')}
-                                className={`px-3 py-1 rounded-full text-xs font-bold transition-all font-sans ${
-                                    displayMode === 'english'
-                                        ? 'bg-white text-primary shadow-sm'
-                                        : 'text-gray-500 hover:text-gray-700'
-                                }`}
-                            >
-                                English
                             </button>
                         </div>
                     )}
@@ -993,12 +1083,12 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onSc
                                     data-para-idx={idx}
                                     className="group hover:bg-white hover:shadow-sm rounded-xl p-4 transition-all border border-transparent hover:border-gray-100"
                                 >
-                                    {displayMode !== 'chinese' && (
+                                    {displayMode === 'bilingual' && (
                                         <p className="text-base text-ink font-display leading-relaxed mb-3 text-justify">
                                             {para.en}
                                         </p>
                                     )}
-                                    {displayMode === 'bilingual' && (
+                                    {displayMode === 'bilingual' && para.zh && (
                                         <div className="pl-4 border-l-2 border-primary/20 group-hover:border-primary transition-colors">
                                             <p className="text-base text-gray-600 font-wenkai leading-relaxed text-justify">
                                                 {para.zh}
@@ -1007,7 +1097,7 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onSc
                                     )}
                                     {displayMode === 'chinese' && (
                                         <p className="text-base text-ink font-wenkai leading-[1.9] text-justify">
-                                            {para.zh}
+                                            {para.zh || para.en}
                                         </p>
                                     )}
                                 </div>
@@ -1025,7 +1115,7 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onSc
 }
 
 // --- 5. VisionPanel (论文视界) ---
-export const VisionPanel: React.FC<PanelProps> = ({ onMinimize }) => {
+export const VisionPanel: React.FC<PanelProps> = ({ onMinimize, onFullscreen, isFullscreen }) => {
     return (
         <div className="flex flex-col h-full bg-background-light relative">
             <div className="px-8 py-6 flex items-end justify-between z-10 shrink-0 border-b border-dashed border-[#e6e2df] bg-background-light/95 backdrop-blur sticky top-0">
@@ -1036,15 +1126,26 @@ export const VisionPanel: React.FC<PanelProps> = ({ onMinimize }) => {
                     </h2>
                     <p className="text-sm text-gray-500 mt-1 font-sans">Visual figures and tables</p>
                 </div>
-                {onMinimize && (
-                    <button
-                        onClick={onMinimize}
-                        className="w-8 h-8 rounded-full bg-white border border-gray-200 shadow-sm hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-primary transition-colors"
-                        title="最小化"
-                    >
-                        <Icon name="chevron_right" className="text-[18px]" />
-                    </button>
-                )}
+                <div className="flex items-center gap-1.5">
+                    {onFullscreen && (
+                        <button
+                            onClick={onFullscreen}
+                            className="w-8 h-8 rounded-full bg-white border border-gray-200 shadow-sm hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-primary transition-colors"
+                            title="全屏显示"
+                        >
+                            <Icon name="chevron_left" className="text-[18px]" />
+                        </button>
+                    )}
+                    {onMinimize && (
+                        <button
+                            onClick={onMinimize}
+                            className="w-8 h-8 rounded-full bg-white border border-gray-200 shadow-sm hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-primary transition-colors"
+                            title="最小化"
+                        >
+                            <Icon name="chevron_right" className="text-[18px]" />
+                        </button>
+                    )}
+                </div>
             </div>
 
             <div className="flex-1 overflow-hidden relative flex flex-col items-center justify-center">

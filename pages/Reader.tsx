@@ -37,6 +37,8 @@ const Reader: React.FC = () => {
 
     // 功能区最小化状态
     const [isRightPanelMinimized, setIsRightPanelMinimized] = useState(false);
+    // 功能区全屏状态
+    const [isRightPanelFullscreen, setIsRightPanelFullscreen] = useState(false);
 
     // 论文数据状态
     const [paperData, setPaperData] = useState<PaperRecord | null>(null);
@@ -433,21 +435,36 @@ const Reader: React.FC = () => {
 
     // Render the appropriate panel based on state
     const renderRightPanel = () => {
-        const handleMinimize = () => setIsRightPanelMinimized(true);
+        const handleMinimize = () => {
+            if (isRightPanelFullscreen) {
+                // 从全屏 → 恢复分屏
+                setIsRightPanelFullscreen(false);
+                setIsRightPanelMinimized(false);
+            } else {
+                // 从分屏 → 最小化
+                setIsRightPanelMinimized(true);
+            }
+        };
+        const handleFullscreen = () => {
+            setIsRightPanelFullscreen(true);
+            setIsRightPanelMinimized(false);
+        };
 
         switch (activeMode) {
-            case ReaderMode.ASSISTANT: return <StudyAssistantPanel onMinimize={handleMinimize} />;
+            case ReaderMode.ASSISTANT: return <StudyAssistantPanel onMinimize={handleMinimize} onFullscreen={handleFullscreen} isFullscreen={isRightPanelFullscreen} />;
             case ReaderMode.NOTES: return (
                 <InspirationNotesPanel
                     ref={notesPanelRef}
                     onMinimize={handleMinimize}
+                    onFullscreen={handleFullscreen}
+                    isFullscreen={isRightPanelFullscreen}
                     paperId={paperId}
                     userId={currentUserId || undefined}
                 />
             );
-            case ReaderMode.BILINGUAL: return <BilingualPanel onMinimize={handleMinimize} />;
-            case ReaderMode.VISION: return <VisionPanel onMinimize={handleMinimize} />;
-            default: return <StudyAssistantPanel onMinimize={handleMinimize} />;
+            case ReaderMode.BILINGUAL: return <BilingualPanel onMinimize={handleMinimize} onFullscreen={handleFullscreen} isFullscreen={isRightPanelFullscreen} />;
+            case ReaderMode.VISION: return <VisionPanel onMinimize={handleMinimize} onFullscreen={handleFullscreen} isFullscreen={isRightPanelFullscreen} />;
+            default: return <StudyAssistantPanel onMinimize={handleMinimize} onFullscreen={handleFullscreen} isFullscreen={isRightPanelFullscreen} />;
         }
     };
 
@@ -505,7 +522,11 @@ const Reader: React.FC = () => {
                 <div className="hidden md:flex flex-1 h-full">
                     <ResizableSplitter
                         isRightPanelMinimized={isRightPanelMinimized}
-                        onMinimizedChange={setIsRightPanelMinimized}
+                        isRightPanelFullscreen={isRightPanelFullscreen}
+                        onMinimizedChange={(minimized) => {
+                            setIsRightPanelMinimized(minimized);
+                            if (!minimized) setIsRightPanelFullscreen(false);
+                        }}
                         defaultLeftWidth={50}
                         minLeftWidth={30}
                         maxLeftWidth={70}
@@ -530,6 +551,7 @@ const Reader: React.FC = () => {
                                         onClick={() => {
                                             setActiveMode(ReaderMode.BILINGUAL);
                                             setIsRightPanelMinimized(false);
+                                            setIsRightPanelFullscreen(false);
                                         }}
                                         className={sidebarBtnClass(activeMode === ReaderMode.BILINGUAL)}
                                     >
@@ -543,6 +565,7 @@ const Reader: React.FC = () => {
                                         onClick={() => {
                                             setActiveMode(ReaderMode.NOTES);
                                             setIsRightPanelMinimized(false);
+                                            setIsRightPanelFullscreen(false);
                                         }}
                                         className={sidebarBtnClass(activeMode === ReaderMode.NOTES)}
                                     >
@@ -556,6 +579,7 @@ const Reader: React.FC = () => {
                                         onClick={() => {
                                             setActiveMode(ReaderMode.ASSISTANT);
                                             setIsRightPanelMinimized(false);
+                                            setIsRightPanelFullscreen(false);
                                         }}
                                         className={sidebarBtnClass(activeMode === ReaderMode.ASSISTANT)}
                                     >
@@ -569,6 +593,7 @@ const Reader: React.FC = () => {
                                         onClick={() => {
                                             setActiveMode(ReaderMode.VISION);
                                             setIsRightPanelMinimized(false);
+                                            setIsRightPanelFullscreen(false);
                                         }}
                                         className={sidebarBtnClass(activeMode === ReaderMode.VISION)}
                                     >

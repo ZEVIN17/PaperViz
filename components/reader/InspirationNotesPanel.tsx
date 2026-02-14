@@ -40,6 +40,8 @@ interface Note {
  */
 interface InspirationNotesPanelProps {
     onMinimize?: () => void;
+    onFullscreen?: () => void;
+    isFullscreen?: boolean;
     paperId?: string;
     userId?: string;
 }
@@ -48,6 +50,8 @@ interface InspirationNotesPanelProps {
 
 export const InspirationNotesPanel = forwardRef<InspirationNotesPanelRef, InspirationNotesPanelProps>(({
     onMinimize,
+    onFullscreen,
+    isFullscreen,
     paperId,
     userId
 }, ref) => {
@@ -657,6 +661,15 @@ export const InspirationNotesPanel = forwardRef<InspirationNotesPanelRef, Inspir
                             >
                                 <Icon name="add" className="text-[16px]" /> 新建
                             </button>
+                            {onFullscreen && (
+                                <button
+                                    onClick={onFullscreen}
+                                    className="w-8 h-8 rounded-full bg-white border border-gray-200 shadow-sm hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-primary transition-colors"
+                                    title="全屏显示"
+                                >
+                                    <Icon name="chevron_left" className="text-[18px]" />
+                                </button>
+                            )}
                             {onMinimize && (
                                 <button
                                     onClick={onMinimize}
@@ -769,6 +782,15 @@ export const InspirationNotesPanel = forwardRef<InspirationNotesPanelRef, Inspir
                     >
                         <Icon name="download" className="text-[16px]" /> 导出 PDF
                     </button>
+                    {onFullscreen && (
+                        <button
+                            onClick={onFullscreen}
+                            title="全屏显示"
+                            className="w-8 h-8 rounded-full bg-white border border-gray-200 shadow-sm hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-primary transition-colors"
+                        >
+                            <Icon name="chevron_left" className="text-[18px]" />
+                        </button>
+                    )}
                     {onMinimize && (
                         <button
                             onClick={onMinimize}
