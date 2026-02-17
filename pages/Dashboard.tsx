@@ -2213,7 +2213,7 @@ const Dashboard: React.FC = () => {
                         <div className="p-0 max-h-[400px] overflow-y-auto">
                             {[
                                 { title: '欢迎加入 PaperViz', content: '开启您的深度研读之旅。我们为您准备了新手指南，点击查看。', time: '刚刚', new: true },
-                                { title: '系统更新 (Beta 2.0)', content: 'PaperViz 已更新至 Beta 2.0 版本，新增了双语对照与智能伴读功能。', time: '2小时前', new: false },
+                                { title: '系统更新 (Beta 2.0)', content: 'PaperViz 已更新至 Beta 2.0 版本，新增全文翻译与智能伴读功能。', time: '2小时前', new: false },
                             ].map((item, idx) => (
                                 <div key={idx} className={`p-4 border-b border-gray-50 hover:bg-gray-50 transition-colors flex gap-3 ${item.new ? 'bg-primary/5' : ''}`}>
                                     <div className="mt-1">

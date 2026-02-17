@@ -45,6 +45,9 @@ const Reader: React.FC = () => {
     const [isLoadingPaper, setIsLoadingPaper] = useState(true);
     const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
+    // 滚动同步状态：左侧 PDF 和右侧翻译 PDF 同步页码
+    const [syncedPage, setSyncedPage] = useState<number>(1);
+
     // 获取当前用户
     useEffect(() => {
         supabase.auth.getUser().then(({ data: { user } }) => {
@@ -462,7 +465,15 @@ const Reader: React.FC = () => {
                     userId={currentUserId || undefined}
                 />
             );
-            case ReaderMode.BILINGUAL: return <BilingualPanel onMinimize={handleMinimize} onFullscreen={handleFullscreen} isFullscreen={isRightPanelFullscreen} />;
+            case ReaderMode.BILINGUAL: return (
+                <BilingualPanel
+                    onMinimize={handleMinimize}
+                    onFullscreen={handleFullscreen}
+                    isFullscreen={isRightPanelFullscreen}
+                    syncedPage={syncedPage}
+                    onPageChange={(page) => setSyncedPage(page)}
+                />
+            );
             case ReaderMode.VISION: return <VisionPanel onMinimize={handleMinimize} onFullscreen={handleFullscreen} isFullscreen={isRightPanelFullscreen} />;
             default: return <StudyAssistantPanel onMinimize={handleMinimize} onFullscreen={handleFullscreen} isFullscreen={isRightPanelFullscreen} />;
         }
@@ -518,8 +529,8 @@ const Reader: React.FC = () => {
                         <ReaderSkeleton />
                     </div>
                 )}
-                {/* 使用可拖拽分割布局 */}
-                <div className="hidden md:flex flex-1 h-full">
+                {/* 使用可拖拽分割布局；min-w-0 保证在窄屏下右侧按钮栏仍可见 */}
+                <div className="hidden md:flex flex-1 h-full min-w-0">
                     <ResizableSplitter
                         isRightPanelMinimized={isRightPanelMinimized}
                         isRightPanelFullscreen={isRightPanelFullscreen}
@@ -536,17 +547,18 @@ const Reader: React.FC = () => {
                                 pdfUrl={pdfUrl}
                                 className="h-full"
                                 onQuote={handleQuote}
+                                onPageChange={(page) => setSyncedPage(page)}
                             />
                         }
                         rightPanel={
-                            <div className="h-full overflow-hidden">
+                            <div className="h-full min-w-0 overflow-hidden">
                                 {renderRightPanel()}
                             </div>
                         }
                         rightSidebar={
                             <div className="flex flex-col h-full py-6 items-center">
                                 <div className="flex flex-col gap-10 w-full px-2 items-center">
-                                    {/* 1. Bilingual Lens (双语透镜) */}
+                                    {/* 1. 全文翻译（翻译为中文） */}
                                     <button
                                         onClick={() => {
                                             setActiveMode(ReaderMode.BILINGUAL);
@@ -557,7 +569,7 @@ const Reader: React.FC = () => {
                                     >
                                         {activeMode === ReaderMode.BILINGUAL && <div className="absolute inset-[2px] border border-white/20 rounded-[14px] pointer-events-none"></div>}
                                         <Icon name="translate" className={sidebarIconClass(activeMode === ReaderMode.BILINGUAL)} />
-                                        <div className="absolute right-full mr-4 bg-ink text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity whitespace-nowrap z-50 font-sans">双语透镜</div>
+                                        <div className="absolute right-full mr-4 bg-ink text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity whitespace-nowrap z-50 font-sans">全文翻译</div>
                                     </button>
 
                                     {/* 2. Inspiration Notes (灵感便笺) */}
@@ -629,7 +641,7 @@ const Reader: React.FC = () => {
                         <div className="p-0 max-h-[400px] overflow-y-auto">
                             {[
                                 { title: '欢迎加入 PaperViz', content: '开启您的深度研读之旅。我们为您准备了新手指南，点击查看。', time: '刚刚', new: true },
-                                { title: '系统更新 (Beta 2.0)', content: 'PaperViz 已更新至 Beta 2.0 版本，新增了双语对照与智能伴读功能。', time: '2小时前', new: false },
+                                { title: '系统更新 (Beta 2.0)', content: 'PaperViz 已更新至 Beta 2.0 版本，新增全文翻译与智能伴读功能。', time: '2小时前', new: false },
                             ].map((item, idx) => (
                                 <div key={idx} className={`p-4 border-b border-gray-50 hover:bg-gray-50 transition-colors flex gap-3 ${item.new ? 'bg-primary/5' : ''}`}>
                                     <div className="mt-1">

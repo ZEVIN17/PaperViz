@@ -1,36 +1,43 @@
 # ============================================
-# PaperViz Python PDF 解析服务 Dockerfile
-# 轻量级 Python 镜像
+# PaperViz Python Translation Service v8.0
+# FastAPI (web) + Celery (worker) in one image
+# pdf2zh_next 2.0 runs in-process (no separate container)
 # ============================================
 
 FROM python:3.11-slim
 
 WORKDIR /app
 
-# 安装系统依赖（PyMuPDF 需要）
+# System dependencies (pdf2zh_next requires libgl for PDF layout parsing)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libmupdf-dev \
+    curl \
+    libgl1 \
+    libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
-# 复制依赖文件
+# Python dependencies
 COPY requirements.txt .
-
-# 安装 Python 依赖
 RUN pip install --no-cache-dir -r requirements.txt
 
-# 复制应用代码
-COPY main.py .
+# Application code
+COPY config.py celery_app.py exceptions.py main.py ./
+COPY schemas/ ./schemas/
+COPY services/ ./services/
+COPY tasks/ ./tasks/
 
-# 创建非 root 用户
-RUN useradd -m -u 1001 appuser && chown -R appuser:appuser /app
+# Create temp directories for pdf2zh_next
+RUN mkdir -p /tmp/pdf2zh_next/output
+
+# Non-root user
+RUN useradd -m -u 1001 appuser && \
+    chown -R appuser:appuser /app /tmp/pdf2zh_next
 USER appuser
 
-# 暴露端口
 EXPOSE 8000
 
-# 健康检查
-HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD python -c "import httpx; httpx.get('http://localhost:8000/health')" || exit 1
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
+    CMD curl -sf http://localhost:8000/health || exit 1
 
-# 启动命令
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Default: start both FastAPI and Celery worker
+COPY start.sh .
+CMD ["sh", "start.sh"]

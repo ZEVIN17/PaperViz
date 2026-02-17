@@ -23,6 +23,7 @@ interface PDFViewerProps {
     pdfUrl: string;       // PDF 文件 URL
     className?: string;
     onQuote?: (text: string, pageNumber: number) => void;
+    onPageChange?: (pageNumber: number) => void; // 页码变化回调（用于滚动同步）
     paperId?: string;
     userId?: string;
 }
@@ -35,6 +36,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
     pdfUrl,
     className = '',
     onQuote,
+    onPageChange,
     paperId,
     userId,
 }) => {
@@ -122,6 +124,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
                     if (entry.isIntersecting) {
                         const pageNum = parseInt(entry.target.getAttribute('data-page-number') || '1', 10);
                         setCurrentPage(pageNum);
+                        onPageChange?.(pageNum);
                     }
                 });
             },

@@ -33,6 +33,8 @@ const ResizableSplitter: React.FC<ResizableSplitterProps> = ({
     const [leftWidth, setLeftWidth] = useState<number>(defaultLeftWidth);
     const [isDragging, setIsDragging] = useState<boolean>(false);
     const containerRef = useRef<HTMLDivElement>(null);
+    const rafIdRef = useRef<number | null>(null);
+    const pendingWidthRef = useRef<number | null>(null);
 
     // 处理拖拽开始
     const handleMouseDown = useCallback((e: React.MouseEvent) => {
@@ -40,26 +42,41 @@ const ResizableSplitter: React.FC<ResizableSplitterProps> = ({
         setIsDragging(true);
     }, []);
 
-    // 处理拖拽移动
+    // 每帧最多更新一次宽度，保证拖动平滑
+    const applyPendingWidth = useCallback(() => {
+        rafIdRef.current = null;
+        if (pendingWidthRef.current !== null) {
+            setLeftWidth(pendingWidthRef.current);
+            pendingWidthRef.current = null;
+        }
+    }, []);
+
+    // 处理拖拽移动：用 requestAnimationFrame 节流，避免卡顿
     const handleMouseMove = useCallback((e: MouseEvent) => {
-        if (!isDragging || !containerRef.current) return;
+        if (!containerRef.current) return;
 
         const containerRect = containerRef.current.getBoundingClientRect();
-        // 可拖拽区域宽度 = 容器宽度 - 右侧按钮栏宽度
         const availableWidth = containerRect.width - sidebarWidth;
         const mouseX = e.clientX - containerRect.left;
-
-        // 计算新的左侧宽度百分比（相对于可拖拽区域）
         let newLeftWidth = (mouseX / availableWidth) * 100;
-
-        // 限制范围
         newLeftWidth = Math.max(minLeftWidth, Math.min(maxLeftWidth, newLeftWidth));
 
-        setLeftWidth(newLeftWidth);
-    }, [isDragging, minLeftWidth, maxLeftWidth, sidebarWidth]);
+        pendingWidthRef.current = newLeftWidth;
+        if (rafIdRef.current === null) {
+            rafIdRef.current = requestAnimationFrame(applyPendingWidth);
+        }
+    }, [minLeftWidth, maxLeftWidth, sidebarWidth, applyPendingWidth]);
 
     // 处理拖拽结束
     const handleMouseUp = useCallback(() => {
+        if (rafIdRef.current !== null) {
+            cancelAnimationFrame(rafIdRef.current);
+            rafIdRef.current = null;
+        }
+        if (pendingWidthRef.current !== null) {
+            setLeftWidth(pendingWidthRef.current);
+            pendingWidthRef.current = null;
+        }
         setIsDragging(false);
     }, []);
 
@@ -77,24 +94,25 @@ const ResizableSplitter: React.FC<ResizableSplitterProps> = ({
             document.removeEventListener('mouseup', handleMouseUp);
             document.body.style.cursor = '';
             document.body.style.userSelect = '';
+            if (rafIdRef.current !== null) {
+                cancelAnimationFrame(rafIdRef.current);
+                rafIdRef.current = null;
+            }
         };
     }, [isDragging, handleMouseMove, handleMouseUp]);
 
     return (
-        <div ref={containerRef} className="flex flex-1 overflow-hidden relative">
-            {/* 左侧面板 - PDF 阅读区 */}
+        <div ref={containerRef} className={`flex flex-1 min-w-0 overflow-hidden relative ${isDragging ? 'select-none' : ''}`}>
+            {/* 左侧面板 - PDF 阅读区；拖动时关闭 transition 使跟手 */}
             <section
                 style={{
-                    // 全屏时：宽度为0（隐藏）
-                    // 最小化时：占满除按钮栏外的所有空间
-                    // 正常时：按百分比分配（相对于除按钮栏外的区域）
                     width: isRightPanelFullscreen
                         ? '0px'
                         : isRightPanelMinimized
                             ? `calc(100% - ${sidebarWidth}px)`
                             : `calc((100% - ${sidebarWidth}px) * ${leftWidth / 100})`
                 }}
-                className={`h-full border-r border-gray-200 bg-background-light relative overflow-hidden transition-all duration-300 ease-out ${isRightPanelFullscreen ? 'opacity-0 pointer-events-none' : ''}`}
+                className={`h-full border-r border-gray-200 bg-background-light relative overflow-hidden shrink-0 ${!isDragging ? 'transition-all duration-300 ease-out' : ''} ${isRightPanelFullscreen ? 'opacity-0 pointer-events-none' : ''}`}
             >
                 {leftPanel}
             </section>
@@ -114,33 +132,31 @@ const ResizableSplitter: React.FC<ResizableSplitterProps> = ({
                 </div>
             )}
 
-            {/* 右侧功能面板 */}
+            {/* 右侧功能面板：min-w-0 + maxWidth 防止挤压右侧按钮栏，保证按钮栏始终可见 */}
             <section
                 style={{
-                    // 全屏时：占满除按钮栏外的所有空间
-                    // 最小化时：宽度为0
-                    // 正常时：占据剩余的百分比空间
                     width: isRightPanelFullscreen
                         ? `calc(100% - ${sidebarWidth}px)`
                         : isRightPanelMinimized
                             ? '0px'
-                            : `calc((100% - ${sidebarWidth}px) * ${(100 - leftWidth) / 100})`
+                            : `calc((100% - ${sidebarWidth}px) * ${(100 - leftWidth) / 100})`,
+                    maxWidth: `calc(100% - ${sidebarWidth}px)`,
                 }}
                 className={`
-                    h-full bg-background-light relative overflow-hidden
-                    transition-all duration-300 ease-out
+                    h-full min-w-0 bg-background-light relative overflow-hidden shrink-0
+                    ${!isDragging ? 'transition-all duration-300 ease-out' : ''}
                     ${isRightPanelMinimized ? 'opacity-0 pointer-events-none' : 'opacity-100'}
                 `}
             >
-                <div className="h-full overflow-hidden">
+                <div className="h-full w-full min-w-0 overflow-hidden">
                     {rightPanel}
                 </div>
             </section>
 
-            {/* 右侧按钮栏 - 固定宽度 */}
+            {/* 右侧按钮栏 - 固定宽度，始终可见 */}
             <aside
-                style={{ width: `${sidebarWidth}px` }}
-                className="h-full bg-background-light border-l border-gray-200 shrink-0"
+                style={{ width: `${sidebarWidth}px`, minWidth: `${sidebarWidth}px` }}
+                className="h-full bg-background-light border-l border-gray-200 shrink-0 flex-shrink-0"
             >
                 {rightSidebar}
             </aside>

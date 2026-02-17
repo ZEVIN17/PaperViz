@@ -13,8 +13,8 @@ const Landing: React.FC = () => {
   const slides = [
     {
       id: 0,
-      title: "双语透镜",
-      description: "原文与译文实时同步滚动，段落精准对齐，无干扰切换，让双语阅读像翻实体对照本般自然。",
+      title: "全文翻译",
+      description: "一键将论文翻译为中文，保留公式与排版；与原文左右分屏对照阅读，让理解更高效。",
       icon: "translate",
       visual: "bilingual"
     },
@@ -349,7 +349,7 @@ const Landing: React.FC = () => {
               <div className="z-10">
                 <h3 className="font-display text-xl text-text-main font-bold mb-2">认知降噪・复杂内容可视化</h3>
                 <p className="font-display text-text-main/70 text-lg leading-relaxed">
-                  全文双语对照、公式拆解可迁移，更有高效ai伴读，用轻量化交互降低理解门槛，让理科公式、文科长文都变得清晰易懂。
+                  全文翻译为中文、公式拆解可迁移，更有高效 AI 伴读，用轻量化交互降低理解门槛，让理科公式、文科长文都变得清晰易懂。
                 </p>
               </div>
             </div>

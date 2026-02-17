@@ -1,15 +1,16 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
-import ReactMarkdown from 'react-markdown';
-import remarkMath from 'remark-math';
-import remarkGfm from 'remark-gfm';
-import rehypeKatex from 'rehype-katex';
-import rehypeRaw from 'rehype-raw';
-import 'katex/dist/katex.min.css';
-import katex from 'katex';
-import { translatePaper, getTranslationStatus, chatWithPaper } from '@/lib/api';
-import type { TranslationParagraph, TranslationBlock, TranslationStatus } from '@/lib/api';
+import { Document, Page, pdfjs } from 'react-pdf';
+import 'react-pdf/dist/Page/AnnotationLayer.css';
+import 'react-pdf/dist/Page/TextLayer.css';
+import {
+    translatePaper, getTranslationStatus, cancelTranslation, chatWithPaper,
+} from '@/lib/api';
+import type { TranslationStatus, TranslationMode } from '@/lib/api';
 import { Icon } from '../Icon';
+
+// 配置 pdf.js worker（与 PDFViewer 共用同一版本）
+pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
 
 // 面板组件通用属性
 interface PanelProps {
@@ -405,400 +406,37 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
 // 已拆分为独立组件文件
 export { InspirationNotesPanel } from './InspirationNotesPanel';
 
-// --- 4. BilingualPanel (双语透镜) v3 ---
-type DisplayMode = 'bilingual' | 'chinese';
-
-/**
- * 将 HTML 字符串中的 LaTeX 表达式（$ ... $ 和 $$ ... $$）渲染为 KaTeX HTML
- */
-function renderLatexInHtml(html: string): string {
-    // Display math: $$ ... $$
-    html = html.replace(/\$\$([\s\S]+?)\$\$/g, (_, math) => {
-        try {
-            return katex.renderToString(math.trim(), { displayMode: true, throwOnError: false });
-        } catch { return `$$${math}$$`; }
-    });
-    // Inline math: $ ... $ (not $$)
-    html = html.replace(/(?<!\$)\$(?!\$)([^\$\n]+?)\$(?!\$)/g, (_, math) => {
-        try {
-            return katex.renderToString(math.trim(), { displayMode: false, throwOnError: false });
-        } catch { return `$${math}$`; }
-    });
-    return html;
-}
+// --- 4. BilingualPanel (全文翻译 — pdf2zh，仅提供翻译为中文) ---
 
 interface BilingualPanelProps extends PanelProps {
-    onScrollSync?: (paragraphIndex: number) => void;
+    onPageChange?: (pageNumber: number) => void;
+    syncedPage?: number;
 }
 
-/**
- * 判断 block 是否是 v3 结构化格式
- */
-function isV3Block(block: any): block is TranslationBlock {
-    return block && typeof block.type === 'string' && ['heading', 'paragraph', 'figure'].includes(block.type);
-}
 
-/**
- * 渲染单个 heading block
- */
-const HeadingBlock: React.FC<{ block: TranslationBlock; mode: DisplayMode }> = ({ block, mode }) => {
-    const level = block.level || 2;
-    const en = block.en || '';
-    const zh = block.zh || '';
-
-    const sizeClass = level === 1
-        ? 'text-2xl font-display'
-        : level === 2
-            ? 'text-xl font-display'
-            : 'text-lg font-display';
-
-    const renderInline = (text: string) => (
-        <ReactMarkdown
-            remarkPlugins={[remarkMath, remarkGfm]}
-            rehypePlugins={[rehypeKatex, rehypeRaw]}
-            components={{ p: ({ children }) => <>{children}</> }}
-        >
-            {text}
-        </ReactMarkdown>
-    );
-
-    return (
-        <div className="mb-2 mt-6 first:mt-0">
-            {mode === 'bilingual' && en && (
-                <div className={`font-bold text-ink ${sizeClass} ${level <= 2 ? 'border-b border-primary/10 pb-2' : ''}`}>
-                    {renderInline(en)}
-                </div>
-            )}
-            {(mode === 'bilingual' || mode === 'chinese') && (
-                <div className={`font-bold ${sizeClass} ${mode === 'bilingual' ? 'text-primary/80 mt-1' : 'text-ink'} ${mode === 'chinese' && level <= 2 ? 'border-b border-primary/10 pb-2' : ''}`}>
-                    {renderInline(zh || en)}
-                </div>
-            )}
-        </div>
-    );
-};
-
-/**
- * 渲染单个 paragraph block
- * 支持普通文本和 HTML 内容（<div><img>、<table> 等）
- */
-const ParagraphBlock: React.FC<{ block: TranslationBlock; mode: DisplayMode; idx: number }> = ({ block, mode, idx }) => {
-    const [enlargedImg, setEnlargedImg] = useState<string | null>(null);
-    const en = block.en || '';
-    const zh = block.zh || '';
-
-    // 检测是否为 HTML 内容（图片/表格/div）
-    const isHtml = (text: string) => /^<(div|table|img)\s/i.test(text.trim());
-    const enIsHtml = isHtml(en);
-    const zhIsHtml = isHtml(zh);
-
-    // ReactMarkdown 内联渲染（支持 LaTeX）
-    const renderRichText = (text: string, className?: string) => (
-        <div className={className}>
-            <ReactMarkdown
-                remarkPlugins={[remarkMath, remarkGfm]}
-                rehypePlugins={[rehypeKatex, rehypeRaw]}
-                components={{
-                    p: ({ children }) => <p className="mb-0 last:mb-0">{children}</p>,
-                }}
-            >
-                {text}
-            </ReactMarkdown>
-        </div>
-    );
-
-    // 如果是 <div><img> 则提取图片并正确渲染
-    const renderHtmlBlock = (html: string) => {
-        const imgMatch = html.match(/<img\s[^>]*src="([^"]+)"[^>]*>/i);
-        if (imgMatch) {
-            const url = imgMatch[1];
-            return (
-                <figure className="my-3 flex flex-col items-center">
-                    <div className="w-full flex justify-center cursor-zoom-in" onClick={() => setEnlargedImg(url)}>
-                        <img src={url} alt="" className="max-w-full h-auto object-contain" loading="lazy" />
-                    </div>
-                </figure>
-            );
-        }
-        // 表格或其他 HTML（预处理 LaTeX）
-        if (html.trim().startsWith('<table')) {
-            return (
-                <div className="my-3 overflow-x-auto rounded-xl border border-gray-200 shadow-sm bg-white">
-                    <div className="md-table-wrap" dangerouslySetInnerHTML={{ __html: renderLatexInHtml(html) }} />
-                </div>
-            );
-        }
-        // 通用 div（caption 等）
-        const textOnly = html.replace(/<[^>]+>/g, '').trim();
-        if (textOnly) {
-            return <p className="text-sm text-gray-500 text-center">{textOnly}</p>;
-        }
-        return null;
-    };
-
-    if (enIsHtml || zhIsHtml) {
-        return (
-            <>
-                <div className="px-4">
-                    {mode === 'bilingual' && enIsHtml && renderHtmlBlock(en)}
-                    {(mode === 'bilingual' || mode === 'chinese') && zhIsHtml && renderHtmlBlock(zh)}
-                    {/* 如果只有一侧是 HTML，另一侧正常渲染文本 */}
-                    {mode === 'bilingual' && !enIsHtml && en && renderRichText(en, 'text-base text-ink font-display leading-relaxed text-justify')}
-                    {(mode === 'bilingual' || mode === 'chinese') && !zhIsHtml && zh && renderRichText(zh, 'text-base text-gray-600 font-wenkai leading-relaxed text-justify')}
-                </div>
-                {enlargedImg && (
-                    <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center cursor-zoom-out" onClick={() => setEnlargedImg(null)}>
-                        <img src={enlargedImg} alt="" className="max-w-[90vw] max-h-[90vh] object-contain rounded-lg shadow-2xl" />
-                    </div>
-                )}
-            </>
-        );
-    }
-
-    return (
-        <div className="group hover:bg-white hover:shadow-sm rounded-xl p-4 transition-all border border-transparent hover:border-gray-100">
-            {mode === 'bilingual' && (
-                <div className="text-base text-ink font-display leading-relaxed text-justify">
-                    {renderRichText(en)}
-                </div>
-            )}
-            {mode === 'bilingual' && zh && (
-                <div className="mt-3 pl-4 border-l-2 border-primary/20 group-hover:border-primary transition-colors">
-                    <div className="text-base text-gray-600 font-wenkai leading-relaxed text-justify">
-                        {renderRichText(zh)}
-                    </div>
-                </div>
-            )}
-            {mode === 'chinese' && (
-                <div className="text-base text-ink font-wenkai leading-[1.9] text-justify">
-                    {renderRichText(zh || en)}
-                </div>
-            )}
-        </div>
-    );
-};
-
-/**
- * 渲染 figure block（图片）
- */
-const FigureBlock: React.FC<{ block: TranslationBlock; mode: DisplayMode }> = ({ block, mode }) => {
-    const [enlarged, setEnlarged] = useState(false);
-    const url = block.image_url || '';
-    const caption = block.caption || '';
-    const zhCaption = block.zh || caption;
-
-    if (!url) return null;
-
-    return (
-        <>
-            <div className="my-4 bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-                <div
-                    className="flex items-center justify-center p-4 cursor-zoom-in bg-gray-50"
-                    onClick={() => setEnlarged(true)}
-                >
-                    <img
-                        src={url}
-                        alt={caption}
-                        className="max-w-full h-auto object-contain rounded"
-                        loading="lazy"
-                    />
-                </div>
-                {(caption || zhCaption) && (
-                    <div className="px-4 py-2 border-t border-gray-100 bg-white">
-                        {mode === 'bilingual' && caption && (
-                            <p className="text-sm text-gray-500 font-sans text-center">{caption}</p>
-                        )}
-                        {(mode === 'bilingual' || mode === 'chinese') && zhCaption && zhCaption !== caption && (
-                            <p className="text-sm text-primary/70 font-sans text-center">{zhCaption}</p>
-                        )}
-                    </div>
-                )}
-            </div>
-            {/* 放大模态框 */}
-            {enlarged && (
-                <div
-                    className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center cursor-zoom-out"
-                    onClick={() => setEnlarged(false)}
-                >
-                    <img
-                        src={url}
-                        alt={caption}
-                        className="max-w-[90vw] max-h-[90vh] object-contain rounded-lg shadow-2xl"
-                    />
-                </div>
-            )}
-        </>
-    );
-};
-
-/**
- * ReactMarkdown 渲染器 — 用于 md_v3 schema
- * 支持 LaTeX 公式、GFM 表格、HTML 标签、图片
- */
-const MarkdownRenderer: React.FC<{
-    markdownContent: string;
-    markdownZh: string;
-    mode: DisplayMode;
-}> = ({ markdownContent, markdownZh, mode }) => {
-    const [enlargedImg, setEnlargedImg] = useState<string | null>(null);
-
-    const mdComponents: Record<string, React.FC<any>> = React.useMemo(() => ({
-        img: ({ src, alt, ...props }: any) => (
-            <figure className="my-5 flex flex-col items-center">
-                <div className="w-full flex justify-center cursor-zoom-in" onClick={() => setEnlargedImg(src || '')}>
-                    <img
-                        src={src}
-                        alt={alt || ''}
-                        className="max-w-full h-auto object-contain"
-                        loading="lazy"
-                        {...props}
-                    />
-                </div>
-                {alt && !/^image$/i.test(alt) && (
-                    <figcaption className="mt-2 px-6 text-center text-sm text-gray-600 leading-relaxed font-sans">
-                        {alt}
-                    </figcaption>
-                )}
-            </figure>
-        ),
-        table: ({ children, ...props }: any) => (
-            <div className="my-4 overflow-x-auto rounded-xl border border-gray-200 shadow-sm bg-white">
-                <table className="md-table w-full border-collapse text-sm leading-relaxed" {...props}>
-                    {children}
-                </table>
-            </div>
-        ),
-        th: ({ children, ...props }: any) => {
-            const processed = React.Children.map(children, child =>
-                typeof child === 'string' && child.includes('$')
-                    ? <span dangerouslySetInnerHTML={{ __html: renderLatexInHtml(child) }} />
-                    : child
-            );
-            return <th className="px-3 py-2 border border-gray-200 bg-gray-50 font-semibold text-center" {...props}>{processed}</th>;
-        },
-        td: ({ children, ...props }: any) => {
-            const processed = React.Children.map(children, child =>
-                typeof child === 'string' && child.includes('$')
-                    ? <span dangerouslySetInnerHTML={{ __html: renderLatexInHtml(child) }} />
-                    : child
-            );
-            return <td className="px-3 py-2 border border-gray-200 text-center" {...props}>{processed}</td>;
-        },
-        tr: ({ children, ...props }: any) => (
-            <tr className="even:bg-gray-50 hover:bg-gray-100" {...props}>{children}</tr>
-        ),
-        h1: ({ children }: any) => (
-            <h1 className="text-2xl font-bold font-display text-ink mt-6 mb-2 first:mt-0 border-b border-primary/10 pb-2">{children}</h1>
-        ),
-        h2: ({ children }: any) => (
-            <h2 className="text-xl font-bold font-display text-ink mt-6 mb-2 border-b border-primary/10 pb-2">{children}</h2>
-        ),
-        h3: ({ children }: any) => (
-            <h3 className="text-lg font-bold font-display text-ink mt-5 mb-2">{children}</h3>
-        ),
-        h4: ({ children }: any) => (
-            <h4 className="text-base font-bold font-display text-ink mt-4 mb-1">{children}</h4>
-        ),
-        p: ({ children }: any) => (
-            <p className={`text-base leading-relaxed text-justify mb-3 ${mode === 'chinese' ? 'text-ink font-wenkai leading-[1.9]' : 'text-ink font-display'}`}>
-                {children}
-            </p>
-        ),
-        blockquote: ({ children }: any) => (
-            <blockquote className="pl-4 border-l-2 border-primary/20 my-3 text-gray-600">
-                {children}
-            </blockquote>
-        ),
-        hr: () => <hr className="border-t border-gray-200 my-4" />,
-        ul: ({ children }: any) => <ul className="list-disc pl-6 mb-3 space-y-1">{children}</ul>,
-        ol: ({ children }: any) => <ol className="list-decimal pl-6 mb-3 space-y-1">{children}</ol>,
-        li: ({ children }: any) => <li className="text-base leading-relaxed">{children}</li>,
-        code: ({ inline, className, children, ...props }: any) => {
-            if (inline) {
-                return <code className="px-1.5 py-0.5 rounded bg-gray-100 text-sm font-mono text-primary" {...props}>{children}</code>;
-            }
-            return (
-                <pre className="my-3 p-4 bg-gray-50 rounded-xl border border-gray-200 overflow-x-auto">
-                    <code className={`text-sm font-mono ${className || ''}`} {...props}>{children}</code>
-                </pre>
-            );
-        },
-        a: ({ href, children }: any) => (
-            <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary underline hover:text-primary-dark">{children}</a>
-        ),
-    }), [mode, setEnlargedImg]);
-
-    const renderMarkdown = (text: string) => (
-        <ReactMarkdown
-            remarkPlugins={[remarkMath, remarkGfm]}
-            rehypePlugins={[rehypeKatex, rehypeRaw]}
-            components={mdComponents}
-        >
-            {text}
-        </ReactMarkdown>
-    );
-
-    // 将 Markdown 按段落拆分（双空行分隔），用于双语交替渲染
-    const splitIntoBlocks = (md: string): string[] => {
-        if (!md) return [];
-        return md.split(/\n{2,}/).filter(s => s.trim());
-    };
-
-    return (
-        <>
-            {mode === 'bilingual' ? (() => {
-                const enBlocks = splitIntoBlocks(markdownContent);
-                const zhBlocks = splitIntoBlocks(markdownZh);
-                const maxLen = Math.max(enBlocks.length, zhBlocks.length);
-                return (
-                    <div className="space-y-2">
-                        {Array.from({ length: maxLen }).map((_, i) => (
-                            <div key={i} className="group hover:bg-white hover:shadow-sm rounded-xl p-4 transition-all border border-transparent hover:border-gray-100">
-                                {enBlocks[i] && (
-                                    <div className="font-display">{renderMarkdown(enBlocks[i])}</div>
-                                )}
-                                {zhBlocks[i] && (
-                                    <div className="mt-2 pl-4 border-l-2 border-primary/20 group-hover:border-primary transition-colors font-wenkai">
-                                        {renderMarkdown(zhBlocks[i])}
-                                    </div>
-                                )}
-                            </div>
-                        ))}
-                    </div>
-                );
-            })() : (
-                <div className="font-wenkai">{renderMarkdown(markdownZh || markdownContent)}</div>
-            )}
-            {enlargedImg && (
-                <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center cursor-zoom-out" onClick={() => setEnlargedImg(null)}>
-                    <img src={enlargedImg} alt="" className="max-w-[90vw] max-h-[90vh] object-contain rounded-lg shadow-2xl" />
-                </div>
-            )}
-        </>
-    );
-};
-
-export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFullscreen, isFullscreen, onScrollSync }) => {
+export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFullscreen, isFullscreen, onPageChange, syncedPage }) => {
     const { paperId } = useParams<{ paperId: string }>();
     const [status, setStatus] = useState<TranslationStatus>('not_found');
-    const [blocks, setBlocks] = useState<TranslationBlock[]>([]);
-    const [legacyParagraphs, setLegacyParagraphs] = useState<TranslationParagraph[]>([]);
-    const [schemaVersion, setSchemaVersion] = useState<string>('v1');
-    const [markdownZh, setMarkdownZh] = useState<string>('');
-    const [markdownContent, setMarkdownContent] = useState<string>('');
-    const [translatedCount, setTranslatedCount] = useState(0);
-    const [totalParagraphs, setTotalParagraphs] = useState(0);
+    const [translatedPdfUrl, setTranslatedPdfUrl] = useState<string>('');
+    const [progressPercent, setProgressPercent] = useState(0);
+    const [progressCurrent, setProgressCurrent] = useState(0);
+    const [progressTotal, setProgressTotal] = useState(0);
     const [loading, setLoading] = useState(true);
-    const [displayMode, setDisplayMode] = useState<DisplayMode>('bilingual');
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
+    const [retryCount, setRetryCount] = useState(0);
     const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const contentRef = useRef<HTMLDivElement>(null);
-    const paragraphRefs = useRef<(HTMLDivElement | null)[]>([]);
 
-    // 是否正在执行翻译流程（用于防止轮询时 not_found 跳回）
+    // PDF 查看器状态
+    const [numPages, setNumPages] = useState(0);
+    const [currentPage, setCurrentPage] = useState(1);
+    const [pdfScale, setPdfScale] = useState(1.0);
+    const [pdfError, setPdfError] = useState(false);
+
     const isTranslatingRef = useRef(false);
+    const [isCancelling, setIsCancelling] = useState(false);
+    const [contentWidth, setContentWidth] = useState<number>(400);
 
-    // 加载翻译状态
     const checkStatus = useCallback(async () => {
         if (!paperId) return;
         try {
@@ -807,37 +445,30 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
                 return;
             }
             setStatus(res.status);
-            setTranslatedCount(res.translated_count || 0);
-            setTotalParagraphs(res.total_paragraphs || 0);
+            setRetryCount(res.retry_count || 0);
+
+            if (res.progress) {
+                setProgressPercent(res.progress.percent || 0);
+                setProgressCurrent(res.progress.current_page || 0);
+                setProgressTotal(res.progress.total_pages || 0);
+            } else {
+                setProgressPercent(0);
+                setProgressCurrent(res.translated_count || 0);
+                setProgressTotal(res.total_paragraphs || 0);
+            }
 
             if (res.status === 'completed') {
-                const version = res.schema_version || 'v1';
-                setSchemaVersion(version);
-
-                // 存储 Markdown 数据（md_v3）
-                if (res.markdown_zh) setMarkdownZh(res.markdown_zh);
-                if (res.markdown_content) setMarkdownContent(res.markdown_content);
-
-                // blocks 数据
-                if (res.paragraphs && res.paragraphs.length > 0) {
-                    if ((version === 'v3' || version === 'md_v3') && isV3Block(res.paragraphs[0])) {
-                        setBlocks(res.paragraphs as TranslationBlock[]);
-                        setLegacyParagraphs([]);
-                    } else {
-                        // v1 兼容：旧格式 {en, zh}
-                        setLegacyParagraphs(res.paragraphs as TranslationParagraph[]);
-                        setBlocks([]);
-                    }
-                }
+                const pdfUrl = res.translated_pdf_url || res.immersive_pdf_url || '';
+                if (pdfUrl) setTranslatedPdfUrl(pdfUrl);
                 stopPolling();
                 isTranslatingRef.current = false;
-            } else if (res.status === 'failed') {
+            } else if (res.status === 'failed' || res.status === 'cancelled') {
                 setErrorMsg(res.error_message || '翻译失败');
                 stopPolling();
                 isTranslatingRef.current = false;
             }
         } catch {
-            // 静默处理
+            // 静默
         } finally {
             setLoading(false);
         }
@@ -852,9 +483,7 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
 
     const startPolling = useCallback(() => {
         stopPolling();
-        pollTimerRef.current = setInterval(() => {
-            checkStatus();
-        }, 3000);
+        pollTimerRef.current = setInterval(checkStatus, 3000);
     }, [checkStatus, stopPolling]);
 
     useEffect(() => {
@@ -862,14 +491,40 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
         return () => stopPolling();
     }, [paperId]);
 
+    useEffect(() => {
+        if (syncedPage && syncedPage !== currentPage && syncedPage > 0 && syncedPage <= numPages) {
+            setCurrentPage(syncedPage);
+            const pageEl = contentRef.current?.querySelector(`[data-page-number="${syncedPage}"]`);
+            if (pageEl) {
+                pageEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }
+    }, [syncedPage, numPages]);
+
+    // 测量内容区宽度，使 PDF 页面自适应容器
+    useEffect(() => {
+        const el = contentRef.current;
+        if (!el) return;
+        const ro = new ResizeObserver(() => {
+            const w = el.clientWidth;
+            if (w > 0) setContentWidth(w);
+        });
+        ro.observe(el);
+        setContentWidth(el.clientWidth || 400);
+        return () => ro.disconnect();
+    }, [status, translatedPdfUrl]);
+
     const handleStartTranslate = async () => {
         if (!paperId) return;
         isTranslatingRef.current = true;
-        setStatus('extracting');
+        setStatus('queued');
         setErrorMsg(null);
+        setProgressPercent(0);
+        setProgressCurrent(0);
+        setProgressTotal(0);
         try {
-            const res = await translatePaper(paperId);
-            setStatus(res.status || 'extracting');
+            const res = await translatePaper(paperId, 'mono');
+            setStatus((res.status as TranslationStatus) || 'queued');
             startPolling();
         } catch (err: any) {
             isTranslatingRef.current = false;
@@ -878,30 +533,77 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
         }
     };
 
+    const handleCancel = async () => {
+        if (!paperId || isCancelling) return;
+        setIsCancelling(true);
+        try {
+            await cancelTranslation(paperId);
+            stopPolling();
+            isTranslatingRef.current = false;
+            setStatus('cancelled');
+        } catch { /* ignore */ } finally {
+            setIsCancelling(false);
+        }
+    };
+
     const handleRetry = () => {
         setErrorMsg(null);
+        setTranslatedPdfUrl('');
         handleStartTranslate();
     };
 
     const statusLabel: Record<string, string> = {
-        extracting: '正在提取论文内容...',
+        queued: '翻译排队中...',
+        downloading: '正在下载论文...',
         translating: '正在进行 AI 翻译...',
-        pending: '翻译排队中...',
+        uploading: '正在保存翻译结果...',
     };
 
-    const isProcessing = status === 'extracting' || status === 'translating' || status === 'pending';
-    const hasContent = (blocks.length > 0) || (legacyParagraphs.length > 0) || !!markdownZh;
+    const statusHint: Record<string, string> = {
+        queued: '翻译任务已加入队列，即将开始...',
+        downloading: '正在从服务器下载原始 PDF...',
+        translating: '正在使用 PDFMathTranslate 翻译全文...',
+        uploading: '翻译完成，正在上传结果...',
+    };
+
+    const isProcessing = ['queued', 'downloading', 'translating', 'uploading'].includes(status);
+    const hasContent = !!translatedPdfUrl;
+
+    const effectiveWidth = Math.max(100, Math.round((contentWidth - 32) * pdfScale));
+
+    const onDocumentLoadSuccess = ({ numPages }: { numPages: number }) => {
+        setNumPages(numPages);
+        setPdfError(false);
+    };
+
+    const handleScroll = useCallback(() => {
+        if (!contentRef.current) return;
+        const container = contentRef.current;
+        const pages = container.querySelectorAll('.react-pdf__Page');
+        let visiblePage = currentPage;
+        for (let i = 0; i < pages.length; i++) {
+            const rect = pages[i].getBoundingClientRect();
+            const containerRect = container.getBoundingClientRect();
+            if (rect.top < containerRect.top + containerRect.height / 2 && rect.bottom > containerRect.top) {
+                visiblePage = i + 1;
+            }
+        }
+        if (visiblePage !== currentPage) {
+            setCurrentPage(visiblePage);
+            onPageChange?.(visiblePage);
+        }
+    }, [currentPage, onPageChange]);
 
     return (
-        <div className="flex flex-col h-full bg-background-light relative">
+        <div className="flex flex-col h-full min-w-0 bg-background-light relative">
             {/* 顶栏 */}
             <div className="px-6 py-5 flex items-end justify-between z-10 shrink-0 border-b border-dashed border-[#e6e2df] bg-background-light/95 backdrop-blur sticky top-0">
                 <div>
                     <h2 className="text-2xl font-bold text-ink flex items-center gap-2 font-display">
                         <Icon name="translate" className="text-primary text-[28px]" />
-                        双语透镜
+                        全文翻译
                     </h2>
-                    <p className="text-sm text-gray-500 mt-1 font-sans">Full-text translation alignment</p>
+                    <p className="text-sm text-gray-500 mt-1 font-sans">翻译为中文 · Powered by PDFMathTranslate</p>
                 </div>
                 <div className="flex items-center gap-1.5">
                     {/* 全屏按钮（左侧） */}
@@ -914,29 +616,36 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
                             <Icon name="chevron_left" className="text-[18px]" />
                         </button>
                     )}
-                    {/* 显示模式切换（翻译完成后显示） */}
+                    {/* PDF 缩放、页码、下载控件 */}
                     {status === 'completed' && hasContent && (
-                        <div className="flex bg-gray-100 rounded-full p-0.5 border border-gray-200">
+                        <div className="flex items-center gap-1.5">
                             <button
-                                onClick={() => setDisplayMode('bilingual')}
-                                className={`px-3 py-1 rounded-full text-xs font-bold transition-all font-sans ${
-                                    displayMode === 'bilingual'
-                                        ? 'bg-white text-primary shadow-sm'
-                                        : 'text-gray-500 hover:text-gray-700'
-                                }`}
+                                onClick={() => setPdfScale(s => Math.max(0.5, s - 0.1))}
+                                className="w-7 h-7 rounded-full bg-white border border-gray-200 shadow-sm hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-primary transition-colors"
+                                title="缩小"
                             >
-                                双语
+                                <Icon name="remove" className="text-[14px]" />
                             </button>
+                            <span className="text-xs font-sans text-gray-500 min-w-[36px] text-center">{Math.round(pdfScale * 100)}%</span>
                             <button
-                                onClick={() => setDisplayMode('chinese')}
-                                className={`px-3 py-1 rounded-full text-xs font-bold transition-all font-sans ${
-                                    displayMode === 'chinese'
-                                        ? 'bg-white text-primary shadow-sm'
-                                        : 'text-gray-500 hover:text-gray-700'
-                                }`}
+                                onClick={() => setPdfScale(s => Math.min(2.0, s + 0.1))}
+                                className="w-7 h-7 rounded-full bg-white border border-gray-200 shadow-sm hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-primary transition-colors"
+                                title="放大"
                             >
-                                中文
+                                <Icon name="add" className="text-[14px]" />
                             </button>
+                            {numPages > 0 && (
+                                <span className="text-xs font-sans text-gray-400 ml-1">{currentPage}/{numPages}</span>
+                            )}
+                            <a
+                                href={translatedPdfUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="w-7 h-7 rounded-full bg-white border border-gray-200 shadow-sm hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-primary transition-colors"
+                                title="下载翻译 PDF"
+                            >
+                                <Icon name="download" className="text-[14px]" />
+                            </a>
                         </div>
                     )}
                     {onMinimize && (
@@ -951,84 +660,90 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
                 </div>
             </div>
 
-            {/* 内容区 */}
-            <div ref={contentRef} className="flex-1 overflow-y-auto p-6 space-y-1">
+            {/* 内容区：min-w-0 防止 flex 溢出，overflow-x-auto 支持横向滚动 */}
+            <div ref={contentRef} onScroll={handleScroll} className="flex-1 min-w-0 overflow-auto p-4 flex flex-col items-center">
                 {loading ? (
                     <div className="flex justify-center p-8 text-gray-400">
                         <Icon name="sync" className="animate-spin mr-2" /> 检查翻译状态...
                     </div>
-                ) : status === 'not_found' ? (
-                    /* ========== 确认翻译引导卡片 ========== */
+                ) : (status === 'not_found' || status === 'cancelled') ? (
+                    /* ========== 翻译引导卡片 ========== */
                     <div className="flex flex-col items-center justify-center h-full py-12 animate-fade-in-up">
                         <div className="bg-white rounded-2xl shadow-xl border border-primary/10 p-8 max-w-md w-full text-center">
                             <div className="w-20 h-20 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-5 border border-primary/20">
                                 <Icon name="g_translate" className="text-4xl text-primary" />
                             </div>
                             <h3 className="text-xl font-bold text-ink font-display mb-2">全文翻译</h3>
-                            <p className="text-gray-500 font-sans text-sm leading-relaxed mb-2">
-                                点击下方按钮，系统将自动提取论文内容并翻译为中文。
+                            <p className="text-gray-500 font-sans text-sm leading-relaxed mb-6">
+                                使用 PDFMathTranslate 将论文翻译为中文，完美保留公式和排版。
                             </p>
-                            <p className="text-gray-400 font-sans text-xs leading-relaxed mb-6">
-                                v3 全新升级：结构化提取标题 · 嵌入论文图片 · 智能双语混排
-                            </p>
+
                             <button
                                 onClick={handleStartTranslate}
                                 className="px-8 py-2.5 rounded-full bg-primary text-white text-sm font-bold shadow-tactile hover:bg-primary-dark transition-all active:translate-y-px font-sans flex items-center gap-2 mx-auto"
                             >
                                 <Icon name="g_translate" className="text-base" />
-                                确认翻译全文
+                                开始翻译
                             </button>
                             <p className="text-gray-400 font-sans text-[11px] mt-4 leading-relaxed">
                                 <Icon name="info" className="text-xs align-text-bottom mr-0.5" />
-                                翻译过程可能需要 30~90 秒，期间可切换其他功能
+                                支持最大 50MB / 100 页 PDF，翻译过程可切换其他功能
                             </p>
                         </div>
                     </div>
                 ) : isProcessing ? (
-                    /* ========== 翻译进行中动画 + 进度条 ========== */
+                    /* ========== 翻译进行中 ========== */
                     <div className="flex flex-col items-center justify-center h-full py-12 animate-fade-in-up">
                         <div className="relative w-32 h-32 mb-8">
                             <div className="absolute inset-0 rounded-full border-4 border-primary/10 border-t-primary animate-spin" style={{ animationDuration: '2s' }} />
                             <div className="absolute inset-3 rounded-full border-4 border-transparent border-b-primary/40 animate-spin" style={{ animationDuration: '1.5s', animationDirection: 'reverse' }} />
                             <div className="absolute inset-0 flex items-center justify-center">
-                                <Icon name="g_translate" className="text-3xl text-primary" />
+                                {progressPercent > 0 ? (
+                                    <span className="text-xl font-bold text-primary font-display">{progressPercent}%</span>
+                                ) : (
+                                    <Icon name="g_translate" className="text-3xl text-primary" />
+                                )}
                             </div>
                         </div>
                         <h3 className="text-lg font-bold text-ink font-display mb-2">
                             {statusLabel[status] || '处理中...'}
                         </h3>
                         <p className="text-sm text-gray-500 font-sans mb-4 text-center max-w-xs">
-                            {status === 'extracting' && '正在提取论文内容：标题、段落、图片...'}
-                            {status === 'translating' && '正在使用 AI 模型将全文翻译为中文...'}
-                            {status === 'pending' && '翻译任务已加入队列，即将开始...'}
+                            {statusHint[status] || ''}
                         </p>
                         {/* 翻译进度条 */}
-                        {status === 'translating' && totalParagraphs > 0 && (
+                        {progressTotal > 0 && (
                             <div className="w-full max-w-xs mb-4">
                                 <div className="flex justify-between text-xs text-gray-500 font-sans mb-1">
                                     <span>翻译进度</span>
-                                    <span>{translatedCount}/{totalParagraphs} 段</span>
+                                    <span>{progressCurrent}/{progressTotal} 页</span>
                                 </div>
                                 <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
                                     <div
                                         className="h-full bg-primary rounded-full transition-all duration-500"
-                                        style={{ width: `${Math.min(100, (translatedCount / totalParagraphs) * 100)}%` }}
+                                        style={{ width: `${Math.min(100, progressPercent)}%` }}
                                     />
                                 </div>
                             </div>
                         )}
-                        <p className="text-xs text-gray-400 font-sans">
+                        {retryCount > 0 && (
+                            <p className="text-xs text-amber-600 font-sans mb-2">
+                                <Icon name="refresh" className="text-xs align-text-bottom mr-0.5" />
+                                正在重试 (第 {retryCount + 1} 次尝试)
+                            </p>
+                        )}
+                        <button
+                            onClick={handleCancel}
+                            disabled={isCancelling}
+                            className="mt-4 px-5 py-1.5 rounded-full border border-gray-300 text-gray-500 text-xs font-bold hover:bg-gray-50 hover:border-gray-400 transition-all font-sans flex items-center gap-1.5 disabled:opacity-50"
+                        >
+                            <Icon name="close" className="text-sm" />
+                            {isCancelling ? '取消中...' : '取消翻译'}
+                        </button>
+                        <p className="text-xs text-gray-400 font-sans mt-4">
                             <Icon name="info" className="text-xs align-text-bottom mr-0.5" />
                             您可以先切换到其他功能，翻译完成后回来即可查看
                         </p>
-                        <div className="w-full max-w-lg mt-10 space-y-4 opacity-40">
-                            {[85, 70, 90, 60, 80].map((w, i) => (
-                                <div key={i} className="space-y-2">
-                                    <div className="h-3 bg-gray-200 rounded-full animate-pulse" style={{ width: `${w}%`, animationDelay: `${i * 0.15}s` }} />
-                                    <div className="h-3 bg-gray-200 rounded-full animate-pulse" style={{ width: `${w - 15}%`, animationDelay: `${i * 0.15 + 0.05}s` }} />
-                                </div>
-                            ))}
-                        </div>
                     </div>
                 ) : status === 'failed' ? (
                     /* ========== 翻译失败 ========== */
@@ -1041,8 +756,13 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
                             <p className="text-gray-500 font-sans text-sm leading-relaxed mb-2">
                                 {errorMsg || '翻译过程中遇到了问题'}
                             </p>
+                            {retryCount >= 2 && (
+                                <p className="text-amber-600 font-sans text-xs leading-relaxed mb-2">
+                                    已自动重试 {retryCount} 次仍未成功
+                                </p>
+                            )}
                             <p className="text-gray-400 font-sans text-xs leading-relaxed mb-6">
-                                可能是网络波动或服务暂时繁忙，请稍后重试。
+                                可能是文件格式问题或服务暂时繁忙，请稍后重试。
                             </p>
                             <button
                                 onClick={handleRetry}
@@ -1054,56 +774,40 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
                         </div>
                     </div>
                 ) : status === 'completed' && hasContent ? (
-                    /* ========== md_v3 Markdown优先 / v3 blocks / v1 兼容 ========== */
-                    <>
-                        {schemaVersion === 'md_v3' && markdownZh ? (
-                            /* md_v3: Markdown 渲染（带图片、标题层级） */
-                            <MarkdownRenderer
-                                markdownContent={markdownContent}
-                                markdownZh={markdownZh}
-                                mode={displayMode}
-                            />
-                        ) : blocks.length > 0 ? (
-                            /* v3: 结构化 blocks 渲染 */
-                            blocks.map((block, idx) => {
-                                if (block.type === 'heading') {
-                                    return <HeadingBlock key={idx} block={block} mode={displayMode} />;
-                                }
-                                if (block.type === 'figure') {
-                                    return <FigureBlock key={idx} block={block} mode={displayMode} />;
-                                }
-                                return <ParagraphBlock key={idx} block={block} mode={displayMode} idx={idx} />;
-                            })
-                        ) : (
-                            /* v1 兼容: 旧的 {en, zh} 段落 */
-                            legacyParagraphs.map((para, idx) => (
-                                <div
-                                    key={idx}
-                                    ref={(el) => { paragraphRefs.current[idx] = el; }}
-                                    data-para-idx={idx}
-                                    className="group hover:bg-white hover:shadow-sm rounded-xl p-4 transition-all border border-transparent hover:border-gray-100"
+                    /* ========== 翻译 PDF 查看器 ========== */
+                    <Document
+                        file={translatedPdfUrl}
+                        onLoadSuccess={onDocumentLoadSuccess}
+                        onLoadError={() => setPdfError(true)}
+                        loading={
+                            <div className="flex justify-center p-8 text-gray-400">
+                                <Icon name="sync" className="animate-spin mr-2" /> 加载翻译 PDF...
+                            </div>
+                        }
+                        error={
+                            <div className="flex flex-col items-center justify-center p-8 text-gray-400">
+                                <Icon name="error" className="text-3xl text-red-400 mb-2" />
+                                <p className="text-sm">PDF 加载失败</p>
+                                <button
+                                    onClick={() => { setPdfError(false); setTranslatedPdfUrl(translatedPdfUrl + '?t=' + Date.now()); }}
+                                    className="mt-2 px-4 py-1 rounded-full bg-primary text-white text-xs font-bold"
                                 >
-                                    {displayMode === 'bilingual' && (
-                                        <p className="text-base text-ink font-display leading-relaxed mb-3 text-justify">
-                                            {para.en}
-                                        </p>
-                                    )}
-                                    {displayMode === 'bilingual' && para.zh && (
-                                        <div className="pl-4 border-l-2 border-primary/20 group-hover:border-primary transition-colors">
-                                            <p className="text-base text-gray-600 font-wenkai leading-relaxed text-justify">
-                                                {para.zh}
-                                            </p>
-                                        </div>
-                                    )}
-                                    {displayMode === 'chinese' && (
-                                        <p className="text-base text-ink font-wenkai leading-[1.9] text-justify">
-                                            {para.zh || para.en}
-                                        </p>
-                                    )}
-                                </div>
-                            ))
-                        )}
-                    </>
+                                    重试
+                                </button>
+                            </div>
+                        }
+                    >
+                        {Array.from({ length: numPages }, (_, i) => (
+                            <Page
+                                key={`translated-page-${i + 1}`}
+                                pageNumber={i + 1}
+                                width={effectiveWidth}
+                                renderTextLayer={false}
+                                renderAnnotationLayer={false}
+                                className="mb-2 shadow-sm"
+                            />
+                        ))}
+                    </Document>
                 ) : (
                     <div className="text-center p-8 text-gray-400 font-sans">
                         <p>暂无翻译数据</p>

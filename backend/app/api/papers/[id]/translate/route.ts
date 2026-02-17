@@ -1,13 +1,12 @@
 /**
- * 论文翻译 API (v2)
- * POST /api/papers/[id]/translate  — 触发全文翻译（代理到 Python 服务）
- * GET  /api/papers/[id]/translate  — 查询翻译状态和结果
+ * 论文翻译 API v3 — PDFMathTranslate (pdf2zh) Integration
  *
- * 新流程：
- * 1. 前端点击"确认翻译" → POST 此接口
- * 2. 此接口获取论文 file_url，转发给 Python translation service
- * 3. Python 服务异步执行：下载 PDF → PyMuPDF 提取 → qwen-flash 翻译 → 存入 DB
- * 4. 前端轮询 GET 此接口查看进度
+ * POST /api/papers/[id]/translate        — 提交翻译任务
+ * GET  /api/papers/[id]/translate        — 查询翻译状态/进度/结果
+ *
+ * 新架构:
+ * 1. 前端 POST → 此 Next.js API → Python Service → Celery → pdf2zh
+ * 2. 前端 GET  → 此 Next.js API → Python Service → Supabase 查状态
  */
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -22,7 +21,7 @@ const corsHeaders = {
 };
 
 /**
- * POST: 触发全文翻译
+ * POST: 提交翻译任务
  */
 export async function POST(
     request: NextRequest,
@@ -31,12 +30,26 @@ export async function POST(
     try {
         const paperId = params.id;
         if (!paperId) {
-            return NextResponse.json({ error: '缺少 paperId' }, { status: 400, headers: corsHeaders });
+            return NextResponse.json(
+                { error: '缺少 paperId' },
+                { status: 400, headers: corsHeaders }
+            );
+        }
+
+        // 解析请求体（仅支持翻译为中文 mono，不再提供双语对照）
+        let mode = 'mono';
+        try {
+            const body = await request.json();
+            if (body.mode === 'mono' || body.mode === 'dual') {
+                mode = body.mode;
+            }
+        } catch {
+            // 没有 body 或解析失败，使用默认值 mono
         }
 
         const supabase = createSupabaseAdmin();
 
-        // 1. 获取论文信息（主要是 file_url）
+        // 获取论文信息
         const { data: paper, error: paperErr } = await supabase
             .from('papers')
             .select('id, file_url, filename, status')
@@ -57,10 +70,10 @@ export async function POST(
             );
         }
 
-        // 2. 检查是否已有翻译记录
+        // 检查是否已有翻译记录
         const { data: existing } = await supabase
             .from('paper_translations')
-            .select('status')
+            .select('status, celery_task_id')
             .eq('paper_id', paperId)
             .single();
 
@@ -72,15 +85,16 @@ export async function POST(
             }, { headers: corsHeaders });
         }
 
-        if (existing?.status === 'translating' || existing?.status === 'extracting') {
+        if (existing?.status && ['queued', 'downloading', 'translating', 'uploading'].includes(existing.status)) {
             return NextResponse.json({
                 success: true,
                 message: '翻译正在进行中',
                 status: existing.status,
+                task_id: existing.celery_task_id,
             }, { headers: corsHeaders });
         }
 
-        // 3. 调用 Python 翻译服务
+        // 调用 Python 翻译编排服务
         try {
             const pyResp = await fetch(`${PYTHON_SERVICE_URL}/translate`, {
                 method: 'POST',
@@ -88,6 +102,7 @@ export async function POST(
                 body: JSON.stringify({
                     paper_id: paperId,
                     file_url: paper.file_url,
+                    mode: mode,
                 }),
             });
 
@@ -103,14 +118,15 @@ export async function POST(
             const pyResult = await pyResp.json();
             return NextResponse.json({
                 success: true,
-                message: pyResult.message || '翻译任务已启动',
-                status: 'extracting',
+                message: pyResult.message || '翻译任务已提交',
+                status: 'queued',
+                task_id: pyResult.celery_task_id,
             }, { headers: corsHeaders });
 
         } catch (fetchErr) {
             console.error('无法连接 Python 翻译服务:', fetchErr);
             return NextResponse.json(
-                { error: '翻译服务未启动，请确保 Python 服务正在运行' },
+                { error: '翻译服务未启动，请确保服务正在运行' },
                 { status: 503, headers: corsHeaders }
             );
         }
@@ -148,49 +164,33 @@ export async function GET(
             }, { headers: corsHeaders });
         }
 
-        const result: any = {
+        const result: Record<string, unknown> = {
             paper_id: paperId,
             status: data.status,
-            total_paragraphs: data.total_paragraphs || 0,
-            translated_count: data.translated_count || 0,
-            model: data.model,
+            translation_mode: data.translation_mode || 'dual',
+            progress: {
+                percent: data.progress_percent || 0,
+                current_page: data.progress_current || 0,
+                total_pages: data.progress_total || 0,
+            },
+            translated_pdf_url: data.translated_pdf_url || data.immersive_pdf_url || null,
             error_message: data.error_message,
-            schema_version: data.schema_version || 'v1',
+            translate_engine: data.translate_engine || 'pdf2zh',
+            retry_count: data.retry_count || 0,
+            started_at: data.started_at,
+            completed_at: data.completed_at,
             created_at: data.created_at,
             updated_at: data.updated_at,
         };
 
-        // 完成时返回全部双轨数据
+        // 向后兼容: 返回旧字段名
         if (data.status === 'completed') {
-            // blocks (translated_paragraphs)
-            if (data.translated_paragraphs) {
-                let paragraphs = data.translated_paragraphs;
-                if (typeof paragraphs === 'string') {
-                    try {
-                        paragraphs = JSON.parse(paragraphs);
-                    } catch {
-                        paragraphs = [];
-                    }
-                }
-                result.paragraphs = paragraphs;
-            }
-
-            // Markdown 双轨
-            result.markdown_content = data.markdown_content || '';
-            result.markdown_zh = data.markdown_zh || '';
-            result.figure_urls = data.figure_urls || [];
-
-            // 兼容旧数据：从 source_paragraphs 补齐
-            if (!result.schema_version || result.schema_version === 'v1') {
-                const sourceMeta = data.source_paragraphs;
-                if (sourceMeta && typeof sourceMeta === 'object' && !Array.isArray(sourceMeta)) {
-                    result.schema_version = sourceMeta.schema_version || 'v1';
-                    if (!result.figure_urls?.length) {
-                        result.figure_urls = sourceMeta.figure_urls || [];
-                    }
-                }
-            }
+            result.immersive_pdf_url = data.translated_pdf_url || data.immersive_pdf_url || '';
         }
+
+        // 兼容旧进度字段
+        result.total_paragraphs = data.total_paragraphs || data.progress_total || 0;
+        result.translated_count = data.translated_count || data.progress_current || 0;
 
         return NextResponse.json(result, { headers: corsHeaders });
 
@@ -207,4 +207,3 @@ export async function GET(
 export async function OPTIONS() {
     return new NextResponse(null, { status: 204, headers: corsHeaders });
 }
-

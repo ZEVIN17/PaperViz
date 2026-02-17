@@ -326,62 +326,91 @@ export async function fetchPaperMetadata(
 }
 
 // ============================================
-// AI 辅助相关 API
+// 翻译相关 API (v3 — PDFMathTranslate Integration)
 // ============================================
 
 /**
  * 翻译状态类型
  */
-export type TranslationStatus = 'not_found' | 'pending' | 'extracting' | 'translating' | 'completed' | 'failed';
+export type TranslationStatus =
+    | 'not_found'
+    | 'queued'
+    | 'downloading'
+    | 'translating'
+    | 'uploading'
+    | 'completed'
+    | 'failed'
+    | 'cancelled';
 
 /**
- * v1 旧格式段落（兼容）
+ * 翻译模式
  */
-export interface TranslationParagraph {
-    en: string;
-    zh: string;
+export type TranslationMode = 'mono' | 'dual';
+
+/**
+ * 翻译进度
+ */
+export interface TranslationProgress {
+    percent: number;
+    current_page: number;
+    total_pages: number;
 }
 
 /**
- * v3 结构化 block 类型
+ * 翻译结果 (GET /api/papers/[id]/translate)
  */
-export interface TranslationBlock {
-    type: 'heading' | 'paragraph' | 'figure';
-    level?: number;       // heading 级别 (1-3)
-    en?: string;          // 英文文本
-    zh?: string;          // 中文翻译
-    image_url?: string;   // figure 图片地址
-    caption?: string;     // figure 原始图注
-}
-
 export interface TranslationResult {
     paper_id: string;
     status: TranslationStatus;
-    paragraphs?: (TranslationParagraph | TranslationBlock)[];
+    translation_mode?: TranslationMode;
+    progress?: TranslationProgress;
+    translated_pdf_url?: string | null;
+    immersive_pdf_url?: string;       // 向后兼容
+    error_message?: string | null;
+    translate_engine?: string;
+    retry_count?: number;
+    started_at?: string | null;
+    completed_at?: string | null;
+    // 向后兼容旧字段
     total_paragraphs?: number;
     translated_count?: number;
-    model?: string;
-    error_message?: string;
     message?: string;
     success?: boolean;
-    schema_version?: string;   // 'v1' | 'v3' | 'md_v3'
-    figure_urls?: string[];
-    markdown_content?: string;  // 双语混排 Markdown
-    markdown_zh?: string;       // 纯中文 Markdown
+    task_id?: string;
 }
 
 /**
- * 触发论文全文翻译
+ * 触发论文翻译
+ * @param mode  'mono' = 翻译为中文（默认）| 'dual' = 双语对照（已废弃，前端仅用 mono）
  */
-export async function translatePaper(paperId: string): Promise<TranslationResult> {
-    return apiRequest(`/api/papers/${paperId}/translate`, { method: 'POST' });
+export async function translatePaper(
+    paperId: string,
+    mode: TranslationMode = 'mono'
+): Promise<TranslationResult> {
+    return apiRequest(`/api/papers/${paperId}/translate`, {
+        method: 'POST',
+        body: JSON.stringify({ mode }),
+    });
 }
 
 /**
  * 查询翻译状态和结果
  */
-export async function getTranslationStatus(paperId: string): Promise<TranslationResult> {
+export async function getTranslationStatus(
+    paperId: string
+): Promise<TranslationResult> {
     return apiRequest(`/api/papers/${paperId}/translate`);
+}
+
+/**
+ * 取消正在进行的翻译任务
+ */
+export async function cancelTranslation(
+    paperId: string
+): Promise<{ success: boolean; message: string }> {
+    return apiRequest(`/api/papers/${paperId}/translate/cancel`, {
+        method: 'POST',
+    });
 }
 
 /**
