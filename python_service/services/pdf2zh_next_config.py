@@ -43,7 +43,7 @@ def get_translate_engine_settings():
                 "OPENAI_BASE_URL",
                 "https://dashscope.aliyuncs.com/compatible-mode/v1",
             ),
-            openai_model=os.getenv("OPENAI_MODEL", LLM_TRANSLATE_MODEL or "qwen-plus"),
+            openai_model=os.getenv("OPENAI_MODEL") or os.getenv("LLM_TRANSLATE_MODEL") or "qwen-plus",
         )
 
     # Default: QwenMT (DashScope dedicated machine translation)

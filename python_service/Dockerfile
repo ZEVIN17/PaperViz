@@ -40,4 +40,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
 
 # Default: start both FastAPI and Celery worker
 COPY start.sh .
-CMD ["sh", "start.sh"]
+CMD ["bash", "start.sh"]

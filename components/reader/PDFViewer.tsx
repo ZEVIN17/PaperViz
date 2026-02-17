@@ -29,6 +29,8 @@ interface PDFViewerProps {
     source?: 'original' | 'translated'; // PDF 类型：原文或翻译
     hideToolbar?: boolean; // 隐藏内置工具栏（用于嵌套在其他组件中）
     onNumPagesChange?: (numPages: number) => void; // 页数变化回调
+    scale?: number; // 外部控制的缩放比例
+    onScaleChange?: (scale: number) => void; // 缩放比例变化回调
 }
 
 /**
@@ -45,10 +47,42 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
     source = 'original', // 默认为原文
     hideToolbar = false,
     onNumPagesChange,
+    scale,
+    onScaleChange,
 }) => {
     const [numPages, setNumPages] = useState<number>(0);
     const [currentPage, setCurrentPage] = useState<number>(1);
-    const [scale, setScale] = useState<number>(1.0);
+    // Use internal state if scale prop is not provided
+    const [internalScale, setInternalScale] = useState<number>(1.0);
+
+    // Determine effective scale
+    const effectiveScale = scale !== undefined ? scale : internalScale;
+
+    // Page Indicator Visibility State
+    const [showPageIndicator, setShowPageIndicator] = useState(false);
+    const indicatorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    // Show indicator on page change
+    useEffect(() => {
+        setShowPageIndicator(true);
+        if (indicatorTimerRef.current) clearTimeout(indicatorTimerRef.current);
+        indicatorTimerRef.current = setTimeout(() => {
+            setShowPageIndicator(false);
+        }, 2000); // Hide after 2 seconds
+        return () => {
+            if (indicatorTimerRef.current) clearTimeout(indicatorTimerRef.current);
+        };
+    }, [currentPage]);
+
+    // Helper to update scale (either via prop callback or internal state)
+    const updateScale = (newScale: number) => {
+        if (onScaleChange) {
+            onScaleChange(newScale);
+        } else {
+            setInternalScale(newScale);
+        }
+    };
+
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string>('');
     const containerRef = useRef<HTMLDivElement>(null);
@@ -106,9 +140,9 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
     };
 
     // 缩放控制
-    const zoomIn = () => setScale(prev => Math.min(prev + 0.2, 3.0));
-    const zoomOut = () => setScale(prev => Math.max(prev - 0.2, 0.5));
-    const resetZoom = () => setScale(1.0);
+    const zoomIn = () => updateScale(Math.min(effectiveScale + 0.2, 3.0));
+    const zoomOut = () => updateScale(Math.max(effectiveScale - 0.2, 0.5));
+    const resetZoom = () => updateScale(1.0);
 
     // 页面导航（带滚动）
     const goToPage = (page: number) => {
@@ -462,210 +496,200 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
         <div className={`flex flex-col h-full ${className}`}>
             {/* 工具栏 */}
             {!hideToolbar && (
-                <div className="flex items-center justify-between px-4 py-2 bg-white border-b border-gray-100 shrink-0">
-                    {/* 页码导航 */}
-                    <div className="flex items-center gap-2">
-                        <button
-                            onClick={() => goToPage(currentPage - 1)}
-                            disabled={currentPage <= 1}
-                            className="p-1.5 rounded hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                        >
-                            <Icon name="chevron_left" className="text-lg text-gray-600" />
-                        </button>
-                        <span className="text-sm text-gray-600 font-sans min-w-[80px] text-center">
-                            {loading ? '加载中...' : `${currentPage} / ${numPages}`}
-                        </span>
-                        <button
-                            onClick={() => goToPage(currentPage + 1)}
-                            disabled={currentPage >= numPages}
-                            className="p-1.5 rounded hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                        >
-                            <Icon name="chevron_right" className="text-lg text-gray-600" />
-                        </button>
-                    </div>
-
-                    {/* 缩放控制 */}
-                    <div className="flex items-center gap-1 bg-gray-50 rounded-full px-2 py-1">
+                <div className="flex items-center gap-4 px-6 bg-white border-b border-gray-100 shrink-0 h-[72px]">
+                    {/* 缩放控制 - 左侧放置 */}
+                    <div className="flex items-center gap-1 bg-gray-50 rounded-lg p-1 border border-gray-200/50">
                         <button
                             onClick={zoomOut}
-                            disabled={scale <= 0.5}
-                            className="p-1 rounded-full hover:bg-gray-200 disabled:opacity-30 transition-colors"
+                            disabled={effectiveScale <= 0.5}
+                            className="w-7 h-7 flex items-center justify-center rounded-md hover:bg-white hover:shadow-sm disabled:opacity-30 disabled:hover:shadow-none transition-all text-gray-600"
+                            title="缩小"
                         >
-                            <Icon name="zoom_out" className="text-lg text-gray-600" />
+                            <Icon name="remove" className="text-[16px]" />
                         </button>
-                        <button
-                            onClick={resetZoom}
-                            className="text-xs font-medium text-gray-500 px-2 hover:text-primary transition-colors font-sans min-w-[50px]"
-                        >
-                            {Math.round(scale * 100)}%
-                        </button>
+                        <span className="text-xs font-bold text-gray-600 font-sans min-w-[40px] text-center select-none">
+                            {Math.round(effectiveScale * 100)}%
+                        </span>
                         <button
                             onClick={zoomIn}
-                            disabled={scale >= 3.0}
-                            className="p-1 rounded-full hover:bg-gray-200 disabled:opacity-30 transition-colors"
+                            disabled={effectiveScale >= 3.0}
+                            className="w-7 h-7 flex items-center justify-center rounded-md hover:bg-white hover:shadow-sm disabled:opacity-30 disabled:hover:shadow-none transition-all text-gray-600"
+                            title="放大"
                         >
-                            <Icon name="zoom_in" className="text-lg text-gray-600" />
+                            <Icon name="add" className="text-[16px]" />
                         </button>
                     </div>
                 </div>
             )}
 
-            {/* PDF 内容区 */}
-            <div
-                ref={containerRef}
-                className="flex-1 overflow-auto bg-gray-100 p-4 relative"
-                onMouseUp={handleMouseUp}
-            >
-                {error ? (
-                    <div className="flex flex-col items-center justify-center h-full text-gray-500">
-                        <Icon name="error" className="text-4xl text-red-400 mb-2" />
-                        <p className="text-sm font-sans">{error}</p>
-                    </div>
-                ) : (
-                    <Document
-                        file={pdfUrl}
-                        onLoadSuccess={onDocumentLoadSuccess}
-                        onLoadError={onDocumentLoadError}
-                        loading={
-                            <div className="flex items-center justify-center h-96">
-                                <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent"></div>
-                            </div>
-                        }
-                        className="flex flex-col items-center gap-4"
-                    >
-                        {Array.from(new Array(numPages), (_, index) => {
-                            const pageNum = index + 1;
-                            const pageAnnotations = annotations.filter(a => a.page === pageNum);
-
-                            return (
-                                <div
-                                    key={`page_${source}_${pageNum}`}
-                                    id={`page_${source}_${pageNum}`}
-                                    data-page-number={pageNum}
-                                    className="shadow-lg relative group" // 添加 relative 以定位标注层
-                                >
-                                    <Page
-                                        pageNumber={pageNum}
-                                        scale={scale}
-                                        className="bg-white transition-all duration-300"
-                                        renderTextLayer={true}
-                                        renderAnnotationLayer={true}
-                                    />
-
-                                    {/* 标注渲染层：使用 multiply 混合，黑色文字保持黑色，仅背景被着色 */}
-                                    <div className="absolute inset-0 pointer-events-none z-10" style={{ mixBlendMode: 'multiply' }}>
-                                        {pageAnnotations.map(annotation => (
-                                            annotation.rects.map((rect, idx) => (
-                                                <div
-                                                    key={`${annotation.id}-${idx}`}
-                                                    style={{
-                                                        position: 'absolute',
-                                                        left: `${rect.x * 100}%`,
-                                                        top: `${rect.y * 100}%`,
-                                                        width: `${rect.w * 100}%`,
-                                                        height: `${rect.h * 100}%`,
-                                                        backgroundColor: annotation.type === 'highlight' ? annotation.color : 'transparent',
-                                                        borderBottom: annotation.type === 'underline' ? `2px solid ${annotation.color}` : 'none',
-                                                        opacity: 1,
-                                                        // 高亮不设 opacity，由柔和的颜色 + multiply 保证文字可读
-                                                    }}
-                                                />
-                                            ))
-                                        ))}
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </Document>
-                )}
-
-                {/* ========== 文本选中多功能组合栏 ========== */}
-                {toolbar.visible && (
-                    <div
-                        className="pdf-selection-toolbar absolute z-50 animate-fade-in-up"
-                        style={{
-                            left: `${toolbar.x}px`,
-                            top: `${toolbar.y}px`,
-                            transform: 'translate(-50%, -100%)',
-                        }}
-                    >
-                        <div className="flex items-center bg-gray-900/95 backdrop-blur-sm rounded-lg shadow-2xl border border-white/10 overflow-hidden">
-                            {/* 高亮按钮组：multiply 混合保证原文黑色字体清晰可读 */}
-                            <div className="flex items-center gap-1 border-r border-white/10 pr-1 mr-1">
-                                <button
-                                    onClick={() => addAnnotation('highlight', '#ffeb3b')}
-                                    className="p-2.5 rounded hover:bg-white/15 text-white/90 hover:text-yellow-300 transition-colors"
-                                    title="高亮 (黄)"
-                                >
-                                    <div className="w-3 h-3 rounded-full bg-[#ffeb3b] border border-white/20 shadow-[0_0_4px_rgba(255,235,59,0.5)]"></div>
-                                </button>
-                                <button
-                                    onClick={() => addAnnotation('highlight', '#ff1744')}
-                                    className="p-2.5 rounded hover:bg-white/15 text-white/90 hover:text-red-400 transition-colors"
-                                    title="高亮 (红)"
-                                >
-                                    <div className="w-3 h-3 rounded-full bg-[#ff1744] border border-white/20 shadow-[0_0_4px_rgba(255,23,68,0.5)]"></div>
-                                </button>
-                                <button
-                                    onClick={() => addAnnotation('highlight', '#00e5ff')}
-                                    className="p-2.5 rounded hover:bg-white/15 text-white/90 hover:text-cyan-400 transition-colors"
-                                    title="高亮 (蓝)"
-                                >
-                                    <div className="w-3 h-3 rounded-full bg-[#00e5ff] border border-white/20 shadow-[0_0_4px_rgba(0,229,255,0.5)]"></div>
-                                </button>
-                                <button
-                                    onClick={() => addAnnotation('underline', '#ff1744')}
-                                    className="p-2.5 rounded hover:bg-white/15 text-white/90 hover:text-red-400 transition-colors"
-                                    title="下划线"
-                                >
-                                    <Icon name="format_underlined" className="text-lg" />
-                                </button>
-                            </div>
-
-                            {/* ❝ 引用 */}
-                            <button
-                                onClick={handleQuote}
-                                className="flex items-center gap-1.5 px-3 py-2.5 text-white/90 hover:bg-white/15 hover:text-white transition-colors text-xs font-bold font-sans whitespace-nowrap border-r border-white/10 cursor-pointer"
-                                title="引用到笔记"
-                            >
-                                <span className="text-sm">❝</span>
-                                <span>引用</span>
-                            </button>
-
-                            {/* 📋 复制 */}
-                            <button
-                                onClick={handleCopy}
-                                className="flex items-center gap-1.5 px-3 py-2.5 text-white/90 hover:bg-white/15 hover:text-white transition-colors text-xs font-bold font-sans whitespace-nowrap border-r border-white/10 cursor-pointer"
-                                title="复制文字"
-                            >
-                                <span className="text-sm">📋</span>
-                                <span>复制</span>
-                            </button>
-
-                            {/* ✕ 关闭 */}
-                            <button
-                                onClick={handleCloseToolbar}
-                                className="flex items-center px-2.5 py-2.5 text-white/50 hover:bg-white/15 hover:text-white/80 transition-colors cursor-pointer"
-                                title="关闭"
-                            >
-                                <Icon name="close" className="text-[16px]" />
-                            </button>
+            {/* PDF 内容区 Wrapper (relative for floating elements) */}
+            <div className="flex-1 relative min-h-0">
+                {/* Scrollable Document Container */}
+                <div
+                    ref={containerRef}
+                    className="absolute inset-0 overflow-auto bg-gray-100 p-4"
+                    onMouseUp={handleMouseUp}
+                >
+                    {error ? (
+                        <div className="flex flex-col items-center justify-center h-full text-gray-500">
+                            <Icon name="error" className="text-4xl text-red-400 mb-2" />
+                            <p className="text-sm font-sans">{error}</p>
                         </div>
+                    ) : (
+                        <Document
+                            file={pdfUrl}
+                            onLoadSuccess={onDocumentLoadSuccess}
+                            onLoadError={onDocumentLoadError}
+                            loading={
+                                <div className="flex items-center justify-center h-96">
+                                    <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent"></div>
+                                </div>
+                            }
+                            className="flex flex-col items-center gap-4"
+                        >
+                            {Array.from(new Array(numPages), (_, index) => {
+                                const pageNum = index + 1;
+                                const pageAnnotations = annotations.filter(a => a.page === pageNum);
 
-                        {/* 底部三角箭头 */}
-                        <div className="absolute left-1/2 -translate-x-1/2 top-full w-0 h-0 border-l-[6px] border-r-[6px] border-t-[6px] border-l-transparent border-r-transparent border-t-gray-900/95"></div>
-                    </div>
-                )}
+                                return (
+                                    <div
+                                        key={`page_${source}_${pageNum}`}
+                                        id={`page_${source}_${pageNum}`}
+                                        data-page-number={pageNum}
+                                        className="shadow-lg relative group" // 添加 relative 以定位标注层
+                                    >
+                                        <Page
+                                            pageNumber={pageNum}
+                                            scale={effectiveScale}
+                                            className="bg-white transition-all duration-300"
+                                            renderTextLayer={true}
+                                            renderAnnotationLayer={true}
+                                        />
 
-                {/* 复制成功提示 */}
-                {copyToast && (
-                    <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[100] flex items-center gap-2 px-4 py-2.5 bg-gray-900/90 text-white text-sm rounded-lg shadow-xl animate-fade-in-up font-sans">
-                        <Icon name="check_circle" className="text-green-400 text-[18px]" />
-                        <span>已复制到剪贴板</span>
-                    </div>
-                )}
+                                        {/* 标注渲染层：使用 multiply 混合，黑色文字保持黑色，仅背景被着色 */}
+                                        <div className="absolute inset-0 pointer-events-none z-10" style={{ mixBlendMode: 'multiply' }}>
+                                            {pageAnnotations.map(annotation => (
+                                                annotation.rects.map((rect, idx) => (
+                                                    <div
+                                                        key={`${annotation.id}-${idx}`}
+                                                        style={{
+                                                            position: 'absolute',
+                                                            left: `${rect.x * 100}%`,
+                                                            top: `${rect.y * 100}%`,
+                                                            width: `${rect.w * 100}%`,
+                                                            height: `${rect.h * 100}%`,
+                                                            backgroundColor: annotation.type === 'highlight' ? annotation.color : 'transparent',
+                                                            borderBottom: annotation.type === 'underline' ? `2px solid ${annotation.color}` : 'none',
+                                                            opacity: 1,
+                                                            // 高亮不设 opacity，由柔和的颜色 + multiply 保证文字可读
+                                                        }}
+                                                    />
+                                                ))
+                                            ))}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </Document>
+                    )}
+
+                    {/* ========== 文本选中多功能组合栏 (Inside scroll container to move with selection) ========== */}
+                    {toolbar.visible && (
+                        <div
+                            className="pdf-selection-toolbar absolute z-50 animate-fade-in-up"
+                            style={{
+                                left: `${toolbar.x}px`,
+                                top: `${toolbar.y}px`,
+                                transform: 'translate(-50%, -100%)',
+                            }}
+                        >
+                            <div className="flex items-center bg-gray-900/95 backdrop-blur-sm rounded-lg shadow-2xl border border-white/10 overflow-hidden">
+                                {/* 高亮按钮组：multiply 混合保证原文黑色字体清晰可读 */}
+                                <div className="flex items-center gap-1 border-r border-white/10 pr-1 mr-1">
+                                    <button
+                                        onClick={() => addAnnotation('highlight', '#ffeb3b')}
+                                        className="p-2.5 rounded hover:bg-white/15 text-white/90 hover:text-yellow-300 transition-colors"
+                                        title="高亮 (黄)"
+                                    >
+                                        <div className="w-3 h-3 rounded-full bg-[#ffeb3b] border border-white/20 shadow-[0_0_4px_rgba(255,235,59,0.5)]"></div>
+                                    </button>
+                                    <button
+                                        onClick={() => addAnnotation('highlight', '#ff1744')}
+                                        className="p-2.5 rounded hover:bg-white/15 text-white/90 hover:text-red-400 transition-colors"
+                                        title="高亮 (红)"
+                                    >
+                                        <div className="w-3 h-3 rounded-full bg-[#ff1744] border border-white/20 shadow-[0_0_4px_rgba(255,23,68,0.5)]"></div>
+                                    </button>
+                                    <button
+                                        onClick={() => addAnnotation('highlight', '#00e5ff')}
+                                        className="p-2.5 rounded hover:bg-white/15 text-white/90 hover:text-cyan-400 transition-colors"
+                                        title="高亮 (蓝)"
+                                    >
+                                        <div className="w-3 h-3 rounded-full bg-[#00e5ff] border border-white/20 shadow-[0_0_4px_rgba(0,229,255,0.5)]"></div>
+                                    </button>
+                                    <button
+                                        onClick={() => addAnnotation('underline', '#ff1744')}
+                                        className="p-2.5 rounded hover:bg-white/15 text-white/90 hover:text-red-400 transition-colors"
+                                        title="下划线"
+                                    >
+                                        <Icon name="format_underlined" className="text-lg" />
+                                    </button>
+                                </div>
+
+                                {/* ❝ 引用 */}
+                                <button
+                                    onClick={handleQuote}
+                                    className="flex items-center gap-1.5 px-3 py-2.5 text-white/90 hover:bg-white/15 hover:text-white transition-colors text-xs font-bold font-sans whitespace-nowrap border-r border-white/10 cursor-pointer"
+                                    title="引用到笔记"
+                                >
+                                    <span className="text-sm">❝</span>
+                                    <span>引用</span>
+                                </button>
+
+                                {/* 📋 复制 */}
+                                <button
+                                    onClick={handleCopy}
+                                    className="flex items-center gap-1.5 px-3 py-2.5 text-white/90 hover:bg-white/15 hover:text-white transition-colors text-xs font-bold font-sans whitespace-nowrap border-r border-white/10 cursor-pointer"
+                                    title="复制文字"
+                                >
+                                    <span className="text-sm">📋</span>
+                                    <span>复制</span>
+                                </button>
+
+                                {/* ✕ 关闭 */}
+                                <button
+                                    onClick={handleCloseToolbar}
+                                    className="flex items-center px-2.5 py-2.5 text-white/50 hover:bg-white/15 hover:text-white/80 transition-colors cursor-pointer"
+                                    title="关闭"
+                                >
+                                    <Icon name="close" className="text-[16px]" />
+                                </button>
+                            </div>
+
+                            {/* 底部三角箭头 */}
+                            <div className="absolute left-1/2 -translate-x-1/2 top-full w-0 h-0 border-l-[6px] border-r-[6px] border-t-[6px] border-l-transparent border-r-transparent border-t-gray-900/95"></div>
+                        </div>
+                    )}
+                </div>
+
+                {/* ========== Floating Page Indicator (Fixed Top-Left relative to wrapper) ========== */}
+                <div
+                    className={`absolute top-6 left-6 z-40 bg-gray-900/80 backdrop-blur-sm text-white px-3 py-1.5 rounded-lg shadow-lg text-sm font-bold font-sans transition-opacity duration-300 pointer-events-none ${showPageIndicator ? 'opacity-100' : 'opacity-0'}`}
+                >
+                    {currentPage} / {numPages}
+                </div>
             </div>
+
+
+            {/* 复制成功提示 */}
+            {copyToast && (
+                <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[100] flex items-center gap-2 px-4 py-2.5 bg-gray-900/90 text-white text-sm rounded-lg shadow-xl animate-fade-in-up font-sans">
+                    <Icon name="check_circle" className="text-green-400 text-[18px]" />
+                    <span>已复制到剪贴板</span>
+                </div>
+            )}
         </div>
+
     );
 };
 

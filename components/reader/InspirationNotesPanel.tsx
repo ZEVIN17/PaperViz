@@ -614,13 +614,13 @@ export const InspirationNotesPanel = forwardRef<InspirationNotesPanelRef, Inspir
                 <div className="absolute inset-0 pointer-events-none opacity-40" style={{ backgroundImage: 'linear-gradient(#e5e7eb 1px, transparent 1px), linear-gradient(90deg, #e5e7eb 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
 
                 {/* 顶部栏 */}
-                <div className="px-8 py-6 flex items-end justify-between z-10 shrink-0 border-b border-dashed border-[#e6e2df] bg-background-light/95 backdrop-blur sticky top-0">
+                <div className="flex h-[72px] shrink-0 items-center justify-between border-b border-dashed border-[#e6e2df] bg-background-light/95 px-6 py-3 backdrop-blur z-10 sticky top-0">
                     <div>
                         <h2 className="text-2xl font-bold text-ink flex items-center gap-2 font-display">
                             <Icon name="book_2" className="text-primary text-[28px]" />
                             灵感便笺
                         </h2>
-                        <p className="text-sm text-gray-500 mt-1 font-sans">管理您的阅读笔记 · 支持 PDF 原文引用</p>
+                        {/* <p className="text-sm text-gray-500 mt-1 font-sans">管理您的阅读笔记 · 支持 PDF 原文引用</p> */}
                     </div>
 
                     {isSelectionMode ? (
@@ -760,25 +760,25 @@ export const InspirationNotesPanel = forwardRef<InspirationNotesPanelRef, Inspir
             </div>
 
             {/* 顶部栏 */}
-            <div className="px-8 py-5 flex items-center justify-between z-10 border-b border-dashed border-[#e6e2df] bg-background-light/95 backdrop-blur sticky top-0">
+            <div className="flex h-[72px] shrink-0 items-center justify-between border-b border-dashed border-[#e6e2df] bg-background-light/95 px-6 py-3 backdrop-blur z-10 sticky top-0">
                 <div className="flex items-center gap-4">
                     <button
                         onClick={() => setView('list')}
-                        className="w-8 h-8 rounded-full hover:bg-gray-200/50 flex items-center justify-center transition-colors"
+                        className="w-10 h-10 rounded-full hover:bg-gray-200/50 flex items-center justify-center transition-colors"
                     >
-                        <Icon name="arrow_back" className="text-gray-600" />
+                        <Icon name="arrow_back" className="text-gray-600 text-[20px]" />
                     </button>
                     <div>
-                        <h2 className="text-xl font-bold text-ink font-display line-clamp-1 max-w-[200px]">
+                        <h2 className="text-2xl font-bold text-ink font-display line-clamp-1 max-w-[200px]">
                             {activeNote?.title || '未命名'}
                         </h2>
-                        <p className="text-xs text-gray-500 mt-0.5 font-sans">编辑模式</p>
+                        {/* <p className="text-xs text-gray-500 mt-0.5 font-sans">编辑模式</p> */}
                     </div>
                 </div>
                 <div className="flex gap-2 text-gray-500">
                     <button
                         onClick={handleExport}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-gray-200 text-xs font-bold shadow-sm hover:bg-gray-50 transition-colors font-sans text-ink"
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#a0522d]/30 text-xs font-bold shadow-sm hover:bg-[#a0522d] hover:text-white transition-all font-sans text-[#a0522d]"
                     >
                         <Icon name="download" className="text-[16px]" /> 导出 PDF
                     </button>

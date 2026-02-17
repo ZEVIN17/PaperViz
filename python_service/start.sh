@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # Start Celery worker in background, then FastAPI in foreground.
 # If either process dies the container exits.
 

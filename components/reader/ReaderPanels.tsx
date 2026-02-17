@@ -6,6 +6,7 @@ import {
 import type { TranslationStatus, TranslationMode } from '@/lib/api';
 import { Icon } from '../Icon';
 import PDFViewer from './PDFViewer';
+import { addWatermarkToPdf } from '../../lib/pdfUtils';
 
 // 面板组件通用属性
 interface PanelProps {
@@ -28,6 +29,86 @@ const INITIAL_CHATS: ChatSession[] = [
     { id: '2', title: 'Attention Mechanism', preview: '详细解释自注意力机制的数学公式...', date: '2小时前' },
     { id: '3', title: 'Encoder-Decoder', preview: '为什么 Encoder 和 Decoder 需要不同的注意力掩码？', date: '昨天' },
 ];
+
+const TRANSLATION_QUOTES = [
+    "你走过的每一页论文，都在悄悄构建你的学术脉络",
+    "别急，你正在一点点靠近你想要的答案",
+    "每一个读懂的术语，都是你学术成长的刻度。",
+    "先完成再完美，读懂一页，就胜过焦虑一页。",
+    "暂时的困惑，是触达新知前的必经微光",
+    "翻译在排队，你也可以趁机给大脑放个短假。",
+    "你不是孤军奋战，所有科研人都曾与这些文字较劲。",
+    "你和论文的相遇，需要一点时间",
+    "读不懂不是你的错，是未知本就需要一点时间被看见。",
+    "此刻的停滞，是为了下一秒更精准的理解。",
+    "科研没有快进键，慢下来，才读得懂时间的重量。",
+    "不必追赶别人的节奏，你的进度，就是最好的节奏",
+    "翻译在赶路，你只管安心等待",
+    "翻译加载中，思绪也可以放个假",
+    "等风来，也等翻译，更等自己更进一步！"
+];
+
+const TypewriterText: React.FC<{ quotes: string[] }> = ({ quotes }) => {
+    const [index, setIndex] = useState(0);
+    const [text, setText] = useState('');
+    const [opacity, setOpacity] = useState(1);
+
+    useEffect(() => {
+        let isCancelled = false;
+
+        const runCycle = async () => {
+            while (!isCancelled) {
+                const quote = quotes[index];
+                setOpacity(1);
+                setText('');
+
+                // 1. Typing Phase (2 seconds)
+                const stepTime = 2000 / quote.length;
+                for (let i = 1; i <= quote.length; i++) {
+                    if (isCancelled) return;
+                    setText(quote.slice(0, i));
+                    await new Promise(r => setTimeout(r, stepTime));
+                }
+
+                // 2. Waiting Phase (3 seconds)
+                await new Promise(r => setTimeout(r, 3000));
+                if (isCancelled) return;
+
+                // 3. Fading Phase (1 second)
+                setOpacity(0);
+                await new Promise(r => setTimeout(r, 1000));
+                if (isCancelled) return;
+
+                // Move to next quote
+                setIndex(prev => (prev + 1) % quotes.length);
+            }
+        };
+
+        runCycle();
+
+        return () => {
+            isCancelled = true;
+        };
+    }, [index, quotes]); // Re-run when index changes is actually not needed if using 'prev' but safe enough. 
+    // Actually, to avoid recursion depth or stale closures, a ref or improved effect is better.
+    // Let's optimize: The loop in effect depends on 'index' which changes, causing effect re-run.
+    // Better: Effect only on mount, using refs for index. BUT React philosophy prefers declarative.
+    // Let's stick to a simpler approach: 
+    // Effect 1: Handle typing logic when index changes.
+    // But we need strict timing.
+    // Let's use the async loop inside one effect that depends on nothing (except quotes constant).
+    // Using a ref for current index.
+
+    return (
+        <p
+            className="text-xl text-primary/80 font-handwriting text-center max-w-sm leading-relaxed transition-opacity duration-1000 ease-in-out"
+            style={{ opacity }}
+        >
+            {text}
+        </p>
+    );
+};
+
 
 export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullscreen, isFullscreen }) => {
     const { paperId } = useParams<{ paperId: string }>();
@@ -163,13 +244,13 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
     if (view === 'list') {
         return (
             <div className="flex flex-col h-full bg-background-light relative">
-                <div className="px-8 py-6 flex items-end justify-between z-10 shrink-0 border-b border-[#e6e2df]/50 bg-background-light/95 backdrop-blur sticky top-0">
+                <div className="flex h-[72px] shrink-0 items-center justify-between border-b border-dashed border-[#e6e2df] bg-background-light/95 px-6 py-3 backdrop-blur z-10 sticky top-0">
                     <div>
                         <h2 className="text-2xl font-bold text-ink flex items-center gap-2 font-display">
                             <Icon name="psychology" className="text-primary text-[28px] filled" />
                             AI 研读助手
                         </h2>
-                        <p className="text-sm text-gray-500 mt-1 font-sans">Context-aware research companion</p>
+                        {/* <p className="text-sm text-gray-500 mt-1 font-sans">Context-aware research companion</p> */}
                     </div>
 
                     {isSelectionMode ? (
@@ -294,19 +375,19 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
     // --- CHAT VIEW ---
     return (
         <div className="flex flex-col h-full relative animate-fade-in-up">
-            <div className="px-8 py-5 flex items-center justify-between z-10 shrink-0 border-b border-[#e6e2df]/50 bg-background-light/95 backdrop-blur sticky top-0">
+            <div className="flex h-[72px] shrink-0 items-center justify-between border-b border-dashed border-[#e6e2df] bg-background-light/95 px-6 py-3 backdrop-blur z-10 sticky top-0">
                 <div className="flex items-center gap-4">
                     <button
                         onClick={() => setView('list')}
-                        className="w-8 h-8 rounded-full hover:bg-gray-200/50 flex items-center justify-center transition-colors"
+                        className="w-10 h-10 rounded-full hover:bg-gray-200/50 flex items-center justify-center transition-colors"
                     >
-                        <Icon name="arrow_back" className="text-gray-600" />
+                        <Icon name="arrow_back" className="text-gray-600 text-[20px]" />
                     </button>
                     <div>
-                        <h2 className="text-lg font-bold text-ink flex items-center gap-2 font-display">
+                        <h2 className="text-xl font-bold text-ink flex items-center gap-2 font-display">
                             {chats.find(c => c.id === activeChatId)?.title || 'AI 研读助手'}
                         </h2>
-                        <p className="text-xs text-gray-500 font-sans">Power by PaperViz AI</p>
+                        {/* <p className="text-xs text-gray-500 font-sans">Power by PaperViz AI</p> */}
                     </div>
                 </div>
                 {/* Reset Button Removed Here */}
@@ -425,9 +506,60 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
     // PDF 查看器状态（用于顶栏页码展示与同步）
     const [numPages, setNumPages] = useState(0);
     const [currentPage, setCurrentPage] = useState(1);
+    const [scale, setScale] = useState(1.0); // Lifted and restored Zoom State
 
     const isTranslatingRef = useRef(false);
     const [isCancelling, setIsCancelling] = useState(false);
+
+    // Quote rotation logic moved to TypewriterText component
+
+    // Zoom Handlers
+    const handleZoomIn = () => setScale(prev => Math.min(prev + 0.1, 3.0));
+    const handleZoomOut = () => setScale(prev => Math.max(prev - 0.1, 0.5));
+    // Page Handlers
+    const handlePrevPage = () => {
+        if (currentPage > 1) {
+            window.dispatchEvent(new CustomEvent('jumpToTranslatedPdfPage', { detail: { page: currentPage - 1 } }));
+        }
+    };
+    const handleNextPage = () => {
+        if (currentPage < numPages) {
+            window.dispatchEvent(new CustomEvent('jumpToTranslatedPdfPage', { detail: { page: currentPage + 1 } }));
+        }
+    };
+
+
+    // Download with Watermark
+    const handleDownload = async (e: React.MouseEvent) => {
+        if (!translatedPdfUrl) return;
+        e.preventDefault(); // Prevent default link behavior
+
+        try {
+            // 1. Fetch the PDF
+            const response = await fetch(translatedPdfUrl);
+            const blob = await response.blob();
+            const arrayBuffer = await blob.arrayBuffer();
+
+            // 2. Add Watermark
+            const watermarkedPdfBytes = await addWatermarkToPdf(arrayBuffer, 'PaperViz');
+
+            // 3. Create Blob and Download Link
+            const watermarkedBlob = new Blob([watermarkedPdfBytes as any], { type: 'application/pdf' });
+            const url = window.URL.createObjectURL(watermarkedBlob);
+
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `Translated_${paperId}.pdf`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            window.URL.revokeObjectURL(url);
+        } catch (err) {
+            console.error('Download failed:', err);
+            // Fallback to original URL if watermark fails
+            window.open(translatedPdfUrl, '_blank');
+        }
+    };
 
     const checkStatus = useCallback(async () => {
         if (!paperId) return;
@@ -558,47 +690,76 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
 
     return (
         <div className="flex flex-col h-full min-w-0 bg-background-light relative">
-            {/* 顶栏 */}
-            <div className="px-6 py-5 flex items-end justify-between z-10 shrink-0 border-b border-dashed border-[#e6e2df] bg-background-light/95 backdrop-blur sticky top-0">
-                <div>
+            {/* 顶栏 - Unified Toolbar Style */}
+            {/* 顶栏 - Unified Toolbar Style */}
+            <div className="px-6 py-3 flex items-center justify-between z-10 shrink-0 border-b border-gray-200 bg-[#f5f0e6] sticky top-0 h-[72px] shadow-sm">
+                <div className="flex items-center gap-4">
                     <h2 className="text-2xl font-bold text-ink flex items-center gap-2 font-display">
                         <Icon name="translate" className="text-primary text-[28px]" />
                         全文翻译
                     </h2>
-                    <p className="text-sm text-gray-500 mt-1 font-sans">翻译为中文 · Powered by PDFMathTranslate</p>
-                </div>
-                <div className="flex items-center gap-1.5">
-                    {/* 全屏按钮（左侧） */}
-                    {onFullscreen && (
-                        <button
-                            onClick={onFullscreen}
-                            className="w-8 h-8 rounded-full bg-white border border-gray-200 shadow-sm hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-primary transition-colors"
-                            title="全屏显示"
-                        >
-                            <Icon name="chevron_left" className="text-[18px]" />
-                        </button>
-                    )}
-                    {/* 翻译完成后仅保留下载链接；缩放与页码由 PDFViewer 内置工具栏提供 */}
+
+                    {/* Zoom Controls (Unified Style) */}
                     {status === 'completed' && hasContent && (
-                        <a
-                            href={translatedPdfUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="w-7 h-7 rounded-full bg-white border border-gray-200 shadow-sm hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-primary transition-colors"
-                            title="下载翻译 PDF"
-                        >
-                            <Icon name="download" className="text-[14px]" />
-                        </a>
+                        <div className="flex items-center gap-1 bg-white/50 rounded-lg p-1 border border-gray-200/50 ml-4">
+                            <button
+                                onClick={handleZoomOut}
+                                className="w-7 h-7 flex items-center justify-center rounded-md hover:bg-white hover:shadow-sm disabled:opacity-30 disabled:hover:shadow-none transition-all text-gray-600"
+                                title="缩小"
+                            >
+                                <Icon name="remove" className="text-[16px]" />
+                            </button>
+                            <span className="text-xs font-bold text-gray-600 font-sans min-w-[40px] text-center select-none">
+                                {Math.round(scale * 100)}%
+                            </span>
+                            <button
+                                onClick={handleZoomIn}
+                                className="w-7 h-7 flex items-center justify-center rounded-md hover:bg-white hover:shadow-sm disabled:opacity-30 disabled:hover:shadow-none transition-all text-gray-600"
+                                title="放大"
+                            >
+                                <Icon name="add" className="text-[16px]" />
+                            </button>
+                        </div>
                     )}
-                    {onMinimize && (
-                        <button
-                            onClick={onMinimize}
-                            className="w-8 h-8 rounded-full bg-white border border-gray-200 shadow-sm hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-primary transition-colors"
-                            title="最小化"
-                        >
-                            <Icon name="chevron_right" className="text-[18px]" />
-                        </button>
-                    )}
+
+                </div>
+
+                <div className="flex items-center gap-3">
+                    {/* Action Group: Export PDF + Minimize/Fullscreen */}
+                    <div className="flex items-center gap-2">
+                        {/* Export PDF - Pill Style */}
+                        {status === 'completed' && hasContent && (
+                            <button
+                                onClick={handleDownload}
+                                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#a0522d]/30 text-xs font-bold shadow-sm hover:bg-[#a0522d] hover:text-white transition-all font-sans text-[#a0522d]"
+                                title="导出带水印 PDF"
+                            >
+                                <Icon name="download" className="text-[16px]" /> 导出
+                            </button>
+                        )}
+
+                        {/* Fullscreen (Expand Left) */}
+                        {onFullscreen && (
+                            <button
+                                onClick={onFullscreen}
+                                className="w-8 h-8 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-400 hover:text-primary transition-all"
+                                title="全屏显示"
+                            >
+                                <Icon name="chevron_left" className="text-[20px]" />
+                            </button>
+                        )}
+
+                        {/* Minimize (Collapse Right) */}
+                        {onMinimize && (
+                            <button
+                                onClick={onMinimize}
+                                className="w-8 h-8 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-400 hover:text-primary transition-all"
+                                title="最小化"
+                            >
+                                <Icon name="chevron_right" className="text-[20px]" />
+                            </button>
+                        )}
+                    </div>
                 </div>
             </div>
 
@@ -647,27 +808,15 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
                                 )}
                             </div>
                         </div>
-                        <h3 className="text-lg font-bold text-ink font-display mb-2">
+                        <h3 className="text-lg font-bold text-ink font-display mb-8">
                             {statusLabel[status] || '处理中...'}
                         </h3>
-                        <p className="text-sm text-gray-500 font-sans mb-4 text-center max-w-xs">
-                            {statusHint[status] || ''}
-                        </p>
-                        {/* 翻译进度条 */}
-                        {progressTotal > 0 && (
-                            <div className="w-full max-w-xs mb-4">
-                                <div className="flex justify-between text-xs text-gray-500 font-sans mb-1">
-                                    <span>翻译进度</span>
-                                    <span>{progressCurrent}/{progressTotal} 页</span>
-                                </div>
-                                <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
-                                    <div
-                                        className="h-full bg-primary rounded-full transition-all duration-500"
-                                        style={{ width: `${Math.min(100, progressPercent)}%` }}
-                                    />
-                                </div>
-                            </div>
-                        )}
+
+                        {/* Encouraging Quotes with Typewriter and Fade Effect */}
+                        <div className="h-20 flex items-center justify-center px-8 mb-4 min-h-[80px]">
+                            <TypewriterText quotes={TRANSLATION_QUOTES} />
+                        </div>
+
                         {retryCount > 0 && (
                             <p className="text-xs text-amber-600 font-sans mb-2">
                                 <Icon name="refresh" className="text-xs align-text-bottom mr-0.5" />
@@ -725,6 +874,8 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
                         onPageChange={handleTranslatedPdfPageChange}
                         onNumPagesChange={handleTranslatedPdfNumPagesChange}
                         className="h-full"
+                        hideToolbar={true} // Hide internal toolbar
+                        scale={scale} // Controlled zoom
                     />
                 ) : (
                     <div className="text-center p-8 text-gray-400 font-sans">
@@ -740,33 +891,35 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
 export const VisionPanel: React.FC<PanelProps> = ({ onMinimize, onFullscreen, isFullscreen }) => {
     return (
         <div className="flex flex-col h-full bg-background-light relative">
-            <div className="px-8 py-6 flex items-end justify-between z-10 shrink-0 border-b border-dashed border-[#e6e2df] bg-background-light/95 backdrop-blur sticky top-0">
+            <div className="px-6 py-3 flex items-center justify-between z-10 shrink-0 border-b border-gray-200 bg-[#f5f0e6] sticky top-0 h-[72px] shadow-sm">
                 <div>
                     <h2 className="text-2xl font-bold text-ink flex items-center gap-2 font-display">
                         <Icon name="visibility" className="text-primary text-[28px]" />
                         论文视界
                     </h2>
-                    <p className="text-sm text-gray-500 mt-1 font-sans">Visual figures and tables</p>
+                    {/* <p className="text-sm text-gray-500 mt-1 font-sans">Visual figures and tables</p> */}
                 </div>
-                <div className="flex items-center gap-1.5">
-                    {onFullscreen && (
-                        <button
-                            onClick={onFullscreen}
-                            className="w-8 h-8 rounded-full bg-white border border-gray-200 shadow-sm hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-primary transition-colors"
-                            title="全屏显示"
-                        >
-                            <Icon name="chevron_left" className="text-[18px]" />
-                        </button>
-                    )}
-                    {onMinimize && (
-                        <button
-                            onClick={onMinimize}
-                            className="w-8 h-8 rounded-full bg-white border border-gray-200 shadow-sm hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-primary transition-colors"
-                            title="最小化"
-                        >
-                            <Icon name="chevron_right" className="text-[18px]" />
-                        </button>
-                    )}
+                <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2">
+                        {onFullscreen && (
+                            <button
+                                onClick={onFullscreen}
+                                className="w-8 h-8 rounded-lg hover:bg-white/50 flex items-center justify-center text-gray-400 hover:text-primary transition-all"
+                                title="全屏显示"
+                            >
+                                <Icon name="chevron_left" className="text-[20px]" />
+                            </button>
+                        )}
+                        {onMinimize && (
+                            <button
+                                onClick={onMinimize}
+                                className="w-8 h-8 rounded-lg hover:bg-white/50 flex items-center justify-center text-gray-400 hover:text-primary transition-all"
+                                title="最小化"
+                            >
+                                <Icon name="chevron_right" className="text-[20px]" />
+                            </button>
+                        )}
+                    </div>
                 </div>
             </div>
 

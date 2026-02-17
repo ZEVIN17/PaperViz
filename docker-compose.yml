@@ -36,7 +36,7 @@ services:
     networks:
       - paperviz-network
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3001/"]
+      test: [ "CMD", "curl", "-f", "http://localhost:3001/" ]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -65,7 +65,7 @@ services:
       - DASHSCOPE_API_KEY=${DASHSCOPE_API_KEY}
       - LLM_TRANSLATE_MODEL=${LLM_TRANSLATE_MODEL:-qwen-flash}
       # pdf2zh_next 2.0 引擎配置
-      - PDF2ZH_ENGINE=${PDF2ZH_ENGINE:-qwenmt}
+      - PDF2ZH_ENGINE=${PDF2ZH_ENGINE:-openai}
       # Celery / Redis
       - CELERY_BROKER_URL=redis://redis:6379/0
       - CELERY_RESULT_BACKEND=redis://redis:6379/1
@@ -97,15 +97,12 @@ services:
     volumes:
       - redis-data:/data
     command: >
-      redis-server
-      --appendonly yes
-      --maxmemory 128mb
-      --maxmemory-policy allkeys-lru
+      redis-server --appendonly yes --maxmemory 128mb --maxmemory-policy allkeys-lru
     restart: unless-stopped
     networks:
       - paperviz-network
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: [ "CMD", "redis-cli", "ping" ]
       interval: 10s
       timeout: 5s
       retries: 5

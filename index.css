@@ -4,6 +4,16 @@
    - 大图自动缩小适应容器
    - height: auto 保持正确纵横比 */
 
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer utilities {
+  .font-handwriting {
+    font-family: "Kaiti SC", "STKaiti", "KaiTi", "楷体", "Xingkai SC", "STXingkai", "华文行楷", cursive;
+  }
+}
+
 /* 翻译面板 / Markdown 内容区域的图片 */
 .translation-panel img,
 .md-content img {
