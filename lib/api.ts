@@ -441,11 +441,18 @@ export interface Highlight {
     content: string;
     annotation?: string;
     color: string;
+    source?: 'original' | 'translated';
     created_at: string;
 }
 
-export async function fetchHighlights(params: { paperId: string; userId: string }): Promise<{ highlights: Highlight[] }> {
-    return apiRequest(`/api/highlights?paperId=${params.paperId}&userId=${params.userId}`);
+export async function fetchHighlights(params: {
+    paperId: string;
+    userId: string;
+    source?: 'original' | 'translated';
+}): Promise<{ highlights: Highlight[] }> {
+    const qs = new URLSearchParams({ paperId: params.paperId, userId: params.userId });
+    if (params.source) qs.set('source', params.source);
+    return apiRequest(`/api/highlights?${qs.toString()}`);
 }
 
 export async function createHighlight(data: {
@@ -455,6 +462,7 @@ export async function createHighlight(data: {
     positionData: any;
     color?: string;
     annotation?: string;
+    source?: 'original' | 'translated';
 }): Promise<{ highlight: Highlight }> {
     return apiRequest('/api/highlights', {
         method: 'POST',

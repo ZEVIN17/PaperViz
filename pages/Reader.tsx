@@ -47,6 +47,37 @@ const Reader: React.FC = () => {
 
     // 滚动同步状态：左侧 PDF 和右侧翻译 PDF 同步页码
     const [syncedPage, setSyncedPage] = useState<number>(1);
+    // 标记当前是哪个面板在主动滚动，避免循环触发
+    const activeScrollSource = useRef<'left' | 'right' | null>(null);
+    const syncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    // 处理左侧 PDF 页码变化
+    const handleLeftPageChange = useCallback((page: number) => {
+        if (activeScrollSource.current === null) {
+            activeScrollSource.current = 'left';
+            setSyncedPage(page);
+            // 清除之前的定时器
+            if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
+            syncTimeoutRef.current = setTimeout(() => {
+                activeScrollSource.current = null;
+            }, 100);
+        }
+    }, []);
+
+    // 处理右侧翻译 PDF 页码变化
+    const handleRightPageChange = useCallback((page: number) => {
+        if (activeScrollSource.current === null) {
+            activeScrollSource.current = 'right';
+            setSyncedPage(page);
+            // 触发左侧 PDF 跳转到对应页面
+            window.dispatchEvent(new CustomEvent('jumpToPdfPage', { detail: { page } }));
+            // 清除之前的定时器
+            if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
+            syncTimeoutRef.current = setTimeout(() => {
+                activeScrollSource.current = null;
+            }, 100);
+        }
+    }, []);
 
     // 获取当前用户
     useEffect(() => {
@@ -103,6 +134,19 @@ const Reader: React.FC = () => {
             }
         }, 100);
     }, [activeMode]);
+
+    // --- Listen for quoteToNotes event from BilingualPanel ---
+    useEffect(() => {
+        const handleQuoteToNotes = (e: CustomEvent<{ text: string; pageNumber: number }>) => {
+            const { text, pageNumber } = e.detail;
+            handleQuote(text, pageNumber);
+        };
+
+        window.addEventListener('quoteToNotes', handleQuoteToNotes as EventListener);
+        return () => {
+            window.removeEventListener('quoteToNotes', handleQuoteToNotes as EventListener);
+        };
+    }, [handleQuote]);
 
     // --- Modal & Profile State (Duplicated from Dashboard for consistent behavior) ---
     const [isNotificationOpen, setIsNotificationOpen] = useState(false);
@@ -471,7 +515,8 @@ const Reader: React.FC = () => {
                     onFullscreen={handleFullscreen}
                     isFullscreen={isRightPanelFullscreen}
                     syncedPage={syncedPage}
-                    onPageChange={(page) => setSyncedPage(page)}
+                    onPageChange={handleRightPageChange}
+                    userId={currentUserId || undefined}
                 />
             );
             case ReaderMode.VISION: return <VisionPanel onMinimize={handleMinimize} onFullscreen={handleFullscreen} isFullscreen={isRightPanelFullscreen} />;
@@ -547,7 +592,9 @@ const Reader: React.FC = () => {
                                 pdfUrl={pdfUrl}
                                 className="h-full"
                                 onQuote={handleQuote}
-                                onPageChange={(page) => setSyncedPage(page)}
+                                onPageChange={handleLeftPageChange}
+                                paperId={paperId}
+                                userId={currentUserId || undefined}
                             />
                         }
                         rightPanel={

@@ -26,6 +26,9 @@ interface PDFViewerProps {
     onPageChange?: (pageNumber: number) => void; // 页码变化回调（用于滚动同步）
     paperId?: string;
     userId?: string;
+    source?: 'original' | 'translated'; // PDF 类型：原文或翻译
+    hideToolbar?: boolean; // 隐藏内置工具栏（用于嵌套在其他组件中）
+    onNumPagesChange?: (numPages: number) => void; // 页数变化回调
 }
 
 /**
@@ -39,6 +42,9 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
     onPageChange,
     paperId,
     userId,
+    source = 'original', // 默认为原文
+    hideToolbar = false,
+    onNumPagesChange,
 }) => {
     const [numPages, setNumPages] = useState<number>(0);
     const [currentPage, setCurrentPage] = useState<number>(1);
@@ -53,7 +59,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
     // 从 API 加载高亮数据
     useEffect(() => {
         if (paperId && userId) {
-            fetchHighlights({ paperId, userId }).then(({ highlights }) => {
+            fetchHighlights({ paperId, userId, source }).then(({ highlights }) => {
                 // 将 API 高亮映射为本地 Annotation 格式
                 const mapped = highlights.map(h => {
                     const { id: _, ...posData } = h.position_data || {};
@@ -70,7 +76,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
                 setAnnotations(mapped);
             }).catch(err => console.error('加载高亮失败', err));
         }
-    }, [paperId, userId]);
+    }, [paperId, userId, source]);
 
     // 组合栏状态
     const [toolbar, setToolbar] = useState<{
@@ -89,6 +95,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
         setNumPages(numPages);
         setLoading(false);
         setError('');
+        onNumPagesChange?.(numPages);
     };
 
     // PDF 加载失败回调
@@ -107,7 +114,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
     const goToPage = (page: number) => {
         if (page >= 1 && page <= numPages) {
             setCurrentPage(page);
-            const pageElement = document.getElementById(`page_${page}`);
+            const pageId = `page_${source}_${page}`;
+            const pageElement = document.getElementById(pageId);
             if (pageElement) {
                 pageElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
@@ -134,16 +142,16 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
             }
         );
 
-        // 观察所有页面元素
+        // 观察所有页面元素（ID 带 source 前缀）
         for (let i = 1; i <= numPages; i++) {
-            const el = document.getElementById(`page_${i}`);
+            const el = document.getElementById(`page_${source}_${i}`);
             if (el) observer.observe(el);
         }
 
         return () => {
             observer.disconnect();
         };
-    }, [numPages, loading]);
+    }, [numPages, loading, source]);
 
     // ========== 添加标注 (支持 Toggle) ==========
     const addAnnotation = useCallback((type: 'highlight' | 'underline', color: string) => {
@@ -259,7 +267,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
                         page: newAnnotation.page,
                         type: newAnnotation.type,
                         rects: newAnnotation.rects
-                    }
+                    },
+                    source: source // 使用传入的 source 参数
                 }).then(({ highlight }) => {
                     // 更新为真实 ID
                     setAnnotations(prev => prev.map(a => a.id === tempId ? { ...a, id: highlight.id } : a));
@@ -270,7 +279,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
                 });
             }
         }
-    }, [annotations, paperId, userId]);
+    }, [annotations, paperId, userId, source]);
 
     // ========== 从选区中提取页码 ==========
     const getPageNumberFromSelection = useCallback((selection: Selection): number => {
@@ -370,25 +379,27 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
         });
     }, [getPageNumberFromSelection, computeToolbarPosition]);
 
-    // 监听跳转事件
+    // 监听跳转事件（原文 PDF 用 jumpToPdfPage，翻译 PDF 用 jumpToTranslatedPdfPage）
+    // 页面 ID 带 source 前缀，避免左右两个 PDF 实例冲突
     useEffect(() => {
         const handleJump = (e: CustomEvent<{ page: number }>) => {
             const page = e.detail.page;
             if (page >= 1 && page <= numPages) {
                 setCurrentPage(page);
-                // 滚动到指定页面
-                const pageElement = document.getElementById(`page_${page}`);
+                const pageId = `page_${source}_${page}`;
+                const pageElement = document.getElementById(pageId);
                 if (pageElement) {
                     pageElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }
             }
         };
 
-        window.addEventListener('jumpToPdfPage', handleJump as EventListener);
+        const eventName = source === 'translated' ? 'jumpToTranslatedPdfPage' : 'jumpToPdfPage';
+        window.addEventListener(eventName, handleJump as EventListener);
         return () => {
-            window.removeEventListener('jumpToPdfPage', handleJump as EventListener);
+            window.removeEventListener(eventName, handleJump as EventListener);
         };
-    }, [numPages]);
+    }, [numPages, source]);
 
     // ========== 点击其他区域关闭组合栏 ==========
     useEffect(() => {
@@ -450,52 +461,54 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
     return (
         <div className={`flex flex-col h-full ${className}`}>
             {/* 工具栏 */}
-            <div className="flex items-center justify-between px-4 py-2 bg-white border-b border-gray-100 shrink-0">
-                {/* 页码导航 */}
-                <div className="flex items-center gap-2">
-                    <button
-                        onClick={() => goToPage(currentPage - 1)}
-                        disabled={currentPage <= 1}
-                        className="p-1.5 rounded hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                    >
-                        <Icon name="chevron_left" className="text-lg text-gray-600" />
-                    </button>
-                    <span className="text-sm text-gray-600 font-sans min-w-[80px] text-center">
-                        {loading ? '加载中...' : `${currentPage} / ${numPages}`}
-                    </span>
-                    <button
-                        onClick={() => goToPage(currentPage + 1)}
-                        disabled={currentPage >= numPages}
-                        className="p-1.5 rounded hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                    >
-                        <Icon name="chevron_right" className="text-lg text-gray-600" />
-                    </button>
-                </div>
+            {!hideToolbar && (
+                <div className="flex items-center justify-between px-4 py-2 bg-white border-b border-gray-100 shrink-0">
+                    {/* 页码导航 */}
+                    <div className="flex items-center gap-2">
+                        <button
+                            onClick={() => goToPage(currentPage - 1)}
+                            disabled={currentPage <= 1}
+                            className="p-1.5 rounded hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                        >
+                            <Icon name="chevron_left" className="text-lg text-gray-600" />
+                        </button>
+                        <span className="text-sm text-gray-600 font-sans min-w-[80px] text-center">
+                            {loading ? '加载中...' : `${currentPage} / ${numPages}`}
+                        </span>
+                        <button
+                            onClick={() => goToPage(currentPage + 1)}
+                            disabled={currentPage >= numPages}
+                            className="p-1.5 rounded hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                        >
+                            <Icon name="chevron_right" className="text-lg text-gray-600" />
+                        </button>
+                    </div>
 
-                {/* 缩放控制 */}
-                <div className="flex items-center gap-1 bg-gray-50 rounded-full px-2 py-1">
-                    <button
-                        onClick={zoomOut}
-                        disabled={scale <= 0.5}
-                        className="p-1 rounded-full hover:bg-gray-200 disabled:opacity-30 transition-colors"
-                    >
-                        <Icon name="zoom_out" className="text-lg text-gray-600" />
-                    </button>
-                    <button
-                        onClick={resetZoom}
-                        className="text-xs font-medium text-gray-500 px-2 hover:text-primary transition-colors font-sans min-w-[50px]"
-                    >
-                        {Math.round(scale * 100)}%
-                    </button>
-                    <button
-                        onClick={zoomIn}
-                        disabled={scale >= 3.0}
-                        className="p-1 rounded-full hover:bg-gray-200 disabled:opacity-30 transition-colors"
-                    >
-                        <Icon name="zoom_in" className="text-lg text-gray-600" />
-                    </button>
+                    {/* 缩放控制 */}
+                    <div className="flex items-center gap-1 bg-gray-50 rounded-full px-2 py-1">
+                        <button
+                            onClick={zoomOut}
+                            disabled={scale <= 0.5}
+                            className="p-1 rounded-full hover:bg-gray-200 disabled:opacity-30 transition-colors"
+                        >
+                            <Icon name="zoom_out" className="text-lg text-gray-600" />
+                        </button>
+                        <button
+                            onClick={resetZoom}
+                            className="text-xs font-medium text-gray-500 px-2 hover:text-primary transition-colors font-sans min-w-[50px]"
+                        >
+                            {Math.round(scale * 100)}%
+                        </button>
+                        <button
+                            onClick={zoomIn}
+                            disabled={scale >= 3.0}
+                            className="p-1 rounded-full hover:bg-gray-200 disabled:opacity-30 transition-colors"
+                        >
+                            <Icon name="zoom_in" className="text-lg text-gray-600" />
+                        </button>
+                    </div>
                 </div>
-            </div>
+            )}
 
             {/* PDF 内容区 */}
             <div
@@ -526,8 +539,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
 
                             return (
                                 <div
-                                    key={`page_${pageNum}`}
-                                    id={`page_${pageNum}`}
+                                    key={`page_${source}_${pageNum}`}
+                                    id={`page_${source}_${pageNum}`}
                                     data-page-number={pageNum}
                                     className="shadow-lg relative group" // 添加 relative 以定位标注层
                                 >
@@ -539,8 +552,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
                                         renderAnnotationLayer={true}
                                     />
 
-                                    {/* 标注渲染层 */}
-                                    <div className="absolute inset-0 pointer-events-none z-10">
+                                    {/* 标注渲染层：使用 multiply 混合，黑色文字保持黑色，仅背景被着色 */}
+                                    <div className="absolute inset-0 pointer-events-none z-10" style={{ mixBlendMode: 'multiply' }}>
                                         {pageAnnotations.map(annotation => (
                                             annotation.rects.map((rect, idx) => (
                                                 <div
@@ -553,8 +566,8 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
                                                         height: `${rect.h * 100}%`,
                                                         backgroundColor: annotation.type === 'highlight' ? annotation.color : 'transparent',
                                                         borderBottom: annotation.type === 'underline' ? `2px solid ${annotation.color}` : 'none',
-                                                        opacity: annotation.type === 'highlight' ? 0.5 : 1, // 提高到 0.5
-                                                        mixBlendMode: 'multiply', // 确保高亮不遮挡文字
+                                                        opacity: 1,
+                                                        // 高亮不设 opacity，由柔和的颜色 + multiply 保证文字可读
                                                     }}
                                                 />
                                             ))
@@ -577,31 +590,31 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
                         }}
                     >
                         <div className="flex items-center bg-gray-900/95 backdrop-blur-sm rounded-lg shadow-2xl border border-white/10 overflow-hidden">
-                            {/* 高亮按钮组 */}
+                            {/* 高亮按钮组：multiply 混合保证原文黑色字体清晰可读 */}
                             <div className="flex items-center gap-1 border-r border-white/10 pr-1 mr-1">
                                 <button
-                                    onClick={() => addAnnotation('highlight', '#ffeb3b')} // 亮黄
+                                    onClick={() => addAnnotation('highlight', '#ffeb3b')}
                                     className="p-2.5 rounded hover:bg-white/15 text-white/90 hover:text-yellow-300 transition-colors"
                                     title="高亮 (黄)"
                                 >
                                     <div className="w-3 h-3 rounded-full bg-[#ffeb3b] border border-white/20 shadow-[0_0_4px_rgba(255,235,59,0.5)]"></div>
                                 </button>
                                 <button
-                                    onClick={() => addAnnotation('highlight', '#ff1744')} // 亮红 (Red A400)
+                                    onClick={() => addAnnotation('highlight', '#ff1744')}
                                     className="p-2.5 rounded hover:bg-white/15 text-white/90 hover:text-red-400 transition-colors"
                                     title="高亮 (红)"
                                 >
                                     <div className="w-3 h-3 rounded-full bg-[#ff1744] border border-white/20 shadow-[0_0_4px_rgba(255,23,68,0.5)]"></div>
                                 </button>
                                 <button
-                                    onClick={() => addAnnotation('highlight', '#00e5ff')} // 亮蓝 (Cyan A400)
+                                    onClick={() => addAnnotation('highlight', '#00e5ff')}
                                     className="p-2.5 rounded hover:bg-white/15 text-white/90 hover:text-cyan-400 transition-colors"
                                     title="高亮 (蓝)"
                                 >
                                     <div className="w-3 h-3 rounded-full bg-[#00e5ff] border border-white/20 shadow-[0_0_4px_rgba(0,229,255,0.5)]"></div>
                                 </button>
                                 <button
-                                    onClick={() => addAnnotation('underline', '#ff1744')} // 红色下划线
+                                    onClick={() => addAnnotation('underline', '#ff1744')}
                                     className="p-2.5 rounded hover:bg-white/15 text-white/90 hover:text-red-400 transition-colors"
                                     title="下划线"
                                 >

@@ -1,16 +1,11 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
-import { Document, Page, pdfjs } from 'react-pdf';
-import 'react-pdf/dist/Page/AnnotationLayer.css';
-import 'react-pdf/dist/Page/TextLayer.css';
 import {
     translatePaper, getTranslationStatus, cancelTranslation, chatWithPaper,
 } from '@/lib/api';
 import type { TranslationStatus, TranslationMode } from '@/lib/api';
 import { Icon } from '../Icon';
-
-// 配置 pdf.js worker（与 PDFViewer 共用同一版本）
-pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+import PDFViewer from './PDFViewer';
 
 // 面板组件通用属性
 interface PanelProps {
@@ -411,10 +406,11 @@ export { InspirationNotesPanel } from './InspirationNotesPanel';
 interface BilingualPanelProps extends PanelProps {
     onPageChange?: (pageNumber: number) => void;
     syncedPage?: number;
+    userId?: string;
 }
 
 
-export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFullscreen, isFullscreen, onPageChange, syncedPage }) => {
+export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFullscreen, isFullscreen, onPageChange, syncedPage, userId }) => {
     const { paperId } = useParams<{ paperId: string }>();
     const [status, setStatus] = useState<TranslationStatus>('not_found');
     const [translatedPdfUrl, setTranslatedPdfUrl] = useState<string>('');
@@ -425,17 +421,13 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [retryCount, setRetryCount] = useState(0);
     const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-    const contentRef = useRef<HTMLDivElement>(null);
 
-    // PDF 查看器状态
+    // PDF 查看器状态（用于顶栏页码展示与同步）
     const [numPages, setNumPages] = useState(0);
     const [currentPage, setCurrentPage] = useState(1);
-    const [pdfScale, setPdfScale] = useState(1.0);
-    const [pdfError, setPdfError] = useState(false);
 
     const isTranslatingRef = useRef(false);
     const [isCancelling, setIsCancelling] = useState(false);
-    const [contentWidth, setContentWidth] = useState<number>(400);
 
     const checkStatus = useCallback(async () => {
         if (!paperId) return;
@@ -490,29 +482,6 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
         checkStatus();
         return () => stopPolling();
     }, [paperId]);
-
-    useEffect(() => {
-        if (syncedPage && syncedPage !== currentPage && syncedPage > 0 && syncedPage <= numPages) {
-            setCurrentPage(syncedPage);
-            const pageEl = contentRef.current?.querySelector(`[data-page-number="${syncedPage}"]`);
-            if (pageEl) {
-                pageEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }
-        }
-    }, [syncedPage, numPages]);
-
-    // 测量内容区宽度，使 PDF 页面自适应容器
-    useEffect(() => {
-        const el = contentRef.current;
-        if (!el) return;
-        const ro = new ResizeObserver(() => {
-            const w = el.clientWidth;
-            if (w > 0) setContentWidth(w);
-        });
-        ro.observe(el);
-        setContentWidth(el.clientWidth || 400);
-        return () => ro.disconnect();
-    }, [status, translatedPdfUrl]);
 
     const handleStartTranslate = async () => {
         if (!paperId) return;
@@ -569,30 +538,23 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
     const isProcessing = ['queued', 'downloading', 'translating', 'uploading'].includes(status);
     const hasContent = !!translatedPdfUrl;
 
-    const effectiveWidth = Math.max(100, Math.round((contentWidth - 32) * pdfScale));
+    // 处理页数变化
+    const handleTranslatedPdfNumPagesChange = useCallback((num: number) => {
+        setNumPages(num);
+    }, []);
 
-    const onDocumentLoadSuccess = ({ numPages }: { numPages: number }) => {
-        setNumPages(numPages);
-        setPdfError(false);
-    };
+    // 处理翻译PDF的页码变化
+    const handleTranslatedPdfPageChange = useCallback((page: number) => {
+        setCurrentPage(page);
+        onPageChange?.(page);
+    }, [onPageChange]);
 
-    const handleScroll = useCallback(() => {
-        if (!contentRef.current) return;
-        const container = contentRef.current;
-        const pages = container.querySelectorAll('.react-pdf__Page');
-        let visiblePage = currentPage;
-        for (let i = 0; i < pages.length; i++) {
-            const rect = pages[i].getBoundingClientRect();
-            const containerRect = container.getBoundingClientRect();
-            if (rect.top < containerRect.top + containerRect.height / 2 && rect.bottom > containerRect.top) {
-                visiblePage = i + 1;
-            }
+    // 跳转到指定页面（用于与左侧PDF同步）
+    useEffect(() => {
+        if (syncedPage && syncedPage !== currentPage && syncedPage > 0 && syncedPage <= numPages) {
+            window.dispatchEvent(new CustomEvent('jumpToTranslatedPdfPage', { detail: { page: syncedPage } }));
         }
-        if (visiblePage !== currentPage) {
-            setCurrentPage(visiblePage);
-            onPageChange?.(visiblePage);
-        }
-    }, [currentPage, onPageChange]);
+    }, [syncedPage, numPages, currentPage]);
 
     return (
         <div className="flex flex-col h-full min-w-0 bg-background-light relative">
@@ -616,37 +578,17 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
                             <Icon name="chevron_left" className="text-[18px]" />
                         </button>
                     )}
-                    {/* PDF 缩放、页码、下载控件 */}
+                    {/* 翻译完成后仅保留下载链接；缩放与页码由 PDFViewer 内置工具栏提供 */}
                     {status === 'completed' && hasContent && (
-                        <div className="flex items-center gap-1.5">
-                            <button
-                                onClick={() => setPdfScale(s => Math.max(0.5, s - 0.1))}
-                                className="w-7 h-7 rounded-full bg-white border border-gray-200 shadow-sm hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-primary transition-colors"
-                                title="缩小"
-                            >
-                                <Icon name="remove" className="text-[14px]" />
-                            </button>
-                            <span className="text-xs font-sans text-gray-500 min-w-[36px] text-center">{Math.round(pdfScale * 100)}%</span>
-                            <button
-                                onClick={() => setPdfScale(s => Math.min(2.0, s + 0.1))}
-                                className="w-7 h-7 rounded-full bg-white border border-gray-200 shadow-sm hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-primary transition-colors"
-                                title="放大"
-                            >
-                                <Icon name="add" className="text-[14px]" />
-                            </button>
-                            {numPages > 0 && (
-                                <span className="text-xs font-sans text-gray-400 ml-1">{currentPage}/{numPages}</span>
-                            )}
-                            <a
-                                href={translatedPdfUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="w-7 h-7 rounded-full bg-white border border-gray-200 shadow-sm hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-primary transition-colors"
-                                title="下载翻译 PDF"
-                            >
-                                <Icon name="download" className="text-[14px]" />
-                            </a>
-                        </div>
+                        <a
+                            href={translatedPdfUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="w-7 h-7 rounded-full bg-white border border-gray-200 shadow-sm hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-primary transition-colors"
+                            title="下载翻译 PDF"
+                        >
+                            <Icon name="download" className="text-[14px]" />
+                        </a>
                     )}
                     {onMinimize && (
                         <button
@@ -660,15 +602,15 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
                 </div>
             </div>
 
-            {/* 内容区：min-w-0 防止 flex 溢出，overflow-x-auto 支持横向滚动 */}
-            <div ref={contentRef} onScroll={handleScroll} className="flex-1 min-w-0 overflow-auto p-4 flex flex-col items-center">
+            {/* 内容区 */}
+            <div className="flex-1 min-w-0 overflow-hidden flex flex-col">
                 {loading ? (
                     <div className="flex justify-center p-8 text-gray-400">
                         <Icon name="sync" className="animate-spin mr-2" /> 检查翻译状态...
                     </div>
                 ) : (status === 'not_found' || status === 'cancelled') ? (
                     /* ========== 翻译引导卡片 ========== */
-                    <div className="flex flex-col items-center justify-center h-full py-12 animate-fade-in-up">
+                    <div className="flex flex-col items-center justify-center h-full py-12 animate-fade-in-up overflow-auto">
                         <div className="bg-white rounded-2xl shadow-xl border border-primary/10 p-8 max-w-md w-full text-center">
                             <div className="w-20 h-20 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-5 border border-primary/20">
                                 <Icon name="g_translate" className="text-4xl text-primary" />
@@ -693,7 +635,7 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
                     </div>
                 ) : isProcessing ? (
                     /* ========== 翻译进行中 ========== */
-                    <div className="flex flex-col items-center justify-center h-full py-12 animate-fade-in-up">
+                    <div className="flex flex-col items-center justify-center h-full py-12 animate-fade-in-up overflow-auto">
                         <div className="relative w-32 h-32 mb-8">
                             <div className="absolute inset-0 rounded-full border-4 border-primary/10 border-t-primary animate-spin" style={{ animationDuration: '2s' }} />
                             <div className="absolute inset-3 rounded-full border-4 border-transparent border-b-primary/40 animate-spin" style={{ animationDuration: '1.5s', animationDirection: 'reverse' }} />
@@ -747,7 +689,7 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
                     </div>
                 ) : status === 'failed' ? (
                     /* ========== 翻译失败 ========== */
-                    <div className="flex flex-col items-center justify-center h-full py-12 animate-fade-in-up">
+                    <div className="flex flex-col items-center justify-center h-full py-12 animate-fade-in-up overflow-auto">
                         <div className="bg-white rounded-2xl shadow-xl border border-red-100 p-8 max-w-md w-full text-center">
                             <div className="w-16 h-16 rounded-full bg-red-50 flex items-center justify-center mx-auto mb-4 border border-red-100">
                                 <Icon name="error" className="text-3xl text-red-500" />
@@ -774,40 +716,16 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
                         </div>
                     </div>
                 ) : status === 'completed' && hasContent ? (
-                    /* ========== 翻译 PDF 查看器 ========== */
-                    <Document
-                        file={translatedPdfUrl}
-                        onLoadSuccess={onDocumentLoadSuccess}
-                        onLoadError={() => setPdfError(true)}
-                        loading={
-                            <div className="flex justify-center p-8 text-gray-400">
-                                <Icon name="sync" className="animate-spin mr-2" /> 加载翻译 PDF...
-                            </div>
-                        }
-                        error={
-                            <div className="flex flex-col items-center justify-center p-8 text-gray-400">
-                                <Icon name="error" className="text-3xl text-red-400 mb-2" />
-                                <p className="text-sm">PDF 加载失败</p>
-                                <button
-                                    onClick={() => { setPdfError(false); setTranslatedPdfUrl(translatedPdfUrl + '?t=' + Date.now()); }}
-                                    className="mt-2 px-4 py-1 rounded-full bg-primary text-white text-xs font-bold"
-                                >
-                                    重试
-                                </button>
-                            </div>
-                        }
-                    >
-                        {Array.from({ length: numPages }, (_, i) => (
-                            <Page
-                                key={`translated-page-${i + 1}`}
-                                pageNumber={i + 1}
-                                width={effectiveWidth}
-                                renderTextLayer={false}
-                                renderAnnotationLayer={false}
-                                className="mb-2 shadow-sm"
-                            />
-                        ))}
-                    </Document>
+                    /* ========== 翻译 PDF 查看器（与原文区一致：高亮、划线、引用、复制） ========== */
+                    <PDFViewer
+                        pdfUrl={translatedPdfUrl}
+                        paperId={paperId}
+                        userId={userId}
+                        source="translated"
+                        onPageChange={handleTranslatedPdfPageChange}
+                        onNumPagesChange={handleTranslatedPdfNumPagesChange}
+                        className="h-full"
+                    />
                 ) : (
                     <div className="text-center p-8 text-gray-400 font-sans">
                         <p>暂无翻译数据</p>

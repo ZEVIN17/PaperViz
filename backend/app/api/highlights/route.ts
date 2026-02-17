@@ -6,18 +6,25 @@ export async function GET(request: NextRequest) {
         const { searchParams } = new URL(request.url);
         const paperId = searchParams.get('paperId');
         const userId = searchParams.get('userId');
+        const source = searchParams.get('source'); // 'original' or 'translated'
 
         if (!paperId || !userId) {
             return NextResponse.json({ error: 'Missing paperId or userId' }, { status: 400 });
         }
 
         const supabase = createSupabaseAdmin();
-        const { data: highlights, error } = await supabase
+        let query = supabase
             .from('highlights')
             .select('*')
             .eq('paper_id', paperId)
-            .eq('user_id', userId)
-            .order('created_at', { ascending: true });
+            .eq('user_id', userId);
+
+        // 如果指定了 source，则按 source 过滤
+        if (source && (source === 'original' || source === 'translated')) {
+            query = query.eq('source', source);
+        }
+
+        const { data: highlights, error } = await query.order('created_at', { ascending: true });
 
         if (error) {
             console.error('Fetch highlights error:', error);
@@ -36,9 +43,9 @@ export async function POST(request: NextRequest) {
         const body = await request.json();
         // positionData should be sent as position_data in body or mapped
         // Frontend likely sends camelCase, backend maps to snake_case if needed.
-        // Or frontend sends snake_case? 
+        // Or frontend sends snake_case?
         // Let's assume frontend sends camelCase and we map it here.
-        const { userId, paperId, content, positionData, color, annotation } = body;
+        const { userId, paperId, content, positionData, color, annotation, source } = body;
 
         if (!userId || !paperId || !positionData) {
             return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
@@ -53,7 +60,8 @@ export async function POST(request: NextRequest) {
                 content: content || '',
                 position_data: positionData, // JSONB
                 color: color || '#FFEB3B',
-                annotation: annotation || null
+                annotation: annotation || null,
+                source: source || 'original' // 默认为原文 PDF
             })
             .select()
             .single();
