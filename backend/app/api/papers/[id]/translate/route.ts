@@ -73,11 +73,12 @@ export async function POST(
         // 检查是否已有翻译记录
         const { data: existing } = await supabase
             .from('paper_translations')
-            .select('status, celery_task_id')
+            .select('status, celery_task_id, translation_mode')
             .eq('paper_id', paperId)
             .single();
 
-        if (existing?.status === 'completed') {
+        // 只有当状态完成且模式匹配时，才直接返回结果
+        if (existing?.status === 'completed' && existing.translation_mode === mode) {
             return NextResponse.json({
                 success: true,
                 message: '翻译已完成',
@@ -85,13 +86,19 @@ export async function POST(
             }, { headers: corsHeaders });
         }
 
+        // 如果正在进行中，且模式匹配，则返回进度
         if (existing?.status && ['queued', 'downloading', 'translating', 'uploading'].includes(existing.status)) {
-            return NextResponse.json({
-                success: true,
-                message: '翻译正在进行中',
-                status: existing.status,
-                task_id: existing.celery_task_id,
-            }, { headers: corsHeaders });
+            // 如果模式不匹配，但正在进行中... 这是一个棘手的情况。
+            // 简单起见，如果请求模式与正在进行的模式不同，我们可以报错或者取消旧的。
+            // 这里假设用户不会频繁切换模式，如果模式不同，允许覆盖（即继续往下执行，触发新任务）
+            if (existing.translation_mode === mode) {
+                return NextResponse.json({
+                    success: true,
+                    message: '翻译正在进行中',
+                    status: existing.status,
+                    task_id: existing.celery_task_id,
+                }, { headers: corsHeaders });
+            }
         }
 
         // 调用 Python 翻译编排服务
@@ -123,10 +130,18 @@ export async function POST(
                 task_id: pyResult.celery_task_id,
             }, { headers: corsHeaders });
 
-        } catch (fetchErr) {
-            console.error('无法连接 Python 翻译服务:', fetchErr);
+        } catch (fetchErr: unknown) {
+            const errMsg = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
+            console.error('无法连接 Python 翻译服务:', errMsg);
+            const isConnectionRefused =
+                errMsg.includes('ECONNREFUSED') ||
+                errMsg.includes('fetch failed') ||
+                errMsg.includes('Failed to fetch');
+            const hint = isConnectionRefused
+                ? `请确认：1) Python 服务已启动 (默认 http://localhost:8000)；2) 若使用 Celery，需同时启动 Redis 与 Celery Worker。环境变量 PYTHON_SERVICE_URL=${PYTHON_SERVICE_URL}`
+                : '请检查 PYTHON_SERVICE_URL 与网络连接后重试';
             return NextResponse.json(
-                { error: '翻译服务未启动，请确保服务正在运行' },
+                { error: `翻译服务不可用。${hint}` },
                 { status: 503, headers: corsHeaders }
             );
         }

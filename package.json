@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "dev:translate": "cd python_service && bash start.sh"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.95.3",

@@ -124,21 +124,26 @@ async def start_translation(req: TranslateRequest, request: Request):
     # Check for existing translation
     existing = get_translation(req.paper_id)
     if existing:
-        status = existing.get("status", "")
-        if status == "completed":
-            return TranslateResponse(
-                success=True,
-                paper_id=req.paper_id,
-                message="翻译已完成",
-            )
-        if status in ("queued", "downloading", "translating", "uploading",
-                      "pending", "extracting"):
-            return TranslateResponse(
-                success=True,
-                celery_task_id=existing.get("celery_task_id"),
-                paper_id=req.paper_id,
-                message=f"翻译进行中 (状态: {status})",
-            )
+        # Check if mode matches
+        existing_mode = existing.get("translation_mode")
+        # If mode differs and we want to enforce re-translation, we skip this early return.
+        # But if mode matches, we return existing status.
+        if existing_mode == req.mode:
+            status = existing.get("status", "")
+            if status == "completed":
+                return TranslateResponse(
+                    success=True,
+                    paper_id=req.paper_id,
+                    message="翻译已完成",
+                )
+            if status in ("queued", "downloading", "translating", "uploading",
+                          "pending", "extracting"):
+                return TranslateResponse(
+                    success=True,
+                    celery_task_id=existing.get("celery_task_id"),
+                    paper_id=req.paper_id,
+                    message=f"翻译进行中 (状态: {status})",
+                )
 
     # Create initial DB record
     upsert_translation(req.paper_id, {

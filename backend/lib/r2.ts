@@ -3,7 +3,7 @@
  * 用于文件上传预签名 URL 生成
  */
 
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { HttpsProxyAgent } from 'https-proxy-agent';
@@ -93,4 +93,25 @@ export function generateFileKey(userId: string, filename: string): string {
     const timestamp = Date.now();
     const sanitizedFilename = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
     return `papers/${userId}/${timestamp}_${sanitizedFilename}`;
+}
+
+/**
+ * 删除 R2 中的文件
+ * @param key 文件在存储桶中的路径
+ */
+export async function deleteFile(key: string): Promise<void> {
+    validateR2Config();
+
+    const client = createR2Client();
+
+    try {
+        await client.send(new DeleteObjectCommand({
+            Bucket: R2_BUCKET_NAME,
+            Key: key,
+        }));
+        console.log(`R2 文件删除成功: ${key}`);
+    } catch (error) {
+        console.error(`R2 文件删除失败: ${key}`, error);
+        throw error;
+    }
 }

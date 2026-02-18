@@ -242,14 +242,14 @@ def translate_paper_task(
         })
 
         # Pick the best available output:
-        # prefer no-watermark > normal, prefer requested mode
+        # prefer no-watermark > normal, STRICTLY match requested mode covers
         target_path = None
-        for candidate_key in [
+        candidates = [
             f"no_watermark_{mode}",
             mode,
-            "no_watermark_dual" if mode != "dual" else "no_watermark_mono",
-            "dual" if mode != "dual" else "mono",
-        ]:
+        ]
+        
+        for candidate_key in candidates:
             candidate = output_paths.get(candidate_key)
             if candidate and Path(str(candidate)).exists():
                 target_path = Path(str(candidate))
@@ -257,7 +257,7 @@ def translate_paper_task(
 
         if not target_path:
             raise TranslationError(
-                f"翻译完成但未找到输出文件: {output_paths}"
+                f"翻译完成但未找到符合模式 '{mode}' 的输出文件: {output_paths}"
             )
 
         translated_pdf = target_path.read_bytes()

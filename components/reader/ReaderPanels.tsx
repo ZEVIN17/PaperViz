@@ -62,8 +62,8 @@ const TypewriterText: React.FC<{ quotes: string[] }> = ({ quotes }) => {
                 setOpacity(1);
                 setText('');
 
-                // 1. Typing Phase (2 seconds)
-                const stepTime = 2000 / quote.length;
+                // 1. Typing Phase (4 seconds 打字机效果)
+                const stepTime = 4000 / quote.length;
                 for (let i = 1; i <= quote.length; i++) {
                     if (isCancelled) return;
                     setText(quote.slice(0, i));
@@ -502,7 +502,6 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [retryCount, setRetryCount] = useState(0);
     const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
     // PDF 查看器状态（用于顶栏页码展示与同步）
     const [numPages, setNumPages] = useState(0);
     const [currentPage, setCurrentPage] = useState(1);
@@ -615,8 +614,9 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
         return () => stopPolling();
     }, [paperId]);
 
-    const handleStartTranslate = async () => {
+    const confirmTranslate = async () => {
         if (!paperId) return;
+
         isTranslatingRef.current = true;
         setStatus('queued');
         setErrorMsg(null);
@@ -650,7 +650,7 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
     const handleRetry = () => {
         setErrorMsg(null);
         setTranslatedPdfUrl('');
-        handleStartTranslate();
+        confirmTranslate();
     };
 
     const statusLabel: Record<string, string> = {
@@ -690,7 +690,6 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
 
     return (
         <div className="flex flex-col h-full min-w-0 bg-background-light relative">
-            {/* 顶栏 - Unified Toolbar Style */}
             {/* 顶栏 - Unified Toolbar Style */}
             <div className="px-6 py-3 flex items-center justify-between z-10 shrink-0 border-b border-gray-200 bg-[#f5f0e6] sticky top-0 h-[72px] shadow-sm">
                 <div className="flex items-center gap-4">
@@ -769,7 +768,7 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
                     <div className="flex justify-center p-8 text-gray-400">
                         <Icon name="sync" className="animate-spin mr-2" /> 检查翻译状态...
                     </div>
-                ) : (status === 'not_found' || status === 'cancelled') ? (
+                ) : (!isProcessing && status !== 'failed' && !(status === 'completed' && hasContent)) ? (
                     /* ========== 翻译引导卡片 ========== */
                     <div className="flex flex-col items-center justify-center h-full py-12 animate-fade-in-up overflow-auto">
                         <div className="bg-white rounded-2xl shadow-xl border border-primary/10 p-8 max-w-md w-full text-center">
@@ -778,11 +777,11 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
                             </div>
                             <h3 className="text-xl font-bold text-ink font-display mb-2">全文翻译</h3>
                             <p className="text-gray-500 font-sans text-sm leading-relaxed mb-6">
-                                使用 PDFMathTranslate 将论文翻译为中文，完美保留公式和排版。
+                                PaperViz将为您翻译为中文，同时完美保留公式和排版。
                             </p>
 
                             <button
-                                onClick={handleStartTranslate}
+                                onClick={() => confirmTranslate()}
                                 className="px-8 py-2.5 rounded-full bg-primary text-white text-sm font-bold shadow-tactile hover:bg-primary-dark transition-all active:translate-y-px font-sans flex items-center gap-2 mx-auto"
                             >
                                 <Icon name="g_translate" className="text-base" />
@@ -802,7 +801,7 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
                             <div className="absolute inset-3 rounded-full border-4 border-transparent border-b-primary/40 animate-spin" style={{ animationDuration: '1.5s', animationDirection: 'reverse' }} />
                             <div className="absolute inset-0 flex items-center justify-center">
                                 {progressPercent > 0 ? (
-                                    <span className="text-xl font-bold text-primary font-display">{progressPercent}%</span>
+                                    <span className="text-xl font-bold text-primary font-display">{Math.round(progressPercent)}%</span>
                                 ) : (
                                     <Icon name="g_translate" className="text-3xl text-primary" />
                                 )}
