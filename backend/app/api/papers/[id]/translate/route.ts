@@ -114,10 +114,9 @@ export async function POST(
             });
 
             if (!pyResp.ok) {
-                const errText = await pyResp.text();
-                console.error('Python 翻译服务调用失败:', errText);
+                console.error('Translation service call failed:', await pyResp.text());
                 return NextResponse.json(
-                    { error: '翻译服务暂时不可用，请稍后重试' },
+                    { error: 'AI 翻译服务暂时繁忙，请稍后重试' },
                     { status: 502, headers: corsHeaders }
                 );
             }
@@ -132,24 +131,18 @@ export async function POST(
 
         } catch (fetchErr: unknown) {
             const errMsg = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
-            console.error('无法连接 Python 翻译服务:', errMsg);
-            const isConnectionRefused =
-                errMsg.includes('ECONNREFUSED') ||
-                errMsg.includes('fetch failed') ||
-                errMsg.includes('Failed to fetch');
-            const hint = isConnectionRefused
-                ? `请确认：1) Python 服务已启动 (默认 http://localhost:8000)；2) 若使用 Celery，需同时启动 Redis 与 Celery Worker。环境变量 PYTHON_SERVICE_URL=${PYTHON_SERVICE_URL}`
-                : '请检查 PYTHON_SERVICE_URL 与网络连接后重试';
+            console.error('Failed to connect to translation service:', errMsg);
+
             return NextResponse.json(
-                { error: `翻译服务不可用。${hint}` },
+                { error: '无法连接到 AI 翻译服务，请联系管理员或稍后重试' },
                 { status: 503, headers: corsHeaders }
             );
         }
 
     } catch (error) {
-        console.error('翻译 API 内部错误:', error);
+        console.error('Translation API Internal Error:', error);
         return NextResponse.json(
-            { error: '服务器内部错误' },
+            { error: '服务内部错误，请重试' },
             { status: 500, headers: corsHeaders }
         );
     }

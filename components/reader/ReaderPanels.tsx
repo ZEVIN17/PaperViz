@@ -662,9 +662,9 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
 
     const statusHint: Record<string, string> = {
         queued: '翻译任务已加入队列，即将开始...',
-        downloading: '正在从服务器下载原始 PDF...',
-        translating: '正在使用 PDFMathTranslate 翻译全文...',
-        uploading: '翻译完成，正在上传结果...',
+        downloading: '正在准备原始文档...',
+        translating: '正在进行深度学术翻译，请稍候...',
+        uploading: '翻译完成，正在生成最终文档...',
     };
 
     const isProcessing = ['queued', 'downloading', 'translating', 'uploading'].includes(status);

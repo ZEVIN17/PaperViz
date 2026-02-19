@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { Document, Page, pdfjs } from 'react-pdf';
 import { Icon } from '../Icon';
 import { fetchHighlights, deleteHighlight, createHighlight } from '../../lib/api';
@@ -115,11 +115,21 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
     // 组合栏状态
     const [toolbar, setToolbar] = useState<{
         visible: boolean;
-        x: number;
-        y: number;
+        x: number;       // 选区中心 x（相对容器文档坐标）
+        y: number;       // 选区顶部 y（相对容器文档坐标）
         text: string;
         pageNumber: number;
-    }>({ visible: false, x: 0, y: 0, text: '', pageNumber: 1 });
+        selectionBottom: number; // 选区底部 y（相对容器文档坐标）
+    }>({ visible: false, x: 0, y: 0, text: '', pageNumber: 1, selectionBottom: 0 });
+    const toolbarRef = useRef<HTMLDivElement>(null);
+    // 工具栏经过边界约束后的最终渲染位置
+    const [toolbarPos, setToolbarPos] = useState<{
+        left: number;
+        top: number;
+        arrowLeft: number; // 箭头偏移量（px，相对于工具栏左侧）
+        showBelow: boolean; // 是否显示在选区下方
+        positioned: boolean; // 是否已完成定位计算
+    }>({ left: 0, top: 0, arrowLeft: 0, showBelow: false, positioned: false });
 
     // 复制成功提示
     const [copyToast, setCopyToast] = useState(false);
@@ -341,7 +351,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
         return currentPage; // 兜底：使用当前页码
     }, [currentPage]);
 
-    // ========== 计算组合栏位置（防溢出优化） ==========
+    // ========== 计算组合栏位置（返回选区坐标，边界约束在渲染后由 useEffect 处理） ==========
     const computeToolbarPosition = useCallback((range: Range) => {
         const container = containerRef.current;
         if (!container) return null;
@@ -349,32 +359,61 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
         const rect = range.getBoundingClientRect();
         const containerRect = container.getBoundingClientRect();
 
-        // 基础位置：选区中心上方
-        let x = rect.left - containerRect.left + container.scrollLeft + rect.width / 2;
-        let y = rect.top - containerRect.top + container.scrollTop - 12;
+        // 选区中心 x（相对于容器文档坐标）
+        const x = rect.left - containerRect.left + container.scrollLeft + rect.width / 2;
+        // 选区顶部 y （相对于容器文档坐标）
+        const y = rect.top - containerRect.top + container.scrollTop;
+        // 选区底部 y
+        const selectionBottom = rect.bottom - containerRect.top + container.scrollTop;
 
-        // 防溢出处理
-        const toolbarWidth = 200; // 预估工具栏宽度
-        const toolbarHeight = 50; // 预估工具栏高度
-        const containerWidth = container.clientWidth; // 使用 clientWidth 而不是 scrollWidth，确保在视口内
+        return { x, y, selectionBottom };
+    }, []);
 
-        // 左右边界限制
-        if (x - toolbarWidth / 2 < 10) x = toolbarWidth / 2 + 10;
-        if (x + toolbarWidth / 2 > containerWidth - 10) x = containerWidth - toolbarWidth / 2 - 10;
-
-        // 确保不超出 scrollWidth (防止无法点击)
-        if (x + toolbarWidth / 2 > container.scrollWidth - 10) x = container.scrollWidth - toolbarWidth / 2 - 10;
-
-
-        // 上下边界限制 (如果上方空间不足，显示在下方)
-        // 检查相对于视口的 top
-        const viewportTop = rect.top;
-        if (viewportTop < toolbarHeight + 20) { // 如果距离视口顶部太近
-            y = rect.bottom - containerRect.top + container.scrollTop + 12 + toolbarHeight;
+    // ========== 工具栏渲染后进行边界约束（基于实际测量尺寸，useLayoutEffect 确保在绘制前完成） ==========
+    useLayoutEffect(() => {
+        if (!toolbar.visible || !toolbarRef.current || !containerRef.current) {
+            if (!toolbar.visible) setToolbarPos(prev => ({ ...prev, positioned: false }));
+            return;
         }
 
-        return { x, y };
-    }, []);
+        const container = containerRef.current;
+        const tbEl = toolbarRef.current;
+        const tbWidth = tbEl.offsetWidth;
+        const tbHeight = tbEl.offsetHeight;
+        const containerWidth = container.clientWidth;
+        const scrollLeft = container.scrollLeft;
+        const MARGIN = 8; // 距边缘最小间距
+
+        // --- 水平位置：以选区中心为基准，居中对齐，但约束在可视区域内 ---
+        let idealLeft = toolbar.x - tbWidth / 2;
+        const viewportLeft = scrollLeft + MARGIN;
+        const viewportRight = scrollLeft + containerWidth - MARGIN;
+
+        // 约束到可视区域
+        if (idealLeft < viewportLeft) idealLeft = viewportLeft;
+        if (idealLeft + tbWidth > viewportRight) idealLeft = viewportRight - tbWidth;
+
+        // 箭头位置：指向选区中心点（相对于工具栏左边缘的偏移）
+        let arrowLeft = toolbar.x - idealLeft;
+        // 约束箭头在工具栏范围内（留 12px 边距避免溢出圆角）
+        arrowLeft = Math.max(12, Math.min(arrowLeft, tbWidth - 12));
+
+        // --- 垂直位置：优先显示在上方，直接计算最终 top（不依赖 CSS transform） ---
+        const selectionViewportTop = toolbar.y - container.scrollTop;
+        let showBelow = false;
+        let top: number;
+
+        if (selectionViewportTop < tbHeight + 20) {
+            // 上方空间不足，显示在选区下方（留 10px 间隔）
+            showBelow = true;
+            top = toolbar.selectionBottom + 10;
+        } else {
+            // 显示在选区上方：top = 选区顶部 - 间隔 - 工具栏高度
+            top = toolbar.y - 10 - tbHeight;
+        }
+
+        setToolbarPos({ left: idealLeft, top, arrowLeft, showBelow, positioned: true });
+    }, [toolbar.visible, toolbar.x, toolbar.y, toolbar.selectionBottom]);
 
     // ========== 监听文本选中（使用 mouseup 事件） ==========
     const handleMouseUp = useCallback((e: React.MouseEvent) => {
@@ -397,19 +436,19 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
             // 获取页码
             const pageNumber = getPageNumberFromSelection(selection);
 
-            // 计算位置（已修复滚动偏移）
+            // 计算位置
             const range = selection.getRangeAt(0);
             const pos = computeToolbarPosition(range);
+            if (!pos) return;
 
-            if (pos) {
-                setToolbar({
-                    visible: true,
-                    x: pos.x,
-                    y: pos.y,
-                    text: selectedText,
-                    pageNumber,
-                });
-            }
+            setToolbar({
+                visible: true,
+                x: pos.x,
+                y: pos.y,
+                selectionBottom: pos.selectionBottom,
+                text: selectedText,
+                pageNumber,
+            });
         });
     }, [getPageNumberFromSelection, computeToolbarPosition]);
 
@@ -593,81 +632,115 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
                         </Document>
                     )}
 
-                    {/* ========== 文本选中多功能组合栏 (Inside scroll container to move with selection) ========== */}
+                    {/* ========== 文本选中多功能组合栏 ========== */}
                     {toolbar.visible && (
                         <div
-                            className="pdf-selection-toolbar absolute z-50 animate-fade-in-up"
+                            ref={toolbarRef}
+                            className="pdf-selection-toolbar absolute z-50"
                             style={{
-                                left: `${toolbar.x}px`,
-                                top: `${toolbar.y}px`,
-                                transform: 'translate(-50%, -100%)',
+                                left: `${toolbarPos.left}px`,
+                                top: `${toolbarPos.top}px`,
+                                // 不使用 translateY(-100%)，top 已经是最终位置
+                                paddingBottom: toolbarPos.showBelow ? '0' : '6px',
+                                paddingTop: toolbarPos.showBelow ? '6px' : '0',
+                                // 定位计算完成前隐藏，避免闪烁
+                                opacity: toolbarPos.positioned ? 1 : 0,
+                                transition: 'opacity 0.15s ease-in-out',
                             }}
                         >
-                            <div className="flex items-center bg-gray-900/95 backdrop-blur-sm rounded-lg shadow-2xl border border-white/10 overflow-hidden">
-                                {/* 高亮按钮组：multiply 混合保证原文黑色字体清晰可读 */}
-                                <div className="flex items-center gap-1 border-r border-white/10 pr-1 mr-1">
+                            {/* 上方箭头（当工具栏在选区下方时显示） */}
+                            {toolbarPos.showBelow && (
+                                <div
+                                    className="absolute top-0 w-0 h-0 border-l-[5px] border-r-[5px] border-b-[6px] border-l-transparent border-r-transparent drop-shadow-sm"
+                                    style={{
+                                        borderBottomColor: '#f5f0e6',
+                                        left: `${toolbarPos.arrowLeft}px`,
+                                        transform: 'translateX(-50%)',
+                                    }}
+                                />
+                            )}
+
+                            <div
+                                className="flex items-center gap-0.5 p-1 rounded-xl shadow-lg border border-[#e5ddd0] backdrop-blur-sm"
+                                style={{ backgroundColor: '#f5f0e6' }}
+                            >
+                                {/* 高亮颜色 */}
+                                <div className="flex items-center gap-0.5 px-0.5">
                                     <button
                                         onClick={() => addAnnotation('highlight', '#ffeb3b')}
-                                        className="p-2.5 rounded hover:bg-white/15 text-white/90 hover:text-yellow-300 transition-colors"
+                                        className="w-6 h-6 rounded-md flex items-center justify-center transition-transform hover:scale-110 active:scale-95"
                                         title="高亮 (黄)"
                                     >
-                                        <div className="w-3 h-3 rounded-full bg-[#ffeb3b] border border-white/20 shadow-[0_0_4px_rgba(255,235,59,0.5)]"></div>
+                                        <div className="w-4 h-4 rounded-full bg-[#ffeb3b] border border-[#e0c840]/30 shadow-sm"></div>
                                     </button>
                                     <button
                                         onClick={() => addAnnotation('highlight', '#ff1744')}
-                                        className="p-2.5 rounded hover:bg-white/15 text-white/90 hover:text-red-400 transition-colors"
+                                        className="w-6 h-6 rounded-md flex items-center justify-center transition-transform hover:scale-110 active:scale-95"
                                         title="高亮 (红)"
                                     >
-                                        <div className="w-3 h-3 rounded-full bg-[#ff1744] border border-white/20 shadow-[0_0_4px_rgba(255,23,68,0.5)]"></div>
+                                        <div className="w-4 h-4 rounded-full bg-[#ff1744] border border-[#cc1236]/30 shadow-sm"></div>
                                     </button>
                                     <button
                                         onClick={() => addAnnotation('highlight', '#00e5ff')}
-                                        className="p-2.5 rounded hover:bg-white/15 text-white/90 hover:text-cyan-400 transition-colors"
+                                        className="w-6 h-6 rounded-md flex items-center justify-center transition-transform hover:scale-110 active:scale-95"
                                         title="高亮 (蓝)"
                                     >
-                                        <div className="w-3 h-3 rounded-full bg-[#00e5ff] border border-white/20 shadow-[0_0_4px_rgba(0,229,255,0.5)]"></div>
-                                    </button>
-                                    <button
-                                        onClick={() => addAnnotation('underline', '#ff1744')}
-                                        className="p-2.5 rounded hover:bg-white/15 text-white/90 hover:text-red-400 transition-colors"
-                                        title="下划线"
-                                    >
-                                        <Icon name="format_underlined" className="text-lg" />
+                                        <div className="w-4 h-4 rounded-full bg-[#00e5ff] border border-[#00b8cc]/30 shadow-sm"></div>
                                     </button>
                                 </div>
 
-                                {/* ❝ 引用 */}
-                                <button
-                                    onClick={handleQuote}
-                                    className="flex items-center gap-1.5 px-3 py-2.5 text-white/90 hover:bg-white/15 hover:text-white transition-colors text-xs font-bold font-sans whitespace-nowrap border-r border-white/10 cursor-pointer"
-                                    title="引用到笔记"
-                                >
-                                    <span className="text-sm">❝</span>
-                                    <span>引用</span>
-                                </button>
+                                {/* 分隔线 */}
+                                <div className="w-px h-3 bg-[#a0522d]/20 mx-0.5"></div>
 
-                                {/* 📋 复制 */}
-                                <button
-                                    onClick={handleCopy}
-                                    className="flex items-center gap-1.5 px-3 py-2.5 text-white/90 hover:bg-white/15 hover:text-white transition-colors text-xs font-bold font-sans whitespace-nowrap border-r border-white/10 cursor-pointer"
-                                    title="复制文字"
-                                >
-                                    <span className="text-sm">📋</span>
-                                    <span>复制</span>
-                                </button>
+                                {/* 工具按钮：下划线、引用、复制 */}
+                                <div className="flex items-center gap-0.5">
+                                    <button
+                                        onClick={() => addAnnotation('underline', '#ff1744')}
+                                        className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors text-[#5c4033] hover:bg-[#a0522d] hover:text-white"
+                                        title="下划线"
+                                    >
+                                        <Icon name="format_underlined" className="text-[18px]" />
+                                    </button>
+                                    <button
+                                        onClick={handleQuote}
+                                        className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors text-[#5c4033] hover:bg-[#a0522d] hover:text-white"
+                                        title="引用到笔记"
+                                    >
+                                        <Icon name="format_quote" className="text-[18px]" />
+                                    </button>
+                                    <button
+                                        onClick={handleCopy}
+                                        className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors text-[#5c4033] hover:bg-[#a0522d] hover:text-white"
+                                        title="复制"
+                                    >
+                                        <Icon name="content_copy" className="text-[16px]" />
+                                    </button>
+                                </div>
 
-                                {/* ✕ 关闭 */}
+                                {/* 分隔线 */}
+                                <div className="w-px h-3 bg-[#a0522d]/20 mx-0.5"></div>
+
+                                {/* 关闭 */}
                                 <button
                                     onClick={handleCloseToolbar}
-                                    className="flex items-center px-2.5 py-2.5 text-white/50 hover:bg-white/15 hover:text-white/80 transition-colors cursor-pointer"
+                                    className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors text-[#5c4033]/60 hover:bg-[#a0522d]/10 hover:text-[#a0522d]"
                                     title="关闭"
                                 >
-                                    <Icon name="close" className="text-[16px]" />
+                                    <Icon name="close" className="text-[18px]" />
                                 </button>
                             </div>
 
-                            {/* 底部三角箭头 */}
-                            <div className="absolute left-1/2 -translate-x-1/2 top-full w-0 h-0 border-l-[6px] border-r-[6px] border-t-[6px] border-l-transparent border-r-transparent border-t-gray-900/95"></div>
+                            {/* 下方箭头（当工具栏在选区上方时显示） */}
+                            {!toolbarPos.showBelow && (
+                                <div
+                                    className="absolute bottom-0 w-0 h-0 border-l-[5px] border-r-[5px] border-t-[6px] border-l-transparent border-r-transparent drop-shadow-sm"
+                                    style={{
+                                        borderTopColor: '#f5f0e6',
+                                        left: `${toolbarPos.arrowLeft}px`,
+                                        transform: 'translateX(-50%)',
+                                    }}
+                                />
+                            )}
                         </div>
                     )}
                 </div>

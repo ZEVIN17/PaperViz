@@ -1,5 +1,5 @@
 """
-Celery task: translate a PDF paper via PDFMathTranslate-next 2.0 Python API.
+Celery task: translate a PDF paper via internal translation service.
 
 Workflow
 --------
@@ -127,11 +127,12 @@ async def _run_translation(
             error_type = event.get("error_type", "UnknownError")
             details = event.get("details", "")
             logger.error(
-                f"[{paper_id}] pdf2zh error: {error_type}: {error_msg}"
+                f"[{paper_id}] Translation service error: {error_type}: {error_msg}"
             )
             if details:
                 logger.error(f"[{paper_id}] Details: {details[:500]}")
-            raise TranslationError(f"{error_type}: {error_msg}")
+            # Sanitize error for user
+            raise TranslationError(f"翻译引擎错误: {error_msg}")
 
         elif etype == "finish":
             result = event["translate_result"]
@@ -257,7 +258,7 @@ def translate_paper_task(
 
         if not target_path:
             raise TranslationError(
-                f"翻译完成但未找到符合模式 '{mode}' 的输出文件: {output_paths}"
+                f"翻译完成但未生成目标文件 (mode={mode})"
             )
 
         translated_pdf = target_path.read_bytes()

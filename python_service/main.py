@@ -51,7 +51,7 @@ limiter = Limiter(key_func=get_remote_address)
 app = FastAPI(
     title="PaperViz Translation Service",
     version="8.0.0",
-    description="PDF translation orchestrator powered by PDFMathTranslate-next 2.0",
+    description="PDF translation orchestrator",
 )
 app.state.limiter = limiter
 
