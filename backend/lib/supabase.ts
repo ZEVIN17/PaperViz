@@ -1,11 +1,14 @@
 /**
- * Supabase 客户端配置
+ * Supabase 客户端配置（后端）
  * 提供服务端和客户端两种客户端实例
  * 支持通过代理访问海外 Supabase 实例
+ *
+ * 统一通过 lib/env.ts 读取环境变量
  */
 
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { HttpsProxyAgent } from 'https-proxy-agent';
+import { env } from './env';
 
 // 代理配置：为 Supabase 的 HTTP 请求提供代理支持
 const proxyUrl = process.env.HTTPS_PROXY || process.env.HTTP_PROXY;
@@ -23,27 +26,13 @@ if (proxyUrl) {
 }
 
 /**
- * 获取并验证 Supabase 配置
- */
-function getSupabaseConfig() {
-    const url = process.env.SUPABASE_URL;
-    if (!url) {
-        throw new Error('缺少环境变量: SUPABASE_URL');
-    }
-    return { url };
-}
-
-/**
  * 客户端 Supabase 实例（使用匿名密钥）
  * 用于客户端请求，遵循 RLS 策略
  */
 export function createSupabaseClient(): SupabaseClient {
-    const { url } = getSupabaseConfig();
-    const anonKey = process.env.SUPABASE_ANON_KEY;
+    const url = env.supabaseUrl();
+    const anonKey = env.supabaseAnonKey();
 
-    if (!anonKey) {
-        throw new Error('缺少环境变量: SUPABASE_ANON_KEY');
-    }
     return createClient(url, anonKey, {
         ...(proxyFetchFn ? { global: { fetch: proxyFetchFn } } : {}),
     });
@@ -55,12 +44,9 @@ export function createSupabaseClient(): SupabaseClient {
  * 请谨慎使用，仅在必要时调用
  */
 export function createSupabaseAdmin(): SupabaseClient {
-    const { url } = getSupabaseConfig();
-    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const url = env.supabaseUrl();
+    const serviceRoleKey = env.supabaseServiceRoleKey();
 
-    if (!serviceRoleKey) {
-        throw new Error('缺少环境变量: SUPABASE_SERVICE_ROLE_KEY');
-    }
     return createClient(url, serviceRoleKey, {
         auth: {
             autoRefreshToken: false,

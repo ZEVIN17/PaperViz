@@ -1,7 +1,11 @@
 /**
  * PaperViz 前端 API 客户端
  * 统一管理所有后端 API 调用
+ * 
+ * 所有请求自动携带 Supabase JWT Token（Authorization: Bearer）
  */
+
+import { supabase } from './supabase';
 
 // 后端 API 基础 URL
 const API_BASE = (import.meta as any).env.VITE_API_BASE_URL || 'http://localhost:3001';
@@ -12,18 +16,39 @@ function isValidUUID(id: string | undefined | null): boolean {
     return !!id && UUID_REGEX.test(id);
 }
 
-// 通用请求封装
+/**
+ * 获取当前用户的 Supabase JWT access_token
+ * 用于后端 API 鉴权（middleware 校验）
+ */
+async function getAuthToken(): Promise<string | null> {
+    try {
+        const { data: { session } } = await supabase.auth.getSession();
+        return session?.access_token ?? null;
+    } catch {
+        return null;
+    }
+}
+
+// 通用请求封装（自动携带 JWT Token）
 async function apiRequest<T>(
     path: string,
     options: RequestInit = {}
 ): Promise<T> {
     const url = `${API_BASE}${path}`;
+
+    // 自动获取 JWT Token 并携带到请求头
+    const token = await getAuthToken();
+    const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        ...(options.headers as Record<string, string> || {}),
+    };
+    if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+    }
+
     const response = await fetch(url, {
         ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...options.headers,
-        },
+        headers,
     });
 
     if (!response.ok) {
@@ -269,9 +294,17 @@ export async function uploadPaper(params: {
         formData.append('projectId', projectId);
     }
 
+    // 获取 JWT Token 用于鉴权
+    const token = await getAuthToken();
+    const uploadHeaders: Record<string, string> = {};
+    if (token) {
+        uploadHeaders['Authorization'] = `Bearer ${token}`;
+    }
+
     const uploadRes = await fetch(`${API_BASE}/api/upload/file`, {
         method: 'POST',
         body: formData,
+        headers: uploadHeaders,
         // 注意：FormData 不设置 Content-Type，让浏览器自动添加 boundary
     });
 
@@ -423,9 +456,16 @@ export async function chatWithPaper(params: {
     history?: { role: 'user' | 'assistant'; content: string }[];
 }): Promise<Response> {
     const url = `${API_BASE}/api/chat`;
+    const token = await getAuthToken();
+    const chatHeaders: Record<string, string> = {
+        'Content-Type': 'application/json',
+    };
+    if (token) {
+        chatHeaders['Authorization'] = `Bearer ${token}`;
+    }
     return fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: chatHeaders,
         body: JSON.stringify(params),
     });
 }

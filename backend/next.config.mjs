@@ -7,11 +7,10 @@ const nextConfig = {
         },
     },
 
-    // 环境变量验证
+    // 环境变量注入（仅非敏感变量，禁止注入 SERVICE_ROLE_KEY 等密钥）
     env: {
         SUPABASE_URL: process.env.SUPABASE_URL,
         SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY,
-        SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
     },
 
     // CORS 配置（允许前端访问）

@@ -6,16 +6,20 @@
  * 1. 从 Supabase 获取论文的 full_text
  * 2. 调用 Qwen-Plus API
  * 3. 使用流式响应返回结果
+ *
+ * AI 密钥通过 lib/env.ts 统一读取（LLM_API_KEY → 对话功能专用）
  */
 
 import { NextRequest } from 'next/server';
 import OpenAI from 'openai';
 import { createSupabaseAdmin } from '@/lib/supabase';
+import { env } from '@/lib/env';
 
 // DashScope/LLM API 配置（兼容 OpenAI SDK）
+// 使用 env.ts 统一读取，支持 LLM_API_KEY 和 DASHSCOPE_API_KEY 回退
 const dashscopeClient = new OpenAI({
-    apiKey: process.env.LLM_API_KEY || process.env.DASHSCOPE_API_KEY,
-    baseURL: process.env.LLM_BASE_URL || 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    apiKey: env.llmApiKey(),
+    baseURL: env.llmBaseUrl(),
 });
 
 // 请求体类型定义
@@ -103,9 +107,9 @@ export async function POST(request: NextRequest) {
         // 添加当前问题
         messages.push({ role: 'user', content: body.question });
 
-        // 调用 LLM API（流式）
+        // 调用 LLM API（流式），使用 env.ts 统一读取模型名
         const stream = await dashscopeClient.chat.completions.create({
-            model: process.env.LLM_MODEL || 'qwen-plus',
+            model: env.llmModel(),
             messages,
             stream: true,
             max_tokens: 4096,
@@ -153,4 +157,3 @@ export async function POST(request: NextRequest) {
         );
     }
 }
-

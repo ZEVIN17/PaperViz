@@ -1,16 +1,14 @@
 /**
  * Supabase 客户端配置（前端）
+ * 使用 lib/env.ts 统一读取环境变量，确保变量校验一致
  */
 
 import { createClient } from '@supabase/supabase-js';
+import { env } from './env';
 
-// 从环境变量获取配置
-const supabaseUrl = (import.meta as any).env.VITE_SUPABASE_URL as string;
-const supabaseAnonKey = (import.meta as any).env.VITE_SUPABASE_ANON_KEY as string;
-
-if (!supabaseUrl || !supabaseAnonKey) {
-    throw new Error('Supabase 环境变量未配置');
-}
+// 通过统一封装读取，确保变量校验与友好报错
+const supabaseUrl = env.supabaseUrl();
+const supabaseAnonKey = env.supabaseAnonKey();
 
 // 创建 Supabase 客户端实例
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {

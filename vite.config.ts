@@ -10,10 +10,8 @@ export default defineConfig(({ mode }) => {
       host: '0.0.0.0',
     },
     plugins: [react()],
-    define: {
-      'process.env.API_KEY': JSON.stringify(env.GEMINI_API_KEY),
-      'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY)
-    },
+    // 注意：禁止在 define 中注入任何 API 密钥，会暴露到前端代码中
+    define: {},
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

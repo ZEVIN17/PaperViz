@@ -1,32 +1,55 @@
 """
 PaperViz Translation Service — Configuration
 All settings loaded from environment variables.
+
+环境文件加载规则:
+1. 根据 APP_ENV 环境变量决定加载 .env.development 或 .env.production
+2. 如果 APP_ENV 未设置，默认为 development
+3. 搜索路径：当前目录 → 项目根目录 → backend 目录
 """
 
 import os
+import sys
 from pathlib import Path
 from dotenv import load_dotenv
 
-# Resolve .env from multiple locations (first match wins).
-# In Docker: /app/.env (mounted or built-in)
-# Locally:   python_service/.env → project root .env → backend/.env
+# ── 确定当前环境 ────────────────────────────────────────
+APP_ENV = os.getenv("APP_ENV", "development")
+
+# ── 解析 .env 文件路径 ─────────────────────────────────
 _this_dir = Path(__file__).resolve().parent
 _project_root = _this_dir.parent
 
-# Load base .env first, then .env.local to override (same as Next.js convention)
+# 根据 APP_ENV 确定要加载的 .env 文件名
+_env_filename = f".env.{APP_ENV}"
+
+# 搜索路径（按优先级）
+_search_dirs = [_this_dir, _project_root, _project_root / "backend"]
 _loaded = False
-for _base in [_this_dir, _project_root, _project_root / "backend"]:
-    _env_file = _base / ".env"
-    _env_local = _base / ".env.local"
+
+for _base in _search_dirs:
+    _env_file = _base / _env_filename
     if _env_file.is_file():
         load_dotenv(_env_file, override=True)
         _loaded = True
-    if _env_local.is_file():
-        load_dotenv(_env_local, override=True)   # .env.local wins
-        _loaded = True
+        print(f"[PaperViz Config] 已加载环境文件: {_env_file} (APP_ENV={APP_ENV})")
+        break
+
+# 兜底：尝试加载 .env 和 .env.local
+if not _loaded:
+    for _base in _search_dirs:
+        _env_file = _base / ".env"
+        _env_local = _base / ".env.local"
+        if _env_file.is_file():
+            load_dotenv(_env_file, override=True)
+            _loaded = True
+        if _env_local.is_file():
+            load_dotenv(_env_local, override=True)
+            _loaded = True
 
 if not _loaded:
     load_dotenv()
+    print("[PaperViz Config] 警告: 未找到任何 .env 文件，使用系统环境变量", file=sys.stderr)
 
 # ── Supabase ──────────────────────────────────────────────
 SUPABASE_URL = os.getenv("SUPABASE_URL", "")
@@ -52,6 +75,6 @@ TRANSLATE_MAX_FILE_SIZE = int(os.getenv("TRANSLATE_MAX_FILE_SIZE", str(50 * 1024
 TRANSLATE_MAX_PAGES = int(os.getenv("TRANSLATE_MAX_PAGES", "100"))
 TRANSLATE_TASK_TIMEOUT = int(os.getenv("TRANSLATE_TASK_TIMEOUT", "1800"))
 
-# ── LLM / DashScope (passed to pdf2zh container via env) ─
+# ── AI - 翻译功能（DashScope API）────────────────────────
 DASHSCOPE_API_KEY = os.getenv("DASHSCOPE_API_KEY", "")
 LLM_TRANSLATE_MODEL = os.getenv("LLM_TRANSLATE_MODEL", "qwen-flash")

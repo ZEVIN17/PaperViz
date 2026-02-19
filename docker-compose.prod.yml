@@ -1,0 +1,22 @@
+# ============================================
+# PaperViz 生产环境 Docker Compose 覆盖
+# 使用: docker-compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# 严格绑定 .env.production，禁止混用测试配置
+# ============================================
+
+services:
+  backend:
+    env_file:
+      - .env.production
+    environment:
+      - NODE_ENV=production
+      - APP_ENV=production
+      - PYTHON_SERVICE_URL=http://python-service:8000
+
+  python-service:
+    env_file:
+      - .env.production
+    environment:
+      - APP_ENV=production
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/1

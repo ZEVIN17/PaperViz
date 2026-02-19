@@ -12,12 +12,18 @@ dist
 dist-ssr
 *.local
 
-# 环境变量文件（包含敏感信息）
+# ============================================
+# 环境变量文件（包含敏感密钥，严禁提交到 Git）
+# ============================================
 .env
 .env.*
 !.env.example
 python_service/.env
-backend/.env*
+python_service/.env.*
+!python_service/.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
 
 # Python
 __pycache__/
