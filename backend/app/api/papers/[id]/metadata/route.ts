@@ -14,6 +14,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase';
+import { getUserId } from '@/lib/auth';
 
 const corsHeaders = {
     'Access-Control-Allow-Origin': '*',
@@ -32,7 +33,26 @@ export async function GET(
         const sections = searchParams.get('sections');
         const summaryOnly = searchParams.get('summaryOnly') === 'true';
 
+        // 从 JWT 获取真实用户 ID 并校验论文归属
+        const [userId, authError] = getUserId(request);
+        if (authError) return authError;
+
         const supabase = createSupabaseAdmin();
+
+        // 先校验论文归属
+        const { data: paper, error: paperErr } = await supabase
+            .from('papers')
+            .select('id')
+            .eq('id', paperId)
+            .eq('user_id', userId)
+            .single();
+
+        if (paperErr || !paper) {
+            return NextResponse.json(
+                { error: '论文不存在或无权访问' },
+                { status: 404 }
+            );
+        }
 
         // 确定查询字段：summaryOnly 时不返回 content 全文，节省带宽
         const selectFields = summaryOnly

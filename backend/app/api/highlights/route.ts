@@ -1,15 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase';
+import { getUserId } from '@/lib/auth';
 
 export async function GET(request: NextRequest) {
     try {
+        // 从 JWT 获取真实用户 ID
+        const [userId, authError] = getUserId(request);
+        if (authError) return authError;
+
         const { searchParams } = new URL(request.url);
         const paperId = searchParams.get('paperId');
-        const userId = searchParams.get('userId');
         const source = searchParams.get('source'); // 'original' or 'translated'
 
-        if (!paperId || !userId) {
-            return NextResponse.json({ error: 'Missing paperId or userId' }, { status: 400 });
+        if (!paperId) {
+            return NextResponse.json({ error: 'Missing paperId' }, { status: 400 });
         }
 
         const supabase = createSupabaseAdmin();
@@ -41,13 +45,14 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
     try {
         const body = await request.json();
-        // positionData should be sent as position_data in body or mapped
-        // Frontend likely sends camelCase, backend maps to snake_case if needed.
-        // Or frontend sends snake_case?
-        // Let's assume frontend sends camelCase and we map it here.
-        const { userId, paperId, content, positionData, color, annotation, source } = body;
 
-        if (!userId || !paperId || !positionData) {
+        // 从 JWT 获取真实用户 ID
+        const [userId, authError] = getUserId(request);
+        if (authError) return authError;
+
+        const { paperId, content, positionData, color, annotation, source } = body;
+
+        if (!paperId || !positionData) {
             return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
         }
 

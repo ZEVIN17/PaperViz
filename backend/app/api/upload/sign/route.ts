@@ -11,6 +11,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase';
 import { generatePresignedUploadUrl, generateFileKey } from '@/lib/r2';
+import { getUserId } from '@/lib/auth';
 
 // 请求体类型定义
 interface SignUploadRequest {
@@ -29,13 +30,17 @@ interface SignUploadResponse {
 
 export async function POST(request: NextRequest) {
     try {
+        // 从 JWT 获取真实用户 ID（不信任前端传入的 userId）
+        const [userId, authError] = getUserId(request);
+        if (authError) return authError;
+
         // 解析请求体
         const body: SignUploadRequest = await request.json();
 
         // 参数验证
-        if (!body.filename || !body.contentType || !body.userId) {
+        if (!body.filename || !body.contentType) {
             return NextResponse.json(
-                { error: '缺少必要参数: filename, contentType, userId' },
+                { error: '缺少必要参数: filename, contentType' },
                 { status: 400 }
             );
         }
@@ -48,8 +53,8 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        // 生成文件存储路径
-        const fileKey = generateFileKey(body.userId, body.filename);
+        // 生成文件存储路径（使用 JWT 中的 userId）
+        const fileKey = generateFileKey(userId, body.filename);
 
         // 生成预签名上传 URL
         const { uploadUrl, publicUrl } = await generatePresignedUploadUrl(
@@ -67,7 +72,7 @@ export async function POST(request: NextRequest) {
         const { data: paper, error: dbError } = await supabase
             .from('papers')
             .insert({
-                user_id: body.userId,
+                user_id: userId,
                 project_id: validProjectId,
                 file_url: publicUrl,
                 filename: body.filename,

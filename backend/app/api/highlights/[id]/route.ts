@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase';
+import { getUserId } from '@/lib/auth';
 
 export async function DELETE(
     request: NextRequest,
@@ -7,18 +8,19 @@ export async function DELETE(
 ) {
     try {
         const id = params.id;
-        const { searchParams } = new URL(request.url);
-        const userId = searchParams.get('userId');
+
+        // 从 JWT 获取真实用户 ID
+        const [userId, authError] = getUserId(request);
+        if (authError) return authError;
 
         const supabase = createSupabaseAdmin();
 
-        // 构建删除查询 — 必须同时匹配 id 和 user_id 以防越权
-        let query = supabase.from('highlights').delete().eq('id', id);
-        if (userId) {
-            query = query.eq('user_id', userId);
-        }
-
-        const { error, count } = await query;
+        // 强制使用 x-user-id 做归属校验
+        const { error } = await supabase
+            .from('highlights')
+            .delete()
+            .eq('id', id)
+            .eq('user_id', userId);
 
         if (error) {
             console.error('删除高亮失败:', error);

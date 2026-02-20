@@ -11,6 +11,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase';
+import { getUserId } from '@/lib/auth';
 
 const PYTHON_SERVICE_URL = process.env.PYTHON_SERVICE_URL || 'http://localhost:8000';
 
@@ -36,6 +37,10 @@ export async function POST(
             );
         }
 
+        // 从 JWT 获取真实用户 ID
+        const [userId, authError] = getUserId(request);
+        if (authError) return authError;
+
         // 解析请求体（仅支持翻译为中文 mono，不再提供双语对照）
         let mode = 'mono';
         try {
@@ -49,16 +54,17 @@ export async function POST(
 
         const supabase = createSupabaseAdmin();
 
-        // 获取论文信息
+        // 获取论文信息（加入 user_id 归属校验）
         const { data: paper, error: paperErr } = await supabase
             .from('papers')
             .select('id, file_url, filename, status')
             .eq('id', paperId)
+            .eq('user_id', userId)
             .single();
 
         if (paperErr || !paper) {
             return NextResponse.json(
-                { error: '论文不存在' },
+                { error: '论文不存在或无权访问' },
                 { status: 404, headers: corsHeaders }
             );
         }
@@ -157,7 +163,26 @@ export async function GET(
 ) {
     try {
         const paperId = params.id;
+
+        // 从 JWT 获取真实用户 ID
+        const [userId, authError] = getUserId(request);
+        if (authError) return authError;
+
         const supabase = createSupabaseAdmin();
+
+        // 先校验论文归属
+        const { data: paper, error: paperErr } = await supabase
+            .from('papers')
+            .select('id')
+            .eq('id', paperId)
+            .eq('user_id', userId)
+            .single();
+
+        if (paperErr || !paper) {
+            return NextResponse.json({
+                error: '论文不存在或无权访问',
+            }, { status: 404, headers: corsHeaders });
+        }
 
         const { data, error } = await supabase
             .from('paper_translations')

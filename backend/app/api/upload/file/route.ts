@@ -13,24 +13,28 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase';
-import { createR2Client, generateFileKey } from '@/lib/r2';
+import { createR2Client, generateFileKey, deleteFile } from '@/lib/r2';
 import { PutObjectCommand } from '@aws-sdk/client-s3';
+import { getUserId } from '@/lib/auth';
 
 // 最大文件大小：50MB
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
 
 export async function POST(request: NextRequest) {
     try {
+        // 从 JWT 获取真实用户 ID（不信任前端传入的 userId）
+        const [userId, authError] = getUserId(request);
+        if (authError) return authError;
+
         // 解析 FormData
         const formData = await request.formData();
         const file = formData.get('file') as File | null;
-        const userId = formData.get('userId') as string | null;
         const projectId = formData.get('projectId') as string | null;
 
         // 参数验证
-        if (!file || !userId) {
+        if (!file) {
             return NextResponse.json(
-                { error: '缺少必要参数: file, userId' },
+                { error: '缺少必要参数: file' },
                 { status: 400 }
             );
         }
@@ -94,6 +98,13 @@ export async function POST(request: NextRequest) {
 
         if (dbError) {
             console.error('数据库错误:', dbError);
+            // 回滚：删除已上传到 R2 的文件，避免孤儿文件
+            try {
+                await deleteFile(fileKey);
+                console.log('回滚：已删除 R2 文件', fileKey);
+            } catch (rollbackErr) {
+                console.error('回滚删除 R2 文件失败:', rollbackErr);
+            }
             return NextResponse.json(
                 { error: '创建论文记录失败' },
                 { status: 500 }

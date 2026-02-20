@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase';
+import { getUserId } from '@/lib/auth';
 
 // PATCH: 更新项目信息
 export async function PATCH(
@@ -9,6 +10,10 @@ export async function PATCH(
     try {
         const projectId = params.id;
         const body = await request.json();
+
+        // 从 JWT 获取真实用户 ID
+        const [userId, authError] = getUserId(request);
+        if (authError) return authError;
 
         // 只允许更新部分字段
         const updateData: Record<string, unknown> = {};
@@ -22,13 +27,14 @@ export async function PATCH(
 
         const supabase = createSupabaseAdmin();
 
-        // 构建更新查询 — 同时匹配 id 和 user_id 以防越权
-        let query = supabase.from('projects').update(updateData).eq('id', projectId);
-        if (body.userId) {
-            query = query.eq('user_id', body.userId);
-        }
-
-        const { data: project, error } = await query.select().single();
+        // 强制使用 x-user-id 做归属校验
+        const { data: project, error } = await supabase
+            .from('projects')
+            .update(updateData)
+            .eq('id', projectId)
+            .eq('user_id', userId)
+            .select()
+            .single();
 
         if (error) {
             console.error('更新项目失败:', error);
@@ -49,18 +55,19 @@ export async function DELETE(
 ) {
     try {
         const projectId = params.id;
-        const { searchParams } = new URL(request.url);
-        const userId = searchParams.get('userId');
+
+        // 从 JWT 获取真实用户 ID
+        const [userId, authError] = getUserId(request);
+        if (authError) return authError;
 
         const supabase = createSupabaseAdmin();
 
-        // 构建删除查询 — 同时匹配 id 和 user_id 以防越权
-        let query = supabase.from('projects').delete().eq('id', projectId);
-        if (userId) {
-            query = query.eq('user_id', userId);
-        }
-
-        const { error } = await query;
+        // 强制使用 x-user-id 做归属校验
+        const { error } = await supabase
+            .from('projects')
+            .delete()
+            .eq('id', projectId)
+            .eq('user_id', userId);
 
         if (error) {
             console.error('删除项目失败:', error);

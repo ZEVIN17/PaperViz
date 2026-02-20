@@ -14,6 +14,7 @@ import { NextRequest } from 'next/server';
 import OpenAI from 'openai';
 import { createSupabaseAdmin } from '@/lib/supabase';
 import { env } from '@/lib/env';
+import { getUserId } from '@/lib/auth';
 
 // DashScope/LLM API 配置（兼容 OpenAI SDK）
 // 使用 env.ts 统一读取，支持 LLM_API_KEY 和 DASHSCOPE_API_KEY 回退
@@ -46,6 +47,15 @@ export async function POST(request: NextRequest) {
         // 解析请求体
         const body: ChatRequest = await request.json();
 
+        // 从 JWT 获取真实用户 ID
+        const [userId, authError] = getUserId(request);
+        if (authError) {
+            return new Response(
+                JSON.stringify({ error: '未授权访问' }),
+                { status: 401, headers: { 'Content-Type': 'application/json' } }
+            );
+        }
+
         // 参数验证
         if (!body.question || !body.paperId) {
             return new Response(
@@ -54,17 +64,18 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        // 从数据库获取论文内容
+        // 从数据库获取论文内容（加入 user_id 归属校验，防止越权读取他人论文全文）
         const supabase = createSupabaseAdmin();
         const { data: paper, error: dbError } = await supabase
             .from('papers')
             .select('full_text, status')
             .eq('id', body.paperId)
+            .eq('user_id', userId)
             .single();
 
         if (dbError || !paper) {
             return new Response(
-                JSON.stringify({ error: '论文不存在' }),
+                JSON.stringify({ error: '论文不存在或无权访问' }),
                 { status: 404, headers: { 'Content-Type': 'application/json' } }
             );
         }

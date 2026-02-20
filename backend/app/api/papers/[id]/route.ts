@@ -14,6 +14,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase';
 import { deleteFile } from '@/lib/r2';
+import { getUserId } from '@/lib/auth';
 
 
 // GET: 获取论文详情
@@ -26,18 +27,23 @@ export async function GET(
         const { searchParams } = new URL(request.url);
         const includeMetadata = searchParams.get('includeMetadata') === 'true';
 
+        // 从 JWT 获取真实用户 ID
+        const [userId, authError] = getUserId(request);
+        if (authError) return authError;
+
         const supabase = createSupabaseAdmin();
 
-        // 查询论文基础信息
+        // 查询论文基础信息（加入 user_id 归属校验）
         const { data: paper, error } = await supabase
             .from('papers')
             .select('*')
             .eq('id', paperId)
+            .eq('user_id', userId)
             .single();
 
         if (error || !paper) {
             return NextResponse.json(
-                { error: '论文不存在' },
+                { error: '论文不存在或无权访问' },
                 { status: 404 }
             );
         }
@@ -87,6 +93,10 @@ export async function PATCH(
         const paperId = params.id;
         const body = await request.json();
 
+        // 从 JWT 获取真实用户 ID
+        const [userId, authError] = getUserId(request);
+        if (authError) return authError;
+
         const supabase = createSupabaseAdmin();
 
         // 允许更新的字段白名单
@@ -113,14 +123,14 @@ export async function PATCH(
             .from('papers')
             .update(updateData)
             .eq('id', paperId)
+            .eq('user_id', userId)
             .select('*')
             .single();
 
-        if (error) {
-            console.error('更新论文失败:', error);
+        if (error || !paper) {
             return NextResponse.json(
-                { error: '更新论文失败' },
-                { status: 500 }
+                { error: '更新论文失败或无权操作' },
+                { status: error ? 500 : 404 }
             );
         }
 
@@ -145,26 +155,32 @@ export async function DELETE(
         const { searchParams } = new URL(request.url);
         const permanent = searchParams.get('permanent') === 'true';
 
+        // 从 JWT 获取真实用户 ID
+        const [userId, authError] = getUserId(request);
+        if (authError) return authError;
+
         const supabase = createSupabaseAdmin();
 
         if (permanent) {
             // 永久删除（级联删除关联的 metadata、figures、chats、highlights、notes）
-            // 1. 获取论文 file_url 以便删除 R2 文件
+            // 1. 获取论文 file_url 以便删除 R2 文件（加入 user_id 归属校验）
             const { data: paperToDelete, error: fetchError } = await supabase
                 .from('papers')
                 .select('file_url')
                 .eq('id', paperId)
+                .eq('user_id', userId)
                 .single();
 
-            if (fetchError) {
-                console.error('获取待删除论文信息失败:', fetchError);
-                // 继续尝试删除数据库记录，防止因文件丢失导致无法删除记录
-            } else if (paperToDelete?.file_url) {
+            if (fetchError || !paperToDelete) {
+                return NextResponse.json(
+                    { error: '论文不存在或无权删除' },
+                    { status: 404 }
+                );
+            }
+
+            // 删除原文 PDF 的 R2 文件
+            if (paperToDelete.file_url) {
                 try {
-                    // 解析 file_url 获取 key
-                    // 假设 file_url 格式为: https://.../papers/userId/filename
-                    // 或者自定义域名: https://custom.com/papers/userId/filename
-                    // 简单策略：提取 'papers/' 之后的部分
                     const fileUrl = paperToDelete.file_url;
                     const keyIndex = fileUrl.indexOf('papers/');
                     if (keyIndex !== -1) {
@@ -175,14 +191,41 @@ export async function DELETE(
                     }
                 } catch (r2Error) {
                     console.error('删除 R2 文件失败:', r2Error);
-                    // 不阻断数据库删除，但记录错误
                 }
+            }
+
+            // 删除翻译 PDF 的 R2 文件（防止孤儿文件）
+            try {
+                const { data: translation } = await supabase
+                    .from('paper_translations')
+                    .select('translated_pdf_url, immersive_pdf_url')
+                    .eq('paper_id', paperId)
+                    .single();
+
+                if (translation) {
+                    const urlsToDelete = [
+                        translation.translated_pdf_url,
+                        translation.immersive_pdf_url,
+                    ].filter(Boolean);
+
+                    for (const url of urlsToDelete) {
+                        const keyIndex = url.indexOf('papers/');
+                        if (keyIndex !== -1) {
+                            const key = url.substring(keyIndex);
+                            await deleteFile(key);
+                            console.log('已删除翻译 PDF R2 文件:', key);
+                        }
+                    }
+                }
+            } catch (transErr) {
+                console.error('删除翻译 PDF R2 文件失败:', transErr);
             }
 
             const { error } = await supabase
                 .from('papers')
                 .delete()
-                .eq('id', paperId);
+                .eq('id', paperId)
+                .eq('user_id', userId);
 
             if (error) {
                 console.error('永久删除论文失败:', error);
@@ -196,7 +239,8 @@ export async function DELETE(
             const { error } = await supabase
                 .from('papers')
                 .update({ deleted_at: new Date().toISOString() })
-                .eq('id', paperId);
+                .eq('id', paperId)
+                .eq('user_id', userId);
 
             if (error) {
                 console.error('软删除论文失败:', error);

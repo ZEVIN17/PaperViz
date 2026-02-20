@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase';
+import { getUserId } from '@/lib/auth';
 
 // PATCH: 更新笔记内容
 export async function PATCH(
@@ -9,7 +10,11 @@ export async function PATCH(
     try {
         const id = params.id;
         const body = await request.json();
-        const { content, userId } = body;
+        const { content } = body;
+
+        // 从 JWT 获取真实用户 ID
+        const [userId, authError] = getUserId(request);
+        if (authError) return authError;
 
         // 允许空内容（新建空笔记后立刻保存的场景）
         if (content === undefined || content === null) {
@@ -18,17 +23,14 @@ export async function PATCH(
 
         const supabase = createSupabaseAdmin();
 
-        // 构建更新查询 — 同时匹配 id 和 user_id 以防越权
-        let query = supabase
+        // 强制使用 x-user-id 做归属校验
+        const { data: note, error } = await supabase
             .from('notes')
             .update({ content, updated_at: new Date().toISOString() })
-            .eq('id', id);
-
-        if (userId) {
-            query = query.eq('user_id', userId);
-        }
-
-        const { data: note, error } = await query.select().single();
+            .eq('id', id)
+            .eq('user_id', userId)
+            .select()
+            .single();
 
         if (error) {
             console.error('更新笔记失败:', error);
@@ -49,18 +51,19 @@ export async function DELETE(
 ) {
     try {
         const id = params.id;
-        const { searchParams } = new URL(request.url);
-        const userId = searchParams.get('userId');
+
+        // 从 JWT 获取真实用户 ID
+        const [userId, authError] = getUserId(request);
+        if (authError) return authError;
 
         const supabase = createSupabaseAdmin();
 
-        // 构建删除查询 — 同时匹配 id 和 user_id 以防越权
-        let query = supabase.from('notes').delete().eq('id', id);
-        if (userId) {
-            query = query.eq('user_id', userId);
-        }
-
-        const { error } = await query;
+        // 强制使用 x-user-id 做归属校验
+        const { error } = await supabase
+            .from('notes')
+            .delete()
+            .eq('id', id)
+            .eq('user_id', userId);
 
         if (error) {
             console.error('删除笔记失败:', error);

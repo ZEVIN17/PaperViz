@@ -10,9 +10,10 @@ import { jwtVerify, importJWK } from 'jose';
 import type { KeyLike } from 'jose';
 
 /** 不需要鉴权的接口 */
-function isPublicPath(pathname: string): boolean {
+function isPublicPath(pathname: string, method: string): boolean {
   if (pathname === '/api/ocr/callback') return true;
-  if (/^\/api\/papers\/[^/]+\/metadata$/.test(pathname)) return true;
+  // metadata 路由仅 POST（OCR 回调写入）不需要 JWT，GET 仍需鉴权
+  if (/^\/api\/papers\/[^/]+\/metadata$/.test(pathname) && method === 'POST') return true;
   return false;
 }
 
@@ -82,7 +83,7 @@ export async function middleware(req: NextRequest) {
     });
   }
 
-  if (isPublicPath(pathname)) {
+  if (isPublicPath(pathname, req.method)) {
     return NextResponse.next();
   }
 

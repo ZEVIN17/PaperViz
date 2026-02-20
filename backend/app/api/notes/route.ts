@@ -1,14 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase';
+import { getUserId } from '@/lib/auth';
 
 export async function GET(request: NextRequest) {
     try {
+        // 从 JWT 获取真实用户 ID
+        const [userId, authError] = getUserId(request);
+        if (authError) return authError;
+
         const { searchParams } = new URL(request.url);
         const paperId = searchParams.get('paperId');
-        const userId = searchParams.get('userId');
 
-        if (!paperId || !userId) {
-            return NextResponse.json({ error: 'Missing paperId or userId' }, { status: 400 });
+        if (!paperId) {
+            return NextResponse.json({ error: 'Missing paperId' }, { status: 400 });
         }
 
         const supabase = createSupabaseAdmin();
@@ -34,10 +38,15 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
     try {
         const body = await request.json();
-        const { userId, paperId, content, format } = body;
 
-        if (!userId || !paperId || content === undefined || content === null) {
-            return NextResponse.json({ error: 'Missing required fields (userId, paperId, content)' }, { status: 400 });
+        // 从 JWT 获取真实用户 ID
+        const [userId, authError] = getUserId(request);
+        if (authError) return authError;
+
+        const { paperId, content, format } = body;
+
+        if (!paperId || content === undefined || content === null) {
+            return NextResponse.json({ error: 'Missing required fields (paperId, content)' }, { status: 400 });
         }
 
         const supabase = createSupabaseAdmin();

@@ -1,15 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase';
+import { getUserId } from '@/lib/auth';
 
 // GET: 获取项目列表
 export async function GET(request: NextRequest) {
     try {
-        const { searchParams } = new URL(request.url);
-        const userId = searchParams.get('userId');
-
-        if (!userId) {
-            return NextResponse.json({ error: 'Missing userId' }, { status: 400 });
-        }
+        // 从 JWT 获取真实用户 ID
+        const [userId, authError] = getUserId(request);
+        if (authError) return authError;
 
         const supabase = createSupabaseAdmin();
         const { data: projects, error } = await supabase
@@ -34,10 +32,15 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
     try {
         const body = await request.json();
-        const { userId, title, subtitle, color } = body;
 
-        if (!userId || !title) {
-            return NextResponse.json({ error: 'Missing userId or title' }, { status: 400 });
+        // 从 JWT 获取真实用户 ID
+        const [userId, authError] = getUserId(request);
+        if (authError) return authError;
+
+        const { title, subtitle, color } = body;
+
+        if (!title) {
+            return NextResponse.json({ error: 'Missing title' }, { status: 400 });
         }
 
         const supabase = createSupabaseAdmin();

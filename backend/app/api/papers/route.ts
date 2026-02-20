@@ -12,22 +12,18 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase';
+import { getUserId } from '@/lib/auth';
 
 export async function GET(request: NextRequest) {
     try {
+        // 从 JWT 获取真实用户 ID
+        const [userId, authError] = getUserId(request);
+        if (authError) return authError;
+
         const { searchParams } = new URL(request.url);
-        const userId = searchParams.get('userId');
         const projectId = searchParams.get('projectId');
         const status = searchParams.get('status');
         const includeDeleted = searchParams.get('includeDeleted') === 'true';
-
-        // 参数验证
-        if (!userId) {
-            return NextResponse.json(
-                { error: '缺少必要参数: userId' },
-                { status: 400 }
-            );
-        }
 
         const supabase = createSupabaseAdmin();
 
@@ -79,9 +75,13 @@ export async function POST(request: NextRequest) {
     try {
         const body = await request.json();
 
-        if (!body.userId || !body.filename) {
+        // 从 JWT 获取真实用户 ID
+        const [userId, authError] = getUserId(request);
+        if (authError) return authError;
+
+        if (!body.filename) {
             return NextResponse.json(
-                { error: '缺少必要参数: userId, filename' },
+                { error: '缺少必要参数: filename' },
                 { status: 400 }
             );
         }
@@ -89,7 +89,7 @@ export async function POST(request: NextRequest) {
         const supabase = createSupabaseAdmin();
 
         const insertData: Record<string, unknown> = {
-            user_id: body.userId,
+            user_id: userId,
             filename: body.filename,
             file_url: body.fileUrl || '',
             status: body.status || 'uploading',
