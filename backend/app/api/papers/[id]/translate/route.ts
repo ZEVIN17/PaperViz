@@ -13,7 +13,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase';
 import { getUserId } from '@/lib/auth';
 
-const PYTHON_SERVICE_URL = process.env.PYTHON_SERVICE_URL || 'http://localhost:8000';
+const TRANSLATION_SERVICE_URL = process.env.TRANSLATION_SERVICE_URL || 'http://localhost:8001';
 
 const corsHeaders = {
     'Access-Control-Allow-Origin': '*',
@@ -109,7 +109,7 @@ export async function POST(
 
         // 调用 Python 翻译编排服务
         try {
-            const pyResp = await fetch(`${PYTHON_SERVICE_URL}/translate`, {
+            const pyResp = await fetch(`${TRANSLATION_SERVICE_URL}/translate`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({

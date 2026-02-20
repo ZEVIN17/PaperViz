@@ -4,7 +4,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 
-const PYTHON_SERVICE_URL = process.env.PYTHON_SERVICE_URL || 'http://localhost:8000';
+const TRANSLATION_SERVICE_URL = process.env.TRANSLATION_SERVICE_URL || 'http://localhost:8001';
 
 const corsHeaders = {
     'Access-Control-Allow-Origin': '*',
@@ -26,7 +26,7 @@ export async function POST(
         }
 
         const pyResp = await fetch(
-            `${PYTHON_SERVICE_URL}/translate/cancel/${paperId}`,
+            `${TRANSLATION_SERVICE_URL}/translate/cancel/${paperId}`,
             { method: 'POST' }
         );
 

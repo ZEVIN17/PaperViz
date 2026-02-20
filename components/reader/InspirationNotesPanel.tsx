@@ -77,16 +77,23 @@ export const InspirationNotesPanel = forwardRef<InspirationNotesPanelRef, Inspir
         if (paperId && userId) {
             fetchNotes({ paperId, userId }).then(({ notes: apiNotes }) => {
                 const mappedNotes = apiNotes.map(n => {
-                    // Try to extract title from content (first h1 or first line)
+                    // 从 content 中分离标题（首个 h1）和正文
                     const div = document.createElement('div');
                     div.innerHTML = n.content;
-                    const title = div.querySelector('h1')?.innerText || div.innerText.split('\n')[0].substring(0, 20) || '未命名笔记';
+                    const h1Element = div.querySelector('h1');
+                    const title = h1Element?.innerText || div.innerText.split('\n')[0].substring(0, 20) || '未命名笔记';
+
+                    // 移除首个 h1，剩余作为编辑器正文内容
+                    if (h1Element) {
+                        h1Element.remove();
+                    }
+                    const bodyContent = div.innerHTML;
                     const plainText = div.innerText || '';
 
                     return {
                         id: n.id,
                         title: title,
-                        content: n.content,
+                        content: bodyContent,   // 不含标题的正文内容
                         date: new Date(n.created_at).toLocaleDateString(),
                         excerpt: plainText.slice(0, 100) + (plainText.length > 100 ? '...' : '')
                     };
@@ -281,6 +288,12 @@ export const InspirationNotesPanel = forwardRef<InspirationNotesPanelRef, Inspir
                 // 更新摘要：提取纯文本前 100 个字符
                 const plainText = value.replace(/<[^>]+>/g, '').trim();
                 updated.excerpt = plainText.slice(0, 100) + (plainText.length > 100 ? '...' : '');
+                // 从 content 中同步标题（提取首个 h1/h2/h3）
+                const titleMatch = value.match(/<h[123][^>]*>(.*?)<\/h[123]>/i);
+                if (titleMatch) {
+                    const extractedTitle = titleMatch[1].replace(/<[^>]+>/g, '').trim();
+                    if (extractedTitle) updated.title = extractedTitle;
+                }
             }
             return updated;
         }));
@@ -290,24 +303,16 @@ export const InspirationNotesPanel = forwardRef<InspirationNotesPanelRef, Inspir
 
         saveTimerRef.current = setTimeout(() => {
             if (activeNoteId && paperId && userId) {
-                // For title update, we might need to inject it into content if backend doesn't support title?
-                // But for now backend just stores content. 
-                // So if 'title' is updated, we might not persist it unless we prepend it to content?
-                // Let's assume content update includes title if it's part of HTML.
-                // But title input is outside editor. 
-                // We should probably save payload with title if we can, or just save content.
-                // Ideally we sync title into content or have title column.
-                // For now, simple content update.
-
-                // Find current note state
+                // 保存时将标题作为 <h1> 前缀拼接到 content，确保标题持久化
                 setNotes(currentNotes => {
                     const currentNote = currentNotes.find(n => n.id === activeNoteId);
                     if (currentNote) {
-                        // Persist to API
-                        // Persist to API
-                        updateNote(activeNoteId, currentNote.content)
+                        // 构建保存用的完整内容：标题 h1 + 编辑器正文
+                        const titleHtml = currentNote.title ? `<h1>${currentNote.title}</h1>` : '';
+                        const fullContent = titleHtml + currentNote.content;
+                        updateNote(activeNoteId, fullContent)
                             .then(() => setIsSaved(true))
-                            .catch(() => setIsSaved(false)); // Error state?
+                            .catch(() => setIsSaved(false));
                     }
                     return currentNotes;
                 });

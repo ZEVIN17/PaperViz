@@ -1,7 +1,7 @@
 """
-Cloudflare R2 (S3-Compatible) storage helper.
+Cloudflare R2 (S3 兼容) 存储助手。
 
-Provides download / upload functions used by the Celery translation task.
+提供 Celery 翻译任务使用的下载/上传功能。
 """
 
 import logging
@@ -18,11 +18,11 @@ from config import (
 )
 from exceptions import StorageError
 
-logger = logging.getLogger("paperviz.r2_storage")
+logger = logging.getLogger("translation_service.r2_storage")
 
 
 def _get_s3_client():
-    """Create a boto3 S3 client pointing at Cloudflare R2."""
+    """创建指向 Cloudflare R2 的 boto3 S3 客户端。"""
     return boto3.client(
         "s3",
         endpoint_url=f"https://{R2_ACCOUNT_ID}.r2.cloudflarestorage.com",
@@ -34,14 +34,14 @@ def _get_s3_client():
 
 def download_pdf(file_url: str) -> bytes:
     """
-    Download a PDF from R2 (or any public URL).
+    从 R2（或任意公网 URL）下载 PDF。
 
-    Resolution order:
-    1. Direct HTTP URL (if file_url starts with http)
-    2. R2 public URL + relative key
-    3. R2 S3 API + relative key
+    解析顺序:
+    1. 直接 HTTP URL（如果 file_url 以 http 开头）
+    2. R2 公网 URL + 相对 key
+    3. R2 S3 API + 相对 key
     """
-    # ── 1. Direct URL ─────────────────────────────────
+    # ── 1. 直接 URL ─────────────────────────────────
     if file_url.startswith("http"):
         try:
             resp = httpx.get(file_url, timeout=60.0, follow_redirects=True)
@@ -51,7 +51,7 @@ def download_pdf(file_url: str) -> bytes:
         except Exception as e:
             logger.warning(f"Direct URL download failed: {e}")
 
-    # ── 2. R2 public URL ─────────────────────────────
+    # ── 2. R2 公网 URL ─────────────────────────────
     r2_key = file_url.lstrip("/")
     if R2_PUBLIC_URL and r2_key:
         public_url = f"{R2_PUBLIC_URL.rstrip('/')}/{r2_key}"
@@ -65,7 +65,7 @@ def download_pdf(file_url: str) -> bytes:
         except Exception as e:
             logger.warning(f"R2 public URL download failed: {e}")
 
-    # ── 3. R2 S3 API ─────────────────────────────────
+    # ── 3. R2 S3 API ─────────────────────────────
     if R2_ACCESS_KEY_ID and r2_key:
         try:
             s3 = _get_s3_client()
@@ -81,9 +81,9 @@ def download_pdf(file_url: str) -> bytes:
 
 def upload_pdf(pdf_bytes: bytes, key: str) -> str:
     """
-    Upload a PDF to R2.
+    上传 PDF 到 R2。
 
-    Returns the public URL of the uploaded file.
+    返回已上传文件的公网 URL。
     """
     try:
         s3 = _get_s3_client()

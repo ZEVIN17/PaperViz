@@ -1,8 +1,8 @@
 """
-Supabase REST API client for managing translation records.
+Supabase REST API 客户端 — 管理翻译记录。
 
-Uses the PostgREST API exposed by Supabase — all calls are synchronous
-(suitable for Celery worker context).
+使用 Supabase 提供的 PostgREST API — 所有调用为同步
+（适用于 Celery Worker 上下文）。
 """
 
 import logging
@@ -13,11 +13,10 @@ import httpx
 
 from config import SUPABASE_URL, SUPABASE_KEY
 
-logger = logging.getLogger("paperviz.supabase")
+logger = logging.getLogger("translation_service.supabase")
 
-# Map internal status names to values accepted by the DB CHECK constraint.
-# After migration 007 is applied, this mapping can be simplified to identity.
-# Current allowed: pending, extracting, translating, completed, failed
+# 内部状态名称到数据库 CHECK 约束允许值的映射
+# 当前数据库允许: pending, extracting, translating, completed, failed
 _STATUS_MAP = {
     "queued": "pending",
     "downloading": "extracting",
@@ -30,7 +29,7 @@ _STATUS_MAP = {
 
 
 def _map_status(data: dict) -> dict:
-    """Remap 'status' to a DB-safe value if needed."""
+    """将 'status' 映射为数据库安全值。"""
     if "status" in data:
         raw = data["status"]
         mapped = _STATUS_MAP.get(raw, raw)
@@ -41,7 +40,7 @@ def _map_status(data: dict) -> dict:
 
 
 def _headers() -> dict:
-    """Standard Supabase request headers."""
+    """标准 Supabase 请求头。"""
     return {
         "apikey": SUPABASE_KEY,
         "Authorization": f"Bearer {SUPABASE_KEY}",
@@ -52,9 +51,9 @@ def _headers() -> dict:
 
 def upsert_translation(paper_id: str, data: dict) -> None:
     """
-    Create or update a row in ``paper_translations``.
+    创建或更新 ``paper_translations`` 表中的记录。
 
-    Automatically sets ``paper_id`` and ``updated_at`` on every call.
+    每次调用自动设置 ``paper_id`` 和 ``updated_at``。
     """
     data["paper_id"] = paper_id
     data["updated_at"] = datetime.now(timezone.utc).isoformat()
@@ -97,7 +96,7 @@ def upsert_translation(paper_id: str, data: dict) -> None:
 
 
 def get_translation(paper_id: str) -> Optional[dict]:
-    """Fetch the translation record for a given paper."""
+    """获取指定论文的翻译记录。"""
     with httpx.Client(timeout=15.0) as client:
         resp = client.get(
             f"{SUPABASE_URL}/rest/v1/paper_translations"
@@ -111,7 +110,7 @@ def get_translation(paper_id: str) -> Optional[dict]:
 
 
 def mark_failed(paper_id: str, error_message: str) -> None:
-    """Convenience: mark a translation as ``failed``."""
+    """便捷方法：将翻译标记为 ``failed``。"""
     upsert_translation(paper_id, {
         "status": "failed",
         "error_message": error_message[:1000],
@@ -119,7 +118,7 @@ def mark_failed(paper_id: str, error_message: str) -> None:
 
 
 def mark_cancelled(paper_id: str) -> None:
-    """Convenience: mark a translation as ``cancelled``."""
+    """便捷方法：将翻译标记为 ``cancelled``。"""
     upsert_translation(paper_id, {
         "status": "cancelled",
         "error_message": None,

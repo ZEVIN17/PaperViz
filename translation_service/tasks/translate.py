@@ -1,17 +1,19 @@
 """
-Celery task: translate a PDF paper via internal translation service.
+Celery 任务: 通过内部翻译引擎翻译 PDF 论文。
 
-Workflow
+工作流程
 --------
-1. Download PDF from R2 / URL
-2. Validate file (MIME type, size <= 50 MB, pages <= 100)
-3. Call pdf2zh_next.do_translate_async_stream (in-process, async)
-4. Stream progress events -> sync each update to Supabase
-5. Upload translated PDF(s) to R2
-6. Update Supabase -> status = completed
+1. 从 R2 / URL 下载 PDF
+2. 校验文件（MIME 类型、大小 <= 50 MB、页数 <= 100）
+3. 调用 pdf2zh_next.do_translate_async_stream（进程内异步）
+4. 流式进度事件 -> 同步更新到 Supabase
+5. 上传翻译后的 PDF 到 R2
+6. 更新 Supabase -> status = completed
 
-Retry policy: up to 2 automatic retries for transient errors.
-Validation failures are rejected immediately (no retry).
+重试策略: 对瞬态错误最多自动重试 2 次。
+校验失败立即拒绝（不重试）。
+
+⚠️ 本模块 import pdf2zh_next，受 AGPL-3.0 约束。
 """
 
 import asyncio
@@ -22,7 +24,7 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-import fitz  # PyMuPDF — used only for page-count validation
+import fitz  # PyMuPDF — 仅用于页数校验
 from celery import Task
 from celery.exceptions import Reject, SoftTimeLimitExceeded
 
@@ -37,21 +39,21 @@ from services.pdf2zh_next_config import WORK_DIR, build_settings
 from services.r2_storage import download_pdf, upload_pdf
 from services.supabase_client import upsert_translation, mark_failed
 
-logger = logging.getLogger("paperviz.tasks.translate")
+logger = logging.getLogger("translation_service.tasks.translate")
 
-# Ensure work directories exist
+# 确保工作目录存在
 WORK_DIR.mkdir(parents=True, exist_ok=True)
 (WORK_DIR / "output").mkdir(parents=True, exist_ok=True)
 
 
-# ── File validation ──────────────────────────────────────
+# ── 文件校验 ──────────────────────────────────────────
 
 def _validate_pdf(pdf_bytes: bytes) -> int:
     """
-    Validate the downloaded PDF.
+    校验下载的 PDF。
 
-    Returns page count.
-    Raises FileValidationError if invalid (not retryable).
+    返回页数。
+    如果无效则抛出 FileValidationError（不可重试）。
     """
     size_mb = len(pdf_bytes) / (1024 * 1024)
     max_mb = TRANSLATE_MAX_FILE_SIZE / (1024 * 1024)
@@ -80,7 +82,7 @@ def _validate_pdf(pdf_bytes: bytes) -> int:
     return page_count
 
 
-# ── Async translation runner ─────────────────────────────
+# ── 异步翻译执行器 ───────────────────────────────────
 
 async def _run_translation(
     paper_id: str,
@@ -89,9 +91,9 @@ async def _run_translation(
     page_count: int,
 ) -> dict:
     """
-    Run pdf2zh_next translation via async streaming API.
+    通过异步流式 API 运行 pdf2zh_next 翻译。
 
-    Returns dict with output paths: {mono, dual, no_watermark_mono, no_watermark_dual}
+    返回包含输出路径的字典: {mono, dual, no_watermark_mono, no_watermark_dual}
     """
     from pdf2zh_next.high_level import do_translate_async_stream
 
@@ -108,7 +110,7 @@ async def _run_translation(
             stage_current = event.get("stage_current", 0)
             stage_total = event.get("stage_total", 0)
 
-            # Throttle DB updates: only write when progress changes >= 2%
+            # 节流数据库更新: 仅在进度变化 >= 2% 时写入
             int_progress = int(overall)
             if int_progress - last_progress_update >= 2 or etype == "progress_end":
                 last_progress_update = int_progress
@@ -131,7 +133,7 @@ async def _run_translation(
             )
             if details:
                 logger.error(f"[{paper_id}] Details: {details[:500]}")
-            # Sanitize error for user
+            # 清洗错误信息供用户查看
             raise TranslationError(f"翻译引擎错误: {error_msg}")
 
         elif etype == "finish":
@@ -151,7 +153,7 @@ async def _run_translation(
     return output_paths
 
 
-# ── Celery task ──────────────────────────────────────────
+# ── Celery 任务 ──────────────────────────────────────
 
 @celery_app.task(
     bind=True,
@@ -170,16 +172,16 @@ def translate_paper_task(
     mode: str = "dual",
 ) -> dict:
     """
-    Main translation pipeline using pdf2zh_next 2.0 Python API.
+    使用 pdf2zh_next 2.0 Python API 的主翻译流水线。
 
     Parameters
     ----------
     paper_id : str
-        UUID of the paper in the ``papers`` table.
+        ``papers`` 表中论文的 UUID。
     file_url : str
-        R2 key or full URL pointing to the original PDF.
+        指向原始 PDF 的 R2 key 或完整 URL。
     mode : str
-        ``"mono"`` (Chinese only) or ``"dual"`` (bilingual side-by-side).
+        ``"mono"``（仅中文）或 ``"dual"``（中英双语对照）。
     """
     attempt = self.request.retries + 1
     logger.info(
@@ -187,12 +189,12 @@ def translate_paper_task(
         f"(mode={mode}, attempt={attempt}/{self.max_retries + 1})"
     )
 
-    # Create a unique temp directory for this task
+    # 为此任务创建唯一临时目录
     task_dir = Path(tempfile.mkdtemp(prefix=f"pdf2zh_{paper_id[:8]}_"))
     input_pdf_path = task_dir / f"{paper_id}.pdf"
 
     try:
-        # ── Step 1: mark downloading ─────────────────
+        # ── 步骤 1: 标记下载中 ─────────────────
         upsert_translation(paper_id, {
             "status": "downloading",
             "celery_task_id": self.request.id,
@@ -208,14 +210,14 @@ def translate_paper_task(
         pdf_bytes = download_pdf(file_url)
         logger.info(f"[{paper_id}] Downloaded {len(pdf_bytes)} bytes")
 
-        # ── Step 2: validate ─────────────────────────
+        # ── 步骤 2: 校验 ─────────────────────────
         page_count = _validate_pdf(pdf_bytes)
         logger.info(
             f"[{paper_id}] Validation OK — "
             f"{page_count} pages, {len(pdf_bytes) / 1024 / 1024:.1f} MB"
         )
 
-        # Save input PDF to temp file (pdf2zh_next requires file path)
+        # 将输入 PDF 保存到临时文件（pdf2zh_next 需要文件路径）
         input_pdf_path.write_bytes(pdf_bytes)
 
         upsert_translation(paper_id, {
@@ -229,27 +231,27 @@ def translate_paper_task(
             "translated_count": 0,
         })
 
-        # ── Step 3+4: translate via pdf2zh_next async stream ──
+        # ── 步骤 3+4: 通过 pdf2zh_next 异步流式翻译 ──
         logger.info(f"[{paper_id}] Starting pdf2zh_next translation …")
         output_paths = asyncio.run(
             _run_translation(paper_id, input_pdf_path, mode, page_count)
         )
         logger.info(f"[{paper_id}] Output paths: {output_paths}")
 
-        # ── Step 5: upload to R2 ─────────────────────
+        # ── 步骤 5: 上传到 R2 ─────────────────────
         upsert_translation(paper_id, {
             "status": "uploading",
             "progress_percent": 95,
         })
 
-        # Pick the best available output:
-        # prefer no-watermark > normal, STRICTLY match requested mode covers
+        # 选择最佳输出文件:
+        # 优先无水印 > 普通，严格匹配请求的模式
         target_path = None
         candidates = [
             f"no_watermark_{mode}",
             mode,
         ]
-        
+
         for candidate_key in candidates:
             candidate = output_paths.get(candidate_key)
             if candidate and Path(str(candidate)).exists():
@@ -270,7 +272,7 @@ def translate_paper_task(
         translated_pdf_url = upload_pdf(translated_pdf, r2_key)
         logger.info(f"[{paper_id}] Uploaded → {translated_pdf_url}")
 
-        # ── Step 6: done ─────────────────────────────
+        # ── 步骤 6: 完成 ─────────────────────────
         upsert_translation(paper_id, {
             "status": "completed",
             "progress_percent": 100,
@@ -294,7 +296,7 @@ def translate_paper_task(
             "url": translated_pdf_url,
         }
 
-    # ── Error handling ────────────────────────────────────
+    # ── 错误处理 ────────────────────────────────────
 
     except FileValidationError as e:
         logger.error(f"[{paper_id}] Validation failed: {e}")
@@ -330,7 +332,7 @@ def translate_paper_task(
         raise self.retry(exc=e)
 
     finally:
-        # Clean up temp files
+        # 清理临时文件
         if task_dir.exists():
             try:
                 shutil.rmtree(task_dir, ignore_errors=True)

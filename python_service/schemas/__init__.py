@@ -1,13 +1,1 @@
-from .translate import (
-    TranslateRequest,
-    TranslateResponse,
-    TranslationStatusResponse,
-    CancelResponse,
-)
-
-__all__ = [
-    "TranslateRequest",
-    "TranslateResponse",
-    "TranslationStatusResponse",
-    "CancelResponse",
-]
+# Python Service — schemas 包（翻译 schema 已迁移至 translation_service）

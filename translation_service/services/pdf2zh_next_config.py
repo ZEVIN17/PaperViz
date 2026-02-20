@@ -1,8 +1,10 @@
 """
 PDFMathTranslate-next (pdf2zh_next) 2.0 Settings Factory
 
-Builds a validated SettingsModel for calling do_translate_async_stream.
-Supports QwenMT (DashScope dedicated MT) and OpenAI-compatible engines.
+构建用于调用 do_translate_async_stream 的 SettingsModel。
+支持 QwenMT（DashScope 专用 MT）和 OpenAI 兼容引擎。
+
+⚠️ 本模块 import pdf2zh_next，受 AGPL-3.0 约束。
 """
 
 import logging
@@ -20,19 +22,19 @@ from pdf2zh_next import (
 
 from config import DASHSCOPE_API_KEY, LLM_TRANSLATE_MODEL
 
-logger = logging.getLogger("paperviz.pdf2zh_config")
+logger = logging.getLogger("translation_service.pdf2zh_config")
 
-# Temporary working directory for translation I/O
+# 翻译 I/O 临时工作目录
 WORK_DIR = Path(os.getenv("PDF2ZH_WORK_DIR", "/tmp/pdf2zh_next"))
 
 
 def get_translate_engine_settings():
     """
-    Build the translate engine settings based on environment config.
+    根据环境变量构建翻译引擎设置。
 
-    Supports two modes via PDF2ZH_ENGINE env var:
-      - "qwenmt" (default): Uses QwenMtSettings with DashScope MT API
-      - "openai": Uses OpenAISettings with configurable base_url/model
+    通过 PDF2ZH_ENGINE 环境变量支持两种模式：
+      - "qwenmt"（默认）: 使用 QwenMtSettings + DashScope MT API
+      - "openai": 使用 OpenAISettings + 可配置的 base_url/model
     """
     engine_type = os.getenv("PDF2ZH_ENGINE", "qwenmt").lower()
 
@@ -46,7 +48,7 @@ def get_translate_engine_settings():
             openai_model=os.getenv("OPENAI_MODEL") or os.getenv("LLM_TRANSLATE_MODEL") or "qwen-plus",
         )
 
-    # Default: QwenMT (DashScope dedicated machine translation)
+    # 默认: QwenMT（DashScope 专用机器翻译）
     return QwenMtSettings(
         qwenmt_api_key=DASHSCOPE_API_KEY,
         qwenmt_model=os.getenv("QWENMT_MODEL", "qwen-mt-plus"),
@@ -59,26 +61,26 @@ def build_settings(
     lang_out: str = "zh-CN",
 ) -> SettingsModel:
     """
-    Build a fully validated SettingsModel for pdf2zh_next 2.0.
+    构建经过校验的 pdf2zh_next 2.0 SettingsModel。
 
     Parameters
     ----------
     mode : str
-        "mono" = monolingual translated PDF only
-        "dual" = bilingual side-by-side PDF only
-        "both" = generate both mono and dual
+        "mono" = 仅中文翻译 PDF
+        "dual" = 中英双语对照 PDF
+        "both" = 同时生成 mono 和 dual
     lang_in : str
-        Source language code (default: "en")
+        源语言代码（默认: "en"）
     lang_out : str
-        Target language code (default: "zh-CN", required by QwenMT)
+        目标语言代码（默认: "zh-CN"，QwenMT 要求）
 
     Returns
     -------
     SettingsModel
-        Validated settings ready for do_translate_async_stream.
+        经过校验、可直接用于 do_translate_async_stream 的设置。
     """
-    # Determine mono/dual flags
-    # PDFSettings: no_mono=True means skip mono, no_dual=True means skip dual
+    # 确定 mono/dual 标志
+    # PDFSettings: no_mono=True 表示跳过 mono, no_dual=True 表示跳过 dual
     no_mono = mode == "dual"
     no_dual = mode == "mono"
 

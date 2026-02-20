@@ -39,6 +39,7 @@ export const env = {
 
   // ── 服务地址 ────────────────────────────────────────
   pythonServiceUrl: (): string => get('PYTHON_SERVICE_URL') || 'http://localhost:8000',
+  translationServiceUrl: (): string => get('TRANSLATION_SERVICE_URL') || 'http://localhost:8001',
 
   // ── AI - 翻译功能（DashScope，Python 翻译服务使用）──
   dashscopeApiKey: (): string => get('DASHSCOPE_API_KEY'),

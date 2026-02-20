@@ -1,6 +1,6 @@
 """
-PaperViz Translation Service — Configuration
-All settings loaded from environment variables.
+PaperViz Python Service — 配置模块
+所有设置从环境变量加载。
 
 环境文件加载规则:
 1. 根据 APP_ENV 环境变量决定加载 .env.development 或 .env.production
@@ -55,26 +55,7 @@ if not _loaded:
 SUPABASE_URL = os.getenv("SUPABASE_URL", "")
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 
-# ── Cloudflare R2 (S3-Compatible Storage) ─────────────────
-R2_PUBLIC_URL = os.getenv("R2_PUBLIC_URL", "")
-R2_ACCOUNT_ID = os.getenv("R2_ACCOUNT_ID", "")
-R2_ACCESS_KEY_ID = os.getenv("R2_ACCESS_KEY_ID", "")
-R2_SECRET_ACCESS_KEY = os.getenv("R2_SECRET_ACCESS_KEY", "")
-R2_BUCKET_NAME = os.getenv("R2_BUCKET_NAME", "paperviz")
-
-# ── PDFMathTranslate-next 2.0 (in-process via Python API) ─
-# Engine type: "qwenmt" (DashScope MT) or "openai" (OpenAI-compatible)
-PDF2ZH_ENGINE = os.getenv("PDF2ZH_ENGINE", "qwenmt")
-
-# ── Celery (Redis Broker) ────────────────────────────────
-CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", "redis://localhost:6379/0")
-CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", "redis://localhost:6379/1")
-
-# ── Translation Limits ────────────────────────────────────
-TRANSLATE_MAX_FILE_SIZE = int(os.getenv("TRANSLATE_MAX_FILE_SIZE", str(50 * 1024 * 1024)))
-TRANSLATE_MAX_PAGES = int(os.getenv("TRANSLATE_MAX_PAGES", "100"))
-TRANSLATE_TASK_TIMEOUT = int(os.getenv("TRANSLATE_TASK_TIMEOUT", "1800"))
-
-# ── AI - 翻译功能（DashScope API）────────────────────────
-DASHSCOPE_API_KEY = os.getenv("DASHSCOPE_API_KEY", "")
-LLM_TRANSLATE_MODEL = os.getenv("LLM_TRANSLATE_MODEL", "qwen-flash")
+# ── AI - 对话功能（预留）────────────────────────────────
+LLM_API_KEY = os.getenv("LLM_API_KEY", "")
+LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1")
+LLM_MODEL = os.getenv("LLM_MODEL", "qwen-plus")

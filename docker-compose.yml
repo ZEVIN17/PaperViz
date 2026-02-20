@@ -1,6 +1,7 @@
 # ============================================
-# PaperViz Docker Compose 配置 v9.0
-# 编排: Next.js + Python Service + Redis
+# PaperViz Docker Compose 配置 v10.0
+# 编排: Next.js + Python Service + Translation Service + Redis
+# 翻译服务已独立隔离（AGPL-3.0 合规）
 # 默认加载 .env.development，生产部署用 docker-compose.prod.yml 覆盖
 # ============================================
 
@@ -20,8 +21,9 @@ services:
       - APP_ENV=development
       # Docker 内部服务地址（覆盖 .env 中的 localhost）
       - PYTHON_SERVICE_URL=http://python-service:8000
+      - TRANSLATION_SERVICE_URL=http://translation-service:8000
     depends_on:
-      python-service:
+      translation-service:
         condition: service_healthy
     restart: unless-stopped
     networks:
@@ -33,7 +35,7 @@ services:
       retries: 3
       start_period: 40s
 
-  # ─── 2. Python 翻译编排服务 (FastAPI + Celery Worker) ──
+  # ─── 2. Python 通用后端服务（不含 AGPL 代码）──────────
   python-service:
     build:
       context: ./python_service
@@ -41,6 +43,34 @@ services:
     container_name: paperviz-python-service
     ports:
       - "8000:8000"
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -f http://localhost:8000/health || exit 1" ]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+    env_file:
+      - .env.development
+    environment:
+      - APP_ENV=development
+    restart: unless-stopped
+    networks:
+      - paperviz-network
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 128M
+
+  # ─── 3. 翻译服务（AGPL-3.0 隔离，含 pdf2zh-next）──────
+  translation-service:
+    build:
+      context: ./translation_service
+      dockerfile: Dockerfile
+    container_name: paperviz-translation-service
+    ports:
+      - "8001:8000"
     healthcheck:
       test: [ "CMD-SHELL", "curl -f http://localhost:8000/health || exit 1" ]
       interval: 15s
@@ -69,7 +99,7 @@ services:
         reservations:
           memory: 1G
 
-  # ─── 3. Redis (Celery Broker + Result Backend) ─────────
+  # ─── 4. Redis (Celery Broker + Result Backend) ─────────
   redis:
     image: redis:7.0-alpine
     container_name: paperviz-redis

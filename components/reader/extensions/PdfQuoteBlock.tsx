@@ -88,21 +88,51 @@ export const PdfQuoteBlock = Node.create<PdfQuoteBlockOptions>({
     parseHTML() {
         return [
             {
+                // 匹配 renderHTML 输出的 div 结构（优先从 data-* 属性提取）
+                tag: 'div.pdf-quote-block-export',
+                getAttrs: (node: HTMLElement) => {
+                    // 优先从 data 属性读取（新格式）
+                    const dataText = node.getAttribute('data-text');
+                    const dataPage = node.getAttribute('data-page');
+                    if (dataText !== null) {
+                        return {
+                            text: dataText,
+                            pageNumber: dataPage ? parseInt(dataPage, 10) : 1,
+                        };
+                    }
+                    // 回退：从 DOM 子节点解析（兼容旧数据）
+                    const blockquote = node.querySelector('blockquote');
+                    const pageLabel = node.querySelector('.page-label');
+                    const text = blockquote?.textContent || '';
+                    const pageMatch = pageLabel?.textContent?.match(/\d+/);
+                    return {
+                        text,
+                        pageNumber: pageMatch ? parseInt(pageMatch[0], 10) : 1,
+                    };
+                },
+            },
+            {
+                // 向后兼容旧的自定义标签格式
                 tag: 'pdf-quote-block',
             },
         ];
     },
 
     renderHTML({ HTMLAttributes, node }) {
-        // 输出用于导出的静态 HTML 结构
+        // 输出用于导出和持久化的静态 HTML 结构
+        // 通过 data-text / data-page 确保重新加载时可靠解析
         return [
             'div',
-            mergeAttributes(HTMLAttributes, { class: 'pdf-quote-block-export' }),
+            mergeAttributes(HTMLAttributes, {
+                class: 'pdf-quote-block-export',
+                'data-text': node.attrs.text,
+                'data-page': String(node.attrs.pageNumber),
+            }),
             [
                 'div',
                 { class: 'quote-content' },
                 ['span', { class: 'quote-icon' }, '❝'],
-                ['blockquote', node.attrs.text]
+                ['blockquote', {}, node.attrs.text]
             ],
             [
                 'div',

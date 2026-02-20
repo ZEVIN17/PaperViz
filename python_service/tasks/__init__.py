@@ -1,3 +1,1 @@
-from .translate import translate_paper_task
-
-__all__ = ["translate_paper_task"]
+# Python Service — tasks 包（翻译任务已迁移至 translation_service）

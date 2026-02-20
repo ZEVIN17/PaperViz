@@ -1,6 +1,6 @@
 #!/bin/bash
 # ============================================
-# PaperViz Python 翻译服务启动脚本
+# PaperViz Translation Service 启动脚本
 # 启动前进行环境变量校验和防误连检查
 # ============================================
 
@@ -63,7 +63,7 @@ echo "Starting FastAPI server …"
 uvicorn main:app --host 0.0.0.0 --port 8000 &
 UVICORN_PID=$!
 
-# Wait for either process to exit (portable: works on macOS bash 3.x and Linux)
+# 等待任一进程退出（兼容 macOS bash 3.x 和 Linux）
 while true; do
     if ! kill -0 $CELERY_PID 2>/dev/null; then
         wait $CELERY_PID 2>/dev/null
