@@ -5,7 +5,7 @@ import { Logo } from '../components/Logo';
 import { DashboardSkeleton, FolderCardSkeleton, PaperRowSkeleton } from '../components/Skeleton';
 import { Paper } from '../types';
 import { supabase } from '../lib/supabase';
-import { fetchPapers, uploadPaper, updatePaper, deletePaper, restorePaper, PaperRecord, fetchProjects, createProject, updateProject, deleteProject, Project } from '../lib/api';
+import { fetchPapers, uploadPaper, updatePaper, deletePaper, restorePaper, PaperRecord, fetchProjects, createProject, updateProject, deleteProject, Project, fetchNotifications, markNotificationRead, markAllNotificationsRead, Notification, fetchProfile, updateProfile, uploadAvatar, UserProfileData } from '../lib/api';
 import { cachedFetch, invalidateCache } from '../lib/cache';
 
 // Color Palette Definition
@@ -35,8 +35,8 @@ interface UserProfile {
 
 const DEFAULT_PROFILE: UserProfile = {
     name: 'Researcher',
-    email: 'edu@university.edu',
-    avatar: 'https://picsum.photos/100/100'
+    email: '',
+    avatar: ''
 };
 
 // Extended Paper type for deleted items
@@ -61,30 +61,55 @@ const Dashboard: React.FC = () => {
     const [userProfile, setUserProfile] = useState<UserProfile>(DEFAULT_PROFILE);
     // Temporary state for editing in modal
     const [tempProfile, setTempProfile] = useState<UserProfile>(DEFAULT_PROFILE);
+    // 头像上传中状态
+    const [isAvatarUploading, setIsAvatarUploading] = useState(false);
+
+    // --- 通知 State ---
+    const [notifications, setNotifications] = useState<Notification[]>([]);
+    const [selectedNotification, setSelectedNotification] = useState<Notification | null>(null);
 
     // 加载用户认证信息和个人资料
     useEffect(() => {
-        const stored = localStorage.getItem('paperVizUser');
-        if (stored) {
-            try {
-                setUserProfile(JSON.parse(stored));
-            } catch (e) {
-                console.error("Failed to parse user profile", e);
-            }
-        }
-
         // 获取当前登录用户 ID
         supabase.auth.getSession().then(({ data: { session } }) => {
             if (session?.user) {
                 setCurrentUserId(session.user.id);
-                // 用认证邮箱更新 profile 显示
-                setUserProfile(prev => ({
-                    ...prev,
-                    email: session.user.email || prev.email,
-                }));
+                // 从后端加载完整 profile
+                loadUserProfile();
             }
         });
     }, []);
+
+    // 从后端加载用户 Profile
+    const loadUserProfile = useCallback(async () => {
+        try {
+            const { profile } = await fetchProfile();
+            setUserProfile({
+                name: profile.display_name || 'Researcher',
+                email: profile.email || '',
+                avatar: profile.avatar_url || '',
+            });
+        } catch (err) {
+            console.error('加载用户资料失败:', err);
+        }
+    }, []);
+
+    // 加载通知列表
+    const loadNotifications = useCallback(async () => {
+        try {
+            const { notifications: data } = await fetchNotifications();
+            setNotifications(data);
+        } catch (err) {
+            console.error('加载通知列表失败:', err);
+        }
+    }, []);
+
+    // 当用户 ID 加载完成后加载通知
+    useEffect(() => {
+        if (currentUserId) {
+            loadNotifications();
+        }
+    }, [currentUserId, loadNotifications]);
 
     // 从后端加载论文列表（带缓存）
     const loadPapers = useCallback(async () => {
@@ -417,21 +442,44 @@ const Dashboard: React.FC = () => {
             return;
         }
 
-        // 正常保存配置
-        setUserProfile(tempProfile);
-        localStorage.setItem('paperVizUser', JSON.stringify(tempProfile));
-        setIsProfileOpen(false);
+        // 正常保存配置（调用后端 API 持久化到数据库）
+        try {
+            await updateProfile({ display_name: tempProfile.name });
+            setUserProfile(tempProfile);
+            setIsProfileOpen(false);
+        } catch (err: any) {
+            console.error('保存个人资料失败:', err);
+            alert(`保存失败: ${err.message || '请稍后重试'}`);
+        }
     };
 
-    const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files && e.target.files[0]) {
+            const file = e.target.files[0];
+            // 先本地预览
             const reader = new FileReader();
             reader.onload = (event) => {
                 if (event.target?.result) {
                     setTempProfile(prev => ({ ...prev, avatar: event.target!.result as string }));
                 }
             };
-            reader.readAsDataURL(e.target.files[0]);
+            reader.readAsDataURL(file);
+
+            // 同时上传到 R2
+            setIsAvatarUploading(true);
+            try {
+                const { avatar_url } = await uploadAvatar(file);
+                // 上传成功后用真实 URL 替换预览 Base64
+                setTempProfile(prev => ({ ...prev, avatar: avatar_url }));
+                setUserProfile(prev => ({ ...prev, avatar: avatar_url }));
+            } catch (err: any) {
+                console.error('头像上传失败:', err);
+                alert(`头像上传失败: ${err.message || '请稍后重试'}`);
+                // 回退到原头像
+                setTempProfile(prev => ({ ...prev, avatar: userProfile.avatar }));
+            } finally {
+                setIsAvatarUploading(false);
+            }
         }
     };
 
@@ -868,10 +916,20 @@ const Dashboard: React.FC = () => {
                                     onClick={() => fileInputRef.current?.click()}
                                 >
                                     <div className="w-full h-full rounded-full bg-gray-100 overflow-hidden border-2 border-white shadow-md">
-                                        <img src={tempProfile.avatar} alt="Avatar" className="w-full h-full object-cover" />
+                                        {tempProfile.avatar ? (
+                                            <img src={tempProfile.avatar} alt="Avatar" className="w-full h-full object-cover" />
+                                        ) : (
+                                            <div className="w-full h-full flex items-center justify-center bg-primary/10 text-primary font-bold text-xl">
+                                                {tempProfile.name.charAt(0).toUpperCase()}
+                                            </div>
+                                        )}
                                     </div>
                                     <div className="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                                        <Icon name="upload" className="text-white" />
+                                        {isAvatarUploading ? (
+                                            <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                                        ) : (
+                                            <Icon name="upload" className="text-white" />
+                                        )}
                                     </div>
                                     <input
                                         type="file"
@@ -1184,19 +1242,29 @@ const Dashboard: React.FC = () => {
 
                 <div className="flex items-center gap-4 pointer-events-auto">
                     <button
-                        onClick={() => setIsNotificationOpen(true)}
+                        onClick={() => { setIsNotificationOpen(true); setSelectedNotification(null); }}
                         className="w-10 h-10 rounded-full bg-white shadow-sm border border-gray-200 flex items-center justify-center text-gray-600 hover:text-primary transition-colors"
                     >
                         <div className="relative">
                             <Icon name="notifications" />
-                            <div className="absolute top-0 right-0 w-2.5 h-2.5 bg-accent rounded-full border border-white"></div>
+                            {notifications.filter(n => !n.is_read).length > 0 && (
+                                <div className="absolute -top-1 -right-1 min-w-[18px] h-[18px] bg-accent rounded-full border-2 border-white flex items-center justify-center">
+                                    <span className="text-[10px] font-bold text-white leading-none">{notifications.filter(n => !n.is_read).length}</span>
+                                </div>
+                            )}
                         </div>
                     </button>
                     <div
                         onClick={handleOpenProfile}
                         className="w-10 h-10 rounded-full bg-gray-200 border-2 border-white shadow-md cursor-pointer overflow-hidden hover:scale-105 transition-transform"
                     >
-                        <img src={userProfile.avatar} alt="Profile" className="w-full h-full object-cover" />
+                        {userProfile.avatar ? (
+                            <img src={userProfile.avatar} alt="Profile" className="w-full h-full object-cover" />
+                        ) : (
+                            <div className="w-full h-full flex items-center justify-center bg-primary/10 text-primary font-bold text-sm">
+                                {userProfile.name.charAt(0).toUpperCase()}
+                            </div>
+                        )}
                     </div>
                 </div>
             </header>
@@ -2204,32 +2272,137 @@ const Dashboard: React.FC = () => {
                 <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
                     <div className="absolute inset-0 bg-ink/30 backdrop-blur-sm transition-opacity" onClick={() => setIsNotificationOpen(false)}></div>
                     <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden relative z-10 animate-fade-in-up">
+                        {/* 头部 */}
                         <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
-                            <h3 className="text-lg font-bold text-ink">通知中心</h3>
-                            <button onClick={() => setIsNotificationOpen(false)} className="text-gray-400 hover:text-ink">
-                                <Icon name="close" className="text-xl" />
-                            </button>
+                            {selectedNotification ? (
+                                <>
+                                    <button onClick={() => setSelectedNotification(null)} className="flex items-center gap-1 text-gray-500 hover:text-ink transition-colors">
+                                        <Icon name="arrow_back" className="text-lg" />
+                                        <span className="text-sm font-medium">返回</span>
+                                    </button>
+                                    <button onClick={() => setIsNotificationOpen(false)} className="text-gray-400 hover:text-ink">
+                                        <Icon name="close" className="text-xl" />
+                                    </button>
+                                </>
+                            ) : (
+                                <>
+                                    <h3 className="text-lg font-bold text-ink">通知中心</h3>
+                                    <div className="flex items-center gap-2">
+                                        {notifications.some(n => !n.is_read) && (
+                                            <button
+                                                onClick={async () => {
+                                                    try {
+                                                        await markAllNotificationsRead();
+                                                        setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
+                                                    } catch (err) {
+                                                        console.error('全部已读失败:', err);
+                                                    }
+                                                }}
+                                                className="text-xs text-primary font-bold hover:underline"
+                                            >
+                                                全部已读
+                                            </button>
+                                        )}
+                                        <button onClick={() => setIsNotificationOpen(false)} className="text-gray-400 hover:text-ink">
+                                            <Icon name="close" className="text-xl" />
+                                        </button>
+                                    </div>
+                                </>
+                            )}
                         </div>
-                        <div className="p-0 max-h-[400px] overflow-y-auto">
-                            {[
-                                { title: '欢迎加入 PaperViz', content: '开启您的深度研读之旅。我们为您准备了新手指南，点击查看。', time: '刚刚', new: true },
-                                { title: '系统更新 (Beta 2.0)', content: 'PaperViz 已更新至 Beta 2.0 版本，新增全文翻译与智能伴读功能。', time: '2小时前', new: false },
-                            ].map((item, idx) => (
-                                <div key={idx} className={`p-4 border-b border-gray-50 hover:bg-gray-50 transition-colors flex gap-3 ${item.new ? 'bg-primary/5' : ''}`}>
-                                    <div className="mt-1">
-                                        <div className={`w-2 h-2 rounded-full ${item.new ? 'bg-accent' : 'bg-gray-300'}`}></div>
+
+                        {/* 内容区 */}
+                        <div className="p-0 max-h-[450px] overflow-y-auto">
+                            {selectedNotification ? (
+                                /* --- 通知详情视图 --- */
+                                <div className="p-6 animate-fade-in-up">
+                                    <div className="flex items-center gap-2 mb-4">
+                                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ${selectedNotification.type === 'welcome' ? 'bg-green-100 text-green-700' :
+                                            selectedNotification.type === 'update' ? 'bg-blue-100 text-blue-700' :
+                                                'bg-gray-100 text-gray-600'
+                                            }`}>
+                                            {selectedNotification.type === 'welcome' ? '欢迎' :
+                                                selectedNotification.type === 'update' ? '更新' : '系统'}
+                                        </span>
+                                        <span className="text-xs text-gray-400 font-sans">
+                                            {new Date(selectedNotification.created_at).toLocaleString('zh-CN', {
+                                                year: 'numeric', month: '2-digit', day: '2-digit',
+                                                hour: '2-digit', minute: '2-digit'
+                                            })}
+                                        </span>
                                     </div>
-                                    <div>
-                                        <h4 className="text-sm font-bold text-ink mb-1">{item.title}</h4>
-                                        <p className="text-sm text-gray-600 leading-relaxed mb-2">{item.content}</p>
-                                        <span className="text-xs text-gray-400 font-sans">{item.time}</span>
-                                    </div>
+                                    <h4 className="text-base font-bold text-ink mb-4">{selectedNotification.title}</h4>
+                                    <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-wrap">{selectedNotification.content}</p>
                                 </div>
-                            ))}
+                            ) : notifications.length === 0 ? (
+                                /* --- 空状态 --- */
+                                <div className="py-12 px-6 text-center">
+                                    <Icon name="notifications_none" className="text-4xl text-gray-300 mb-3" />
+                                    <p className="text-sm text-gray-400">暂无通知</p>
+                                </div>
+                            ) : (
+                                /* --- 通知列表视图 --- */
+                                notifications.map((item) => (
+                                    <div
+                                        key={item.id}
+                                        className={`p-4 border-b border-gray-50 hover:bg-gray-50 transition-colors flex gap-3 cursor-pointer ${!item.is_read ? 'bg-primary/5' : ''}`}
+                                        onClick={async () => {
+                                            setSelectedNotification(item);
+                                            if (!item.is_read) {
+                                                try {
+                                                    await markNotificationRead(item.id);
+                                                    setNotifications(prev => prev.map(n =>
+                                                        n.id === item.id ? { ...n, is_read: true } : n
+                                                    ));
+                                                } catch (err) {
+                                                    console.error('标记已读失败:', err);
+                                                }
+                                            }
+                                        }}
+                                    >
+                                        <div className="mt-1.5 shrink-0">
+                                            <div className={`w-2 h-2 rounded-full ${!item.is_read ? 'bg-accent' : 'bg-gray-300'}`}></div>
+                                        </div>
+                                        <div className="flex-1 min-w-0">
+                                            <div className="flex items-center gap-2 mb-1">
+                                                <h4 className="text-sm font-bold text-ink truncate">{item.title}</h4>
+                                                <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${item.type === 'welcome' ? 'bg-green-100 text-green-700' :
+                                                    item.type === 'update' ? 'bg-blue-100 text-blue-700' :
+                                                        'bg-gray-100 text-gray-500'
+                                                    }`}>
+                                                    {item.type === 'welcome' ? '欢迎' :
+                                                        item.type === 'update' ? '更新' : '系统'}
+                                                </span>
+                                            </div>
+                                            <p className="text-sm text-gray-500 leading-relaxed mb-1.5 line-clamp-2">{item.content}</p>
+                                            <span className="text-xs text-gray-400 font-sans">
+                                                {(() => {
+                                                    const now = new Date();
+                                                    const created = new Date(item.created_at);
+                                                    const diffMs = now.getTime() - created.getTime();
+                                                    const diffMin = Math.floor(diffMs / 60000);
+                                                    if (diffMin < 1) return '刚刚';
+                                                    if (diffMin < 60) return `${diffMin}分钟前`;
+                                                    const diffHour = Math.floor(diffMin / 60);
+                                                    if (diffHour < 24) return `${diffHour}小时前`;
+                                                    const diffDay = Math.floor(diffHour / 24);
+                                                    if (diffDay < 30) return `${diffDay}天前`;
+                                                    return created.toLocaleDateString('zh-CN');
+                                                })()}
+                                            </span>
+                                        </div>
+                                        <Icon name="chevron_right" className="text-gray-300 text-sm mt-1 shrink-0" />
+                                    </div>
+                                ))
+                            )}
                         </div>
-                        <div className="p-3 bg-gray-50 text-center border-t border-gray-100">
-                            <button className="text-xs text-primary font-bold hover:underline">查看全部历史通知</button>
-                        </div>
+
+                        {/* 底部 */}
+                        {!selectedNotification && notifications.length > 0 && (
+                            <div className="p-3 bg-gray-50 text-center border-t border-gray-100">
+                                <span className="text-xs text-gray-400">共 {notifications.length} 条通知</span>
+                            </div>
+                        )}
                     </div>
                 </div>
             )}
@@ -2315,7 +2488,13 @@ const Dashboard: React.FC = () => {
                             <div className="p-6 border-b border-gray-200/50">
                                 <div className="flex items-center gap-3 mb-1">
                                     <div className="w-10 h-10 rounded-full bg-gray-200 overflow-hidden shadow-sm">
-                                        <img src={userProfile.avatar} alt="Avatar" className="w-full h-full object-cover" />
+                                        {userProfile.avatar ? (
+                                            <img src={userProfile.avatar} alt="Avatar" className="w-full h-full object-cover" />
+                                        ) : (
+                                            <div className="w-full h-full flex items-center justify-center bg-primary/10 text-primary font-bold text-sm">
+                                                {userProfile.name.charAt(0).toUpperCase()}
+                                            </div>
+                                        )}
                                     </div>
                                     <div>
                                         <div className="font-bold text-sm text-ink">{userProfile.name}</div>

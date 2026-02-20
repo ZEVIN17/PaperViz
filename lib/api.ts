@@ -556,3 +556,109 @@ export async function deleteNote(id: string, userId?: string): Promise<{ success
     const qs = userId ? `?userId=${userId}` : '';
     return apiRequest(`/api/notes/${id}${qs}`, { method: 'DELETE' });
 }
+
+// ============================================
+// 通知（站内信）相关 API
+// ============================================
+
+/**
+ * 通知类型定义
+ */
+export interface Notification {
+    id: string;
+    user_id: string;
+    title: string;
+    content: string;
+    type: 'system' | 'update' | 'welcome';
+    is_read: boolean;
+    created_at: string;
+}
+
+/**
+ * 获取通知列表
+ */
+export async function fetchNotifications(): Promise<{ notifications: Notification[] }> {
+    return apiRequest('/api/notifications');
+}
+
+/**
+ * 标记单条通知已读
+ */
+export async function markNotificationRead(id: string): Promise<{ success: boolean }> {
+    return apiRequest(`/api/notifications/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ is_read: true }),
+    });
+}
+
+/**
+ * 全部标记已读
+ */
+export async function markAllNotificationsRead(): Promise<{ success: boolean }> {
+    return apiRequest('/api/notifications', {
+        method: 'PATCH',
+        body: JSON.stringify({ action: 'read-all' }),
+    });
+}
+
+// ============================================
+// 用户 Profile 相关 API
+// ============================================
+
+/**
+ * 用户 Profile 类型定义
+ */
+export interface UserProfileData {
+    id: string;
+    display_name: string | null;
+    avatar_url: string | null;
+    email: string;
+    created_at: string;
+    updated_at: string;
+}
+
+/**
+ * 获取当前用户 Profile
+ */
+export async function fetchProfile(): Promise<{ profile: UserProfileData }> {
+    return apiRequest('/api/profile');
+}
+
+/**
+ * 更新用户 Profile
+ */
+export async function updateProfile(data: { display_name: string }): Promise<{ profile: UserProfileData }> {
+    return apiRequest('/api/profile', {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+    });
+}
+
+/**
+ * 上传用户头像
+ * 使用 FormData 上传（不设置 Content-Type，让浏览器自动添加 boundary）
+ */
+export async function uploadAvatar(file: File): Promise<{ avatar_url: string }> {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const url = `${API_BASE}/api/profile/avatar`;
+    const token = await getAuthToken();
+    const headers: Record<string, string> = {};
+    if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const response = await fetch(url, {
+        method: 'POST',
+        body: formData,
+        headers,
+    });
+
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || `头像上传失败: ${response.status}`);
+    }
+
+    return response.json();
+}
