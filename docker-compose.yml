@@ -63,6 +63,33 @@ services:
         reservations:
           memory: 128M
 
+  # ─── 2.5 Python Celery Worker 服务 (用于处理异步 ETL 等任务) ──
+  python-celery:
+    build:
+      context: ./python_service
+      dockerfile: Dockerfile
+    container_name: paperviz-python-celery
+    command: [ "celery", "-A", "celery_app", "worker", "--loglevel=info" ]
+    env_file:
+      - .env.development
+    environment:
+      - APP_ENV=development
+      # Celery / Redis（Docker 内部网络）
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/1
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - paperviz-network
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+        reservations:
+          memory: 256M
+
   # ─── 3. 翻译服务（AGPL-3.0 隔离，含 pdf2zh-next）──────
   translation-service:
     build:

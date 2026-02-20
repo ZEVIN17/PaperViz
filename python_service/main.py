@@ -12,11 +12,16 @@ PaperViz Python Service v9.0
 
 import logging
 import os
+import uuid
 
 import uvicorn
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+
+from services.supabase_client import get_supabase_client
+from tasks.etl_tasks import process_paper_etl
 
 # ── 日志 ───────────────────────────────────────────────
 logging.basicConfig(
@@ -51,6 +56,56 @@ async def health():
         "version": "9.0.0",
         "note": "翻译功能已迁移至 translation_service",
     }
+
+
+# ── AI 阅读助手 ETL 接口 ────────────────────────────────
+
+class ETLTriggerRequest(BaseModel):
+    paper_id: str
+    user_id: str
+
+@app.post("/api/etl/trigger")
+async def trigger_etl(req: ETLTriggerRequest):
+    """触发论文 ETL 解析任务。"""
+    supabase = get_supabase_client()
+    try:
+        res = supabase.table("papers").select("file_url, parse_status").eq("id", req.paper_id).execute()
+        if not res.data:
+            raise HTTPException(status_code=404, detail="Paper not found")
+            
+        paper = res.data[0]
+        if paper.get("parse_status") in ["parsing", "parsed"]:
+            return {"status": "already_processed_or_processing"}
+            
+        task_id = str(uuid.uuid4())
+        supabase.table("etl_tasks").insert({
+            "id": task_id,
+            "paper_id": req.paper_id,
+            "user_id": req.user_id,
+            "status": "pending",
+            "progress": 0
+        }).execute()
+        
+        process_paper_etl.delay(req.paper_id, req.user_id, paper["file_url"], task_id)
+        
+        supabase.table("papers").update({"parse_status": "parsing"}).eq("id", req.paper_id).execute()
+        
+        return {"task_id": task_id, "status": "pending"}
+    except Exception as e:
+        logger.error(f"Failed to trigger ETL: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/api/etl/status/{task_id}")
+async def get_etl_status(task_id: str):
+    """查询 ETL 解析进度。"""
+    supabase = get_supabase_client()
+    try:
+        res = supabase.table("etl_tasks").select("status, progress, error_msg").eq("id", task_id).execute()
+        if not res.data:
+            raise HTTPException(status_code=404, detail="Task not found")
+        return res.data[0]
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 # ── 入口点 ────────────────────────────────────────────

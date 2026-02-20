@@ -124,7 +124,7 @@ if [ -d "$TRANS_DIR" ]; then
 
     # 启动 Celery Worker
     cd "$TRANS_DIR"
-    $TRANS_CELERY -A celery_app worker --loglevel=info > "$LOG_DIR/translation-celery.log" 2>&1 &
+    $TRANS_CELERY -A celery_app worker -n translation@%h --loglevel=info > "$LOG_DIR/translation-celery.log" 2>&1 &
     CELERY_PID=$!
     echo "$CELERY_PID" >> "$PID_FILE"
     echo -e "  ${GREEN}✓ Celery Worker 已启动 PID=$CELERY_PID${NC}"
@@ -147,8 +147,10 @@ PY_DIR="$PROJECT_ROOT/python_service"
 if [ -d "$PY_DIR" ]; then
     if [ -d "$PY_DIR/venv" ]; then
         PY_UVICORN="$PY_DIR/venv/bin/uvicorn"
+        PY_CELERY="$PY_DIR/venv/bin/celery"
     else
         PY_UVICORN="uvicorn"
+        PY_CELERY="celery"
     fi
 
     cd "$PY_DIR"
@@ -157,6 +159,13 @@ if [ -d "$PY_DIR" ]; then
     echo "$PY_PID" >> "$PID_FILE"
     echo -e "  ${GREEN}✓ Python 服务已启动 PID=$PY_PID${NC}"
     echo -e "  ${CYAN}  日志: $LOG_DIR/python-service.log${NC}"
+
+    # 启动 Python Celery Worker
+    $PY_CELERY -A celery_app worker -Q etl_queue -n python@%h --loglevel=info > "$LOG_DIR/python-celery.log" 2>&1 &
+    PY_CELERY_PID=$!
+    echo "$PY_CELERY_PID" >> "$PID_FILE"
+    echo -e "  ${GREEN}✓ Python Celery Worker 已启动 PID=$PY_CELERY_PID${NC}"
+    echo -e "  ${CYAN}  日志: $LOG_DIR/python-celery.log${NC}"
 else
     echo -e "  ${RED}✗ python_service 目录不存在，跳过${NC}"
 fi
@@ -263,8 +272,9 @@ echo -e "  停止所有服务：${YELLOW}bash scripts/dev-start.sh stop${NC}"
 echo -e "  查看日志："
 echo -e "    ${YELLOW}tail -f $LOG_DIR/frontend.log${NC}"
 echo -e "    ${YELLOW}tail -f $LOG_DIR/backend.log${NC}"
-echo -e "    ${YELLOW}tail -f $LOG_DIR/python-service.log${NC}"
-echo -e "    ${YELLOW}tail -f $LOG_DIR/translation-api.log${NC}"
+    echo -e "    ${YELLOW}tail -f $LOG_DIR/python-service.log${NC}"
+    echo -e "    ${YELLOW}tail -f $LOG_DIR/python-celery.log${NC}"
+    echo -e "    ${YELLOW}tail -f $LOG_DIR/translation-api.log${NC}"
 echo -e "    ${YELLOW}tail -f $LOG_DIR/translation-celery.log${NC}"
 echo -e "${CYAN}══════════════════════════════════════${NC}"
 echo ""
@@ -296,6 +306,9 @@ while true; do
     fi
     if [ -n "${CELERY_PID:-}" ] && ! kill -0 "$CELERY_PID" 2>/dev/null; then
         echo -e "${RED}⚠ Celery Worker 已退出，查看日志: tail $LOG_DIR/translation-celery.log${NC}"
+    fi
+    if [ -n "${PY_CELERY_PID:-}" ] && ! kill -0 "$PY_CELERY_PID" 2>/dev/null; then
+        echo -e "${RED}⚠ Python Celery Worker 已退出，查看日志: tail $LOG_DIR/python-celery.log${NC}"
     fi
     sleep 5
 done

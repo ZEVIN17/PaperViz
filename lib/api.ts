@@ -140,6 +140,8 @@ export interface PaperRecord {
     deleted_at: string | null;
     created_at: string;
     updated_at: string;
+    parse_status?: 'unparsed' | 'parsing' | 'parsed' | 'failed' | 'low_quality';
+    parse_progress?: number;
 }
 
 /**
@@ -662,3 +664,43 @@ export async function uploadAvatar(file: File): Promise<{ avatar_url: string }> 
 
     return response.json();
 }
+
+// ============================================
+// AI 阅读助手 ETL 相关 API
+// ============================================
+
+/**
+ * 触发 ETL 论文深度解析（新增）
+ */
+export async function triggerEtlParsing(params: {
+    paperId: string;
+    userId: string;
+}): Promise<{ task_id: string; status: string }> {
+    const pythonServiceUrl = (import.meta as any).env.VITE_PYTHON_SERVICE_URL || 'http://localhost:8000';
+    const response = await fetch(`${pythonServiceUrl}/api/etl/trigger`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            paper_id: params.paperId,
+            user_id: params.userId,
+        }),
+    });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.detail || '触发 ETL 解析失败');
+    }
+    return response.json();
+}
+
+/**
+ * 获取 ETL 解析状态（新增）
+ */
+export async function getEtlStatus(taskId: string): Promise<{ status: string; progress: number; error_msg?: string }> {
+    const pythonServiceUrl = (import.meta as any).env.VITE_PYTHON_SERVICE_URL || 'http://localhost:8000';
+    const response = await fetch(`${pythonServiceUrl}/api/etl/status/${taskId}`);
+    if (!response.ok) {
+        throw new Error('获取 ETL 状态失败');
+    }
+    return response.json();
+}
+

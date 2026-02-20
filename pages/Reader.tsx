@@ -498,7 +498,7 @@ const Reader: React.FC = () => {
         };
 
         switch (activeMode) {
-            case ReaderMode.ASSISTANT: return <StudyAssistantPanel onMinimize={handleMinimize} onFullscreen={handleFullscreen} isFullscreen={isRightPanelFullscreen} />;
+            case ReaderMode.ASSISTANT: return <StudyAssistantPanel onMinimize={handleMinimize} onFullscreen={handleFullscreen} isFullscreen={isRightPanelFullscreen} userId={currentUserId || undefined} />;
             case ReaderMode.NOTES: return (
                 <InspirationNotesPanel
                     ref={notesPanelRef}
@@ -520,7 +520,7 @@ const Reader: React.FC = () => {
                 />
             );
             case ReaderMode.VISION: return <VisionPanel onMinimize={handleMinimize} onFullscreen={handleFullscreen} isFullscreen={isRightPanelFullscreen} />;
-            default: return <StudyAssistantPanel onMinimize={handleMinimize} onFullscreen={handleFullscreen} isFullscreen={isRightPanelFullscreen} />;
+            default: return <StudyAssistantPanel onMinimize={handleMinimize} onFullscreen={handleFullscreen} isFullscreen={isRightPanelFullscreen} userId={currentUserId || undefined} />;
         }
     };
 

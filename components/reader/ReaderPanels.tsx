@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import {
-    translatePaper, getTranslationStatus, cancelTranslation, chatWithPaper,
+    translatePaper, getTranslationStatus, cancelTranslation, chatWithPaper, triggerEtlParsing, getEtlStatus, fetchPaper
 } from '@/lib/api';
 import type { TranslationStatus, TranslationMode } from '@/lib/api';
 import { Icon } from '../Icon';
@@ -13,6 +13,7 @@ interface PanelProps {
     onMinimize?: () => void;
     onFullscreen?: () => void;
     isFullscreen?: boolean;
+    userId?: string;
 }
 
 // --- 1. AI Study Assistant (研读助手) ---
@@ -110,11 +111,94 @@ const TypewriterText: React.FC<{ quotes: string[] }> = ({ quotes }) => {
 };
 
 
-export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullscreen, isFullscreen }) => {
+export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullscreen, isFullscreen, userId }) => {
     const { paperId } = useParams<{ paperId: string }>();
     const [view, setView] = useState<'list' | 'chat'>('list');
     const [chats, setChats] = useState<ChatSession[]>(INITIAL_CHATS);
     const [activeChatId, setActiveChatId] = useState<string | null>(null);
+
+    // AI ETL State
+    const [parseStatus, setParseStatus] = useState<string>('unparsed');
+    const [parseProgress, setParseProgress] = useState(0);
+    const [isParsing, setIsParsing] = useState(false);
+    const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+    const stopPolling = useCallback(() => {
+        if (pollTimerRef.current) {
+            clearInterval(pollTimerRef.current);
+            pollTimerRef.current = null;
+        }
+    }, []);
+
+    const startPollingPaperStatus = useCallback(() => {
+        stopPolling();
+        pollTimerRef.current = setInterval(async () => {
+            if (!paperId) return;
+            try {
+                const res = await fetchPaper(paperId);
+                const status = res.paper.parse_status || 'unparsed';
+                setParseStatus(status);
+                setParseProgress(res.paper.parse_progress || 0);
+                if (['parsed', 'failed', 'low_quality'].includes(status)) {
+                    setIsParsing(false);
+                    stopPolling();
+                }
+            } catch (e) { }
+        }, 3000);
+    }, [paperId, stopPolling]);
+
+    useEffect(() => {
+        if (!paperId) return;
+        fetchPaper(paperId).then(res => {
+            const status = res.paper.parse_status || 'unparsed';
+            setParseStatus(status);
+            setParseProgress(res.paper.parse_progress || 0);
+            if (status === 'parsing') {
+                setIsParsing(true);
+                startPollingPaperStatus();
+            }
+        }).catch(err => {
+            console.error('Fetch paper parse status failed', err);
+        });
+        return () => stopPolling();
+    }, [paperId, startPollingPaperStatus, stopPolling]);
+
+    const handleStartAnalysis = async () => {
+        if (!paperId || !userId) {
+            alert("缺少必要参数 (paperId 或 userId)");
+            return;
+        }
+        try {
+            setIsParsing(true);
+            setParseStatus('parsing');
+            const res = await triggerEtlParsing({ paperId, userId });
+
+            stopPolling();
+            pollTimerRef.current = setInterval(async () => {
+                try {
+                    const statusRes = await getEtlStatus(res.task_id);
+                    let s = statusRes.status;
+                    // 对齐 Celery 状态和前端 UI 的 'parsing' 状态
+                    if (s === 'running' || s === 'queued' || s === 'pending') {
+                        s = 'parsing';
+                    } else if (s === 'succeeded') {
+                        s = 'parsed';
+                    }
+                    setParseStatus(s);
+                    setParseProgress(statusRes.progress);
+                    if (s === 'parsed' || s === 'failed') {
+                        setIsParsing(false);
+                        stopPolling();
+                    }
+                } catch (e) { }
+            }, 3000);
+        } catch (err: any) {
+            console.error('Trigger ETL error', err);
+            setIsParsing(false);
+            setParseStatus('failed');
+            alert('启动深度解析失败: ' + err.message);
+        }
+    };
 
     // Chat State
     const [messages, setMessages] = useState<Array<{ role: 'user' | 'assistant', content: string }>>([]);
@@ -124,10 +208,10 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
 
     // Default Greeting
     useEffect(() => {
-        if (view === 'chat' && messages.length === 0) {
-            setMessages([{ role: 'assistant', content: '您好！我是您的 AI 研读助手。关于这篇论文，您有什么想问的吗？' }]);
+        if (view === 'chat' && messages.length === 0 && parseStatus === 'parsed') {
+            setMessages([{ role: 'assistant', content: '您好！我是您的 AI 研读助手。该论文已成功建立多模态学术索引，关于这篇论文，您有什么想问的吗？' }]);
         }
-    }, [view]);
+    }, [view, parseStatus]);
 
     // Scroll to bottom
     useEffect(() => {
@@ -217,9 +301,10 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                         const data = line.slice(6);
                         if (data === '[DONE]') break;
                         try {
-                            const parsed = JSON.parse(data);
-                            if (parsed.content) {
-                                assistantMsg = { ...assistantMsg, content: assistantMsg.content + parsed.content };
+                            const parsed = JSON.parse(data.trim());
+                            const contentChunk = parsed.content || '';
+                            if (contentChunk) {
+                                assistantMsg = { ...assistantMsg, content: assistantMsg.content + contentChunk };
                                 setMessages(prev => {
                                     const newMsgs = [...prev];
                                     newMsgs[newMsgs.length - 1] = assistantMsg;
@@ -239,6 +324,60 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
             setIsChatLoading(false);
         }
     };
+
+    // --- ETL / Pre-check View ---
+    const isUnparsedState = ['unparsed', 'parsing', 'failed', 'queued', 'running', 'pending', 'started'].includes(parseStatus);
+    if (isUnparsedState) {
+        const isCurrentlyParsing = ['parsing', 'queued', 'running', 'pending', 'started'].includes(parseStatus) || isParsing;
+        return (
+            <div className="flex flex-col h-full bg-background-light relative items-center justify-center p-8 text-center animate-fade-in-up">
+                <div className="bg-white rounded-2xl shadow-xl border border-primary/10 max-w-md w-full overflow-hidden">
+                    <div className="p-8">
+                        <div className="w-20 h-20 rounded-full mx-auto mb-5 border-4 flex items-center justify-center relative overflow-hidden bg-primary/5 border-primary/20">
+                            {isCurrentlyParsing && (
+                                <div className="absolute inset-0 border-t-4 border-primary rounded-full animate-spin" style={{ animationDuration: '2s' }}></div>
+                            )}
+                            <Icon name="psychology" className={`text-4xl text-primary ${isCurrentlyParsing ? 'animate-pulse' : ''}`} />
+                        </div>
+                        <h3 className="text-2xl font-bold text-ink font-display mb-3">AI 深度研读模式</h3>
+                        <p className="text-gray-500 font-sans text-[13px] leading-relaxed mb-8">
+                            首次对话前，PaperViz 将使用多模态大模型为您抽取原文献结构、视觉图像与公式等内容，以提供最高精度的深层科研问答。<br />
+                            <span className="text-gray-400 mt-2 block">(解析耗时视论文长短，约 30~90 秒)</span>
+                        </p>
+
+                        {!isCurrentlyParsing ? (
+                            <button
+                                onClick={handleStartAnalysis}
+                                className="w-full py-3 rounded-full bg-primary text-white text-sm font-bold shadow-tactile hover:bg-primary-dark transition-all active:translate-y-px font-sans flex items-center justify-center gap-2"
+                            >
+                                <Icon name="bolt" className="text-lg" />
+                                {parseStatus === 'failed' ? '重新构建学术索引' : '立即构建学术索引'}
+                            </button>
+                        ) : (
+                            <div className="flex flex-col gap-3">
+                                <div className="w-full bg-gray-100 h-2 rounded-full overflow-hidden">
+                                    <div
+                                        className="bg-primary h-full transition-all duration-300 ease-in-out"
+                                        style={{ width: `${parseProgress}%` }}
+                                    />
+                                </div>
+                                <div className="flex justify-between text-xs text-gray-500 font-bold font-sans">
+                                    <span>解析进度</span>
+                                    <span className="text-primary">{parseProgress}%</span>
+                                </div>
+                            </div>
+                        )}
+
+                        {parseStatus === 'failed' && (
+                            <div className="mt-4 text-xs font-bold text-red-500 bg-red-50 p-2 rounded">
+                                构建失败，请稍后重试。支持回落标准解答。
+                            </div>
+                        )}
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     // --- LIST VIEW ---
     if (view === 'list') {

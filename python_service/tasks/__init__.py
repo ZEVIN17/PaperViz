@@ -1,1 +1,2 @@
-# Python Service — tasks 包（翻译任务已迁移至 translation_service）
+# Python Service — tasks 包
+from .etl_tasks import process_paper_etl

@@ -95,15 +95,10 @@ export async function POST(request: NextRequest) {
             }
         }
 
-        if (!fullText) {
-            return new Response(
-                JSON.stringify({ error: '论文文本尚未就绪，请等待 OCR 处理完成' }),
-                { status: 400, headers: { 'Content-Type': 'application/json' } }
-            );
-        }
+        const promptText = fullText ? fullText : '（受限于解析失败或仍在处理中，当前暂无该论文完整的抽取文本。如果用户明确提问某篇内容，请明确告知用户该论文尚未就绪，但您可以尽力提供学术经验方向的一般性解答。）';
 
         // 构建消息历史
-        const systemPrompt = SYSTEM_PROMPT_TEMPLATE.replace('{full_text}', fullText);
+        const systemPrompt = SYSTEM_PROMPT_TEMPLATE.replace('{full_text}', promptText);
         const messages: OpenAI.ChatCompletionMessageParam[] = [
             { role: 'system', content: systemPrompt },
         ];

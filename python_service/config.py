@@ -23,8 +23,8 @@ _project_root = _this_dir.parent
 # 根据 APP_ENV 确定要加载的 .env 文件名
 _env_filename = f".env.{APP_ENV}"
 
-# 搜索路径（按优先级）
-_search_dirs = [_this_dir, _project_root, _project_root / "backend"]
+# 搜索路径：从外向内，让内部（当前目录）的配置可以最后覆盖外部
+_search_dirs = [_project_root / "backend", _project_root, _this_dir]
 _loaded = False
 
 for _base in _search_dirs:
@@ -33,7 +33,6 @@ for _base in _search_dirs:
         load_dotenv(_env_file, override=True)
         _loaded = True
         print(f"[PaperViz Config] 已加载环境文件: {_env_file} (APP_ENV={APP_ENV})")
-        break
 
 # 兜底：尝试加载 .env 和 .env.local
 if not _loaded:
@@ -59,3 +58,15 @@ SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 LLM_API_KEY = os.getenv("LLM_API_KEY", "")
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1")
 LLM_MODEL = os.getenv("LLM_MODEL", "qwen-plus")
+
+# ── Cloudflare R2 ─────────────────────────────────────────
+R2_ACCOUNT_ID = os.getenv("R2_ACCOUNT_ID", "")
+R2_ACCESS_KEY_ID = os.getenv("R2_ACCESS_KEY_ID", "")
+R2_SECRET_ACCESS_KEY = os.getenv("R2_SECRET_ACCESS_KEY", "")
+R2_BUCKET_NAME = os.getenv("R2_BUCKET_NAME", "paperviz")
+R2_PUBLIC_URL = os.getenv("R2_PUBLIC_URL", "")
+
+# ── PaddleOCR (可选) ──────────────────────────────────────
+PADDLE_OCR_API_URL = os.getenv("PADDLE_OCR_API_URL", "")
+PADDLE_OCR_TOKEN = os.getenv("PADDLE_OCR_TOKEN", "")
+
