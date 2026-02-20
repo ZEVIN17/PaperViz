@@ -535,7 +535,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
         <div className={`flex flex-col h-full ${className}`}>
             {/* 工具栏 */}
             {!hideToolbar && (
-                <div className="flex items-center gap-4 px-6 bg-white border-b border-gray-100 shrink-0 h-[72px]">
+                <div className="flex items-center gap-4 px-6 bg-[#f5f0e6] border-b border-gray-100 shrink-0 h-[72px]">
                     {/* 缩放控制 - 左侧放置 */}
                     <div className="flex items-center gap-1 bg-gray-50 rounded-lg p-1 border border-gray-200/50">
                         <button

@@ -58,3 +58,6 @@ out/
 
 # 开发启动脚本日志
 .dev-logs/
+
+# Redis Persistence
+*.rdb
