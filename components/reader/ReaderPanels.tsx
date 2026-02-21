@@ -7,6 +7,9 @@ import type { TranslationStatus, TranslationMode } from '@/lib/api';
 import { Icon } from '../Icon';
 import PDFViewer from './PDFViewer';
 import { addWatermarkToPdf } from '../../lib/pdfUtils';
+import { MarkdownRenderer } from '../MarkdownRenderer';
+import { MarkdownRenderer } from '../MarkdownRenderer';
+import { MarkdownRenderer } from '../MarkdownRenderer';
 
 // 面板组件通用属性
 interface PanelProps {
@@ -569,7 +572,7 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                                     <span className="text-[10px] font-bold font-sans uppercase tracking-wider text-primary">PaperViz AI</span>
                                 </div>
                                 <div className="p-6">
-                                    <p className="text-base text-gray-800 leading-7 font-display whitespace-pre-wrap">{msg.content}</p>
+                                    <MarkdownRenderer content={msg.content} className="text-base text-gray-800 leading-7 font-display" />
                                 </div>
                             </div>
                         )}

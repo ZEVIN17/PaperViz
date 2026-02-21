@@ -21,12 +21,49 @@ export async function getPaperChunks(paperId: string, sectionTypes: string[]) {
     });
 }
 
-export async function getPaperFigures(paperId: string, figureNum?: string) {
+export async function getPaperFigures(paperId: string, figureNum?: string, figureType?: 'figure' | 'table') {
     let query = supabaseAdmin.from('paper_figures').select('*').eq('paper_id', paperId);
+    
     if (figureNum) {
-        query = query.ilike('figure_num', `%${figureNum}%`);
+        // 支持多种格式匹配：Figure 3, Fig.3, Table 2 等
+        const cleanNum = figureNum.replace(/^(figure|fig|table)\.?\s*/i, '').trim();
+        query = query.or(`caption.ilike.%${figureNum}%,caption.ilike.%${cleanNum}%,figure_type.ilike.%${figureType || ''}%`);
     }
-    const { data, error } = await query;
+    
+    if (figureType) {
+        query = query.eq('figure_type', figureType);
+    }
+    
+    const { data, error } = await query.order('page_num', { ascending: true });
+    if (error) throw error;
+    return data;
+}
+
+/**
+ * 根据页码范围获取论文内容
+ */
+export async function getPaperChunksByPageRange(paperId: string, startPage: number, endPage: number) {
+    const { data, error } = await supabaseAdmin
+        .from('paper_chunks')
+        .select('*')
+        .eq('paper_id', paperId)
+        .gte('page_nums->>0', startPage.toString())
+        .lte('page_nums->>0', endPage.toString());
+    
+    if (error) throw error;
+    return data;
+}
+
+/**
+ * 获取论文元数据信息
+ */
+export async function getPaperMetadata(paperId: string) {
+    const { data, error } = await supabaseAdmin
+        .from('papers')
+        .select('id, title, authors, venue, year, parse_status, created_at')
+        .eq('id', paperId)
+        .single();
+    
     if (error) throw error;
     return data;
 }
