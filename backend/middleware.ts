@@ -7,7 +7,9 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { jwtVerify, importJWK } from 'jose';
-import type { KeyLike } from 'jose';
+
+// jose 新版中 importJWK 返回 CryptoKey | Uint8Array，定义便捷类型别名
+type JWKKey = CryptoKey | Uint8Array;
 
 /** 不需要鉴权的接口 */
 function isPublicPath(pathname: string, method: string): boolean {
@@ -22,14 +24,14 @@ const SUPABASE_URL = process.env.SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
 
 // 缓存 JWKS 公钥（kid -> CryptoKey），避免每次请求都网络访问
-let jwkKeyCache: Map<string, KeyLike> = new Map();
+let jwkKeyCache: Map<string, JWKKey> = new Map();
 let jwkLastFetched = 0;
 const JWK_CACHE_TTL = 3600000; // 1小时缓存
 
 /**
  * 从 Supabase JWKS 端点获取公钥并缓存
  */
-async function getES256Key(kid: string): Promise<KeyLike | null> {
+async function getES256Key(kid: string): Promise<JWKKey | null> {
   // 先检查缓存
   if (jwkKeyCache.has(kid) && Date.now() - jwkLastFetched < JWK_CACHE_TTL) {
     return jwkKeyCache.get(kid)!;
@@ -52,12 +54,12 @@ async function getES256Key(kid: string): Promise<KeyLike | null> {
 
     for (const key of jwks.keys || []) {
       const cryptoKey = await importJWK(key, 'ES256');
-      jwkKeyCache.set(key.kid, cryptoKey as KeyLike);
+      jwkKeyCache.set(key.kid, cryptoKey as JWKKey);
     }
     jwkLastFetched = Date.now();
     console.log('[auth] JWKS 公钥已加载，数量:', jwkKeyCache.size);
 
-    return jwkKeyCache.get(kid) || (jwkKeyCache.size > 0 ? jwkKeyCache.values().next().value : null);
+    return jwkKeyCache.get(kid) ?? (jwkKeyCache.size > 0 ? (jwkKeyCache.values().next().value ?? null) : null);
   } catch (err) {
     console.error('[auth] JWKS 获取异常:', err);
     return null;
@@ -78,7 +80,7 @@ export async function middleware(req: NextRequest) {
       headers: {
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Allow-Methods': 'GET,DELETE,PATCH,POST,PUT,OPTIONS',
-        'Access-Control-Allow-Headers': 'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization',
+        'Access-Control-Allow-Headers': 'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, x-user-id, x-force-thinking',
       },
     });
   }

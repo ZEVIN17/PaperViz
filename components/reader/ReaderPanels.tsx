@@ -1,16 +1,13 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import {
-    translatePaper, getTranslationStatus, cancelTranslation, chatWithPaper, triggerEtlParsing, getEtlStatus, fetchPaper
+    translatePaper, getTranslationStatus, cancelTranslation, chatWithPaper, triggerEtlParsing, getEtlStatus, fetchPaper, getAuthToken, API_BASE
 } from '@/lib/api';
 import type { TranslationStatus, TranslationMode } from '@/lib/api';
 import { Icon } from '../Icon';
 import PDFViewer from './PDFViewer';
 import { addWatermarkToPdf } from '../../lib/pdfUtils';
 import { MarkdownRenderer } from '../MarkdownRenderer';
-import { MarkdownRenderer } from '../MarkdownRenderer';
-import { MarkdownRenderer } from '../MarkdownRenderer';
-
 // 面板组件通用属性
 interface PanelProps {
     onMinimize?: () => void;
@@ -28,11 +25,7 @@ interface ChatSession {
     date: string;
 }
 
-const INITIAL_CHATS: ChatSession[] = [
-    { id: '1', title: 'Transformer vs RNN', preview: '你能根据这篇论文解释一下 Transformer 和 RNN 的主要区别吗？', date: '10分钟前' },
-    { id: '2', title: 'Attention Mechanism', preview: '详细解释自注意力机制的数学公式...', date: '2小时前' },
-    { id: '3', title: 'Encoder-Decoder', preview: '为什么 Encoder 和 Decoder 需要不同的注意力掩码？', date: '昨天' },
-];
+const INITIAL_CHATS: ChatSession[] = [];
 
 const TRANSLATION_QUOTES = [
     "你走过的每一页论文，都在悄悄构建你的学术脉络",
@@ -117,8 +110,9 @@ const TypewriterText: React.FC<{ quotes: string[] }> = ({ quotes }) => {
 export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullscreen, isFullscreen, userId }) => {
     const { paperId } = useParams<{ paperId: string }>();
     const [view, setView] = useState<'list' | 'chat'>('list');
-    const [chats, setChats] = useState<ChatSession[]>(INITIAL_CHATS);
+    const [chats, setChats] = useState<ChatSession[]>([]);
     const [activeChatId, setActiveChatId] = useState<string | null>(null);
+    const [isChatsLoading, setIsChatsLoading] = useState(false);
 
     // AI ETL State
     const [parseStatus, setParseStatus] = useState<string>('unparsed');
@@ -204,7 +198,7 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
     };
 
     // Chat State
-    const [messages, setMessages] = useState<Array<{ role: 'user' | 'assistant', content: string }>>([]);
+    const [messages, setMessages] = useState<Array<{ role: 'user' | 'assistant', content: string, skillType?: string, intent?: string }>>([]);
     const [inputValue, setInputValue] = useState('');
     const [isChatLoading, setIsChatLoading] = useState(false);
     const messagesEndRef = React.useRef<HTMLDivElement>(null);
@@ -228,24 +222,68 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
     const [selectedChatIds, setSelectedChatIds] = useState<Set<string>>(new Set());
     const [isDeleteConfirming, setIsDeleteConfirming] = useState(false);
 
+    // Fetch Chats when panel opens
+    useEffect(() => {
+        if (!paperId) return;
+        const fetchChats = async () => {
+            setIsChatsLoading(true);
+            try {
+                const token = await getAuthToken();
+                const headers: Record<string, string> = { 'x-user-id': userId || '' };
+                if (token) headers['Authorization'] = `Bearer ${token}`;
+
+                const res = await fetch(`${API_BASE}/api/ai-chat-sessions?paperId=${paperId}`, {
+                    headers
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    setChats(data.sessions || []);
+                }
+            } catch (err) {
+                console.error('Failed to fetch sessions:', err);
+            } finally {
+                setIsChatsLoading(false);
+            }
+        };
+        fetchChats();
+    }, [paperId, userId]);
+
     // Handlers
     const handleCreateChat = () => {
-        const newId = Date.now().toString();
-        const newChat: ChatSession = {
-            id: newId,
-            title: 'New Conversation',
-            preview: 'Start a new topic...',
-            date: 'Just now'
-        };
-        setChats([newChat, ...chats]);
-        setActiveChatId(newId);
-        setMessages([]); // Clear messages
+        setActiveChatId(null); // Used to signify a new chat is about to be created
+        setMessages([]);
         setView('chat');
     };
 
-    const handleOpenChat = (id: string) => {
+    const handleOpenChat = async (id: string) => {
         setActiveChatId(id);
         setView('chat');
+        setIsChatLoading(true);
+        // Fetch historical messages
+        try {
+            const token = await getAuthToken();
+            const headers: Record<string, string> = { 'x-user-id': userId || '' };
+            if (token) headers['Authorization'] = `Bearer ${token}`;
+
+            const res = await fetch(`${API_BASE}/api/ai-chat-sessions/${id}/messages`, {
+                headers
+            });
+            if (res.ok) {
+                const data = await res.json();
+                const loadedMsgs = (data.messages || []).map((m: any) => ({
+                    role: m.role,
+                    content: m.content
+                }));
+                // If loaded messages exist, replace default greeting
+                if (loadedMsgs.length > 0) {
+                    setMessages(loadedMsgs);
+                }
+            }
+        } catch (err) {
+            console.error('Failed to load messages', err);
+        } finally {
+            setIsChatLoading(false);
+        }
     };
 
     const toggleChatSelection = (e: React.MouseEvent, id: string) => {
@@ -256,41 +294,110 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
         setSelectedChatIds(newSet);
     };
 
-    const handleDeleteSelected = () => {
+    const handleDeleteSelected = async () => {
         if (!isDeleteConfirming) {
             setIsDeleteConfirming(true);
             return;
         }
-        setChats(prev => prev.filter(c => !selectedChatIds.has(c.id)));
-        setIsSelectionMode(false);
-        setSelectedChatIds(new Set());
-        setIsDeleteConfirming(false);
+        const idsToDelete = Array.from(selectedChatIds);
+        try {
+            const token = await getAuthToken();
+            const headers: Record<string, string> = { 'Content-Type': 'application/json', 'x-user-id': userId || '' };
+            if (token) headers['Authorization'] = `Bearer ${token}`;
+
+            const res = await fetch(`${API_BASE}/api/ai-chat-sessions`, {
+                method: 'DELETE',
+                headers,
+                body: JSON.stringify({ sessionIds: idsToDelete })
+            });
+            if (res.ok) {
+                setChats(prev => prev.filter(c => !selectedChatIds.has(c.id)));
+                setIsSelectionMode(false);
+                setSelectedChatIds(new Set());
+                setIsDeleteConfirming(false);
+                if (activeChatId && selectedChatIds.has(activeChatId)) {
+                    setActiveChatId(null);
+                    setView('list');
+                }
+            }
+        } catch (e) {
+            alert('删除会话失败');
+        }
     };
 
-    const handleSend = async () => {
-        if (!inputValue.trim() || !paperId || isChatLoading) return;
+    const handleSend = async (overrideQuery?: string, forceThinking?: boolean) => {
+        const queryText = overrideQuery || inputValue.trim();
+        if (!queryText || !paperId || isChatLoading) return;
 
-        const userMsg = { role: 'user' as const, content: inputValue };
-        setMessages(prev => [...prev, userMsg]);
+        // 如果不是 forceThinking 重新生成，才添加用户消息
+        if (!forceThinking) {
+            const userMsg = { role: 'user' as const, content: queryText };
+            setMessages(prev => [...prev, userMsg]);
+        }
         setInputValue('');
         setIsChatLoading(true);
 
         try {
+            let currentSessionId = activeChatId;
+
+            const token = await getAuthToken();
+            const headers: Record<string, string> = { 'Content-Type': 'application/json', 'x-user-id': userId || '' };
+            if (token) headers['Authorization'] = `Bearer ${token}`;
+
+            // 如果当前无 sessionId，则调用创建接口
+            if (!currentSessionId) {
+                const res = await fetch(`${API_BASE}/api/ai-chat-sessions`, {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify({ paperId, initialQuery: queryText })
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.session) {
+                        currentSessionId = data.session.id;
+                        setActiveChatId(currentSessionId);
+                        setChats(prev => [data.session, ...prev]);
+                    }
+                }
+            }
+
             const history = messages.map(m => ({ role: m.role, content: m.content }));
-            const response = await chatWithPaper({
-                question: userMsg.content,
-                paperId,
-                history
+            const response = await fetch(`${API_BASE}/api/ai-assistant`, {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({
+                    question: queryText,
+                    paperId,
+                    history,
+                    sessionId: currentSessionId,
+                    forceThinking: forceThinking || false
+                })
             });
 
             if (!response.ok || !response.body) throw new Error('Chat failed');
 
             const reader = response.body.getReader();
             const decoder = new TextDecoder();
-            let assistantMsg = { role: 'assistant' as const, content: '' };
+            let assistantMsg = { role: 'assistant' as const, content: '', skillType: '', intent: '' };
+            let metadataReceived = false;
 
-            // Add initial empty assistant message
-            setMessages(prev => [...prev, assistantMsg]);
+            // 如果是 forceThinking 重新生成，移除最后一条 assistant 消息，用新的替代
+            if (forceThinking) {
+                setMessages(prev => {
+                    const newMsgs = [...prev];
+                    // 只移除最后一条 assistant 消息
+                    for (let i = newMsgs.length - 1; i >= 0; i--) {
+                        if (newMsgs[i].role === 'assistant') {
+                            newMsgs.splice(i, 1);
+                            break;
+                        }
+                    }
+                    return [...newMsgs, assistantMsg];
+                });
+            } else {
+                // 添加初始空 assistant 消息
+                setMessages(prev => [...prev, assistantMsg]);
+            }
 
             while (true) {
                 const { done, value } = await reader.read();
@@ -305,7 +412,24 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                         if (data === '[DONE]') break;
                         try {
                             const parsed = JSON.parse(data.trim());
-                            const contentChunk = parsed.content || '';
+
+                            // 检查是否为元数据事件
+                            if (parsed.__metadata) {
+                                metadataReceived = true;
+                                assistantMsg = {
+                                    ...assistantMsg,
+                                    skillType: forceThinking ? 'thinking' : (parsed.skillType || ''),
+                                    intent: parsed.intent || ''
+                                };
+                                setMessages(prev => {
+                                    const newMsgs = [...prev];
+                                    newMsgs[newMsgs.length - 1] = assistantMsg;
+                                    return newMsgs;
+                                });
+                                continue;
+                            }
+
+                            const contentChunk = parsed.choices?.[0]?.delta?.content || parsed.content || '';
                             if (contentChunk) {
                                 assistantMsg = { ...assistantMsg, content: assistantMsg.content + contentChunk };
                                 setMessages(prev => {
@@ -315,11 +439,17 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                                 });
                             }
                         } catch (e) {
-                            console.error('Error parsing SSE:', e);
+                            // 忽略不完整的 JSON 解析错误
                         }
                     }
                 }
             }
+
+            // 刷新会话列表预览
+            if (currentSessionId && queryText) {
+                setChats(prev => prev.map(c => c.id === currentSessionId ? { ...c, preview: queryText.substring(0, 50) + '...' } : c));
+            }
+
         } catch (err) {
             console.error(err);
             setMessages(prev => [...prev, { role: 'assistant', content: '抱歉，遇到了一些问题，请稍后再试。' }]);
@@ -470,7 +600,11 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                             </div>
                         )}
 
-                        {chats.map(chat => (
+                        {isChatsLoading ? (
+                            <div className="flex justify-center p-8">
+                                <Icon name="sync" className="animate-spin text-primary text-2xl" />
+                            </div>
+                        ) : chats.map(chat => (
                             <div
                                 key={chat.id}
                                 onClick={(e) => isSelectionMode ? toggleChatSelection(e, chat.id) : handleOpenChat(chat.id)}
@@ -570,10 +704,48 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                                 <div className="px-5 py-3 border-b border-[#eaddd7] flex items-center gap-2 bg-[#f4efeb]">
                                     <Icon name="psychology" className="text-primary text-[18px] filled" />
                                     <span className="text-[10px] font-bold font-sans uppercase tracking-wider text-primary">PaperViz AI</span>
+                                    {/* 技能标签和模式标记 */}
+                                    {msg.intent && (
+                                        <span className="ml-auto flex items-center gap-1.5">
+                                            <span className="text-[9px] font-bold font-sans px-2 py-0.5 rounded-full bg-primary/10 text-primary">
+                                                {msg.intent.replace(/_/g, ' ')}
+                                            </span>
+                                            <span className={`text-[9px] font-bold font-sans px-2 py-0.5 rounded-full ${msg.skillType === 'thinking'
+                                                    ? 'bg-purple-100 text-purple-600'
+                                                    : 'bg-green-100 text-green-600'
+                                                }`}>
+                                                {msg.skillType === 'thinking' ? '✨ 深度思考' : '⚡ 快速'}
+                                            </span>
+                                        </span>
+                                    )}
                                 </div>
                                 <div className="p-6">
                                     <MarkdownRenderer content={msg.content} className="text-base text-gray-800 leading-7 font-display" />
                                 </div>
+                                {/* 「用深度思考再次生成」按钮：仅当该回复使用 fast 模式且非加载中时显示 */}
+                                {msg.skillType === 'fast' && !isChatLoading && msg.content && (
+                                    <div className="px-5 py-2 border-t border-[#eaddd7] bg-[#f4efeb]/50">
+                                        <button
+                                            onClick={() => {
+                                                // 找到该 assistant 消息之前最近的 user 消息
+                                                let userQuery = '';
+                                                for (let i = idx - 1; i >= 0; i--) {
+                                                    if (messages[i].role === 'user') {
+                                                        userQuery = messages[i].content;
+                                                        break;
+                                                    }
+                                                }
+                                                if (userQuery) {
+                                                    handleSend(userQuery, true);
+                                                }
+                                            }}
+                                            className="flex items-center gap-1.5 text-[11px] font-bold text-purple-500 hover:text-purple-700 hover:bg-purple-50 px-3 py-1.5 rounded-lg transition-all"
+                                        >
+                                            <Icon name="psychology" className="text-[14px]" />
+                                            用深度思考再次生成
+                                        </button>
+                                    </div>
+                                )}
                             </div>
                         )}
                     </div>

@@ -526,12 +526,12 @@ const Reader: React.FC = () => {
 
     // Shared button class for uniformity
     const sidebarBtnClass = (isActive: boolean) => `
-    group relative w-12 h-12 lg:w-14 lg:h-14 flex items-center justify-center rounded-[16px] transition-all duration-300
+    group relative w-[80%] max-w-[56px] min-w-[36px] aspect-square flex items-center justify-center rounded-[16px] transition-all duration-300
     ${isActive ? 'bg-primary shadow-lg scale-110' : 'hover:bg-white hover:shadow-md'}
   `;
 
     const sidebarIconClass = (isActive: boolean) => `
-    text-[24px] lg:text-[28px] transition-colors
+    text-[20px] lg:text-[24px] transition-colors
     ${isActive ? 'text-white' : 'text-gray-400 group-hover:text-primary'}
   `;
 
@@ -586,7 +586,7 @@ const Reader: React.FC = () => {
                         defaultLeftWidth={50}
                         minLeftWidth={30}
                         maxLeftWidth={70}
-                        sidebarWidth={70}
+                        sidebarWidth={5}
                         leftPanel={
                             <PDFViewer
                                 pdfUrl={pdfUrl}
@@ -604,7 +604,7 @@ const Reader: React.FC = () => {
                         }
                         rightSidebar={
                             <div className="flex flex-col h-full py-6 items-center">
-                                <div className="flex flex-col gap-10 w-full px-2 items-center">
+                                <div className="flex flex-col gap-8 w-full items-center">
                                     {/* 1. 全文翻译（翻译为中文） */}
                                     <button
                                         onClick={() => {

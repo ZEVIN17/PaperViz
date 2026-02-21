@@ -8,7 +8,7 @@
 import { supabase } from './supabase';
 
 // 后端 API 基础 URL
-const API_BASE = (import.meta as any).env.VITE_API_BASE_URL || 'http://localhost:3001';
+export const API_BASE = (import.meta as any).env.VITE_API_BASE_URL || 'http://localhost:3001';
 
 // UUID 格式验证（防止本地 folderId 如 'welcome' 被发送到后端）
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -20,7 +20,7 @@ function isValidUUID(id: string | undefined | null): boolean {
  * 获取当前用户的 Supabase JWT access_token
  * 用于后端 API 鉴权（middleware 校验）
  */
-async function getAuthToken(): Promise<string | null> {
+export async function getAuthToken(): Promise<string | null> {
     try {
         const { data: { session } } = await supabase.auth.getSession();
         return session?.access_token ?? null;

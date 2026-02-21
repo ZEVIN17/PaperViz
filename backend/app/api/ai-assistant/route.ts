@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { callFastModel } from '../../../lib/llm';
-import { supabaseAdmin } from '../../../lib/paper-db';
+import { createSupabaseAdmin } from '../../../lib/supabase';
+import { rateLimit } from '../../../lib/redis-cache';
 // 核心速读与理解类技能
 import { executeContributionExtractor } from './skills/contribution_extractor';
 import { executeConceptExplainer } from './skills/concept_explainer';
@@ -21,15 +22,22 @@ export async function POST(req: NextRequest) {
     try {
         const userId = req.headers.get('x-user-id') || 'anonymous';
 
+        const isAllowed = await rateLimit(userId, 30, 60);
+        if (!isAllowed) {
+            return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
+        }
+
         const body = await req.json();
-        const { paperId, query, forceThinking } = body;
+        const { paperId, forceThinking, sessionId } = body;
+        // 兼容前端 question 和 query 两种字段名
+        const query = body.query || body.question;
 
         if (!paperId || !query) {
             return NextResponse.json({ error: 'Missing paperId or query' }, { status: 400 });
         }
 
         // 检查状态
-        const { data: paper } = await supabaseAdmin.from('papers').select('parse_status').eq('id', paperId).single();
+        const { data: paper } = await createSupabaseAdmin().from('papers').select('parse_status').eq('id', paperId).single();
         if (paper?.parse_status !== 'parsed' && paper?.parse_status !== 'low_quality') {
             return NextResponse.json({ error: 'Paper not parsed yet' }, { status: 400 });
         }
@@ -60,8 +68,8 @@ export async function POST(req: NextRequest) {
 - general_qa_fallback: 其他所有复杂、开放域、无法归类的深度问题
 
 技能类型分类：
-- fast: contribution_extractor, results_snapshot, concept_explainer, citation_helper, note_synthesizer
-- thinking: figure_analyst, contextual_math_decoder, methodology_critic, data_consistency, code_prompt_engineer, general_qa_fallback
+- fast: results_snapshot, concept_explainer, citation_helper, note_synthesizer
+- thinking: contribution_extractor, figure_analyst, contextual_math_decoder, methodology_critic, data_consistency, code_prompt_engineer, general_qa_fallback
 
 必须输出如下格式（纯 JSON）：
 {
@@ -117,10 +125,10 @@ export async function POST(req: NextRequest) {
         switch (intent) {
             // === 第一类：核心速读与理解 ===
             case 'contribution_extractor':
-                stream = await executeContributionExtractor(paperId, userId, query);
+                stream = await executeContributionExtractor(paperId, userId, query, skillType);
                 break;
             case 'results_snapshot':
-                stream = await executeResultsSnapshot(paperId, userId, query);
+                stream = await executeResultsSnapshot(paperId, userId, query, skillType);
                 break;
             case 'figure_analyst':
                 stream = await executeFigureAnalyst(paperId, userId, query, routerResult.entity);
@@ -129,7 +137,7 @@ export async function POST(req: NextRequest) {
                 stream = await executeContextualMathDecoder(paperId, userId, query);
                 break;
             case 'concept_explainer':
-                stream = await executeConceptExplainer(paperId, userId, query, routerResult.entity);
+                stream = await executeConceptExplainer(paperId, userId, query, routerResult.entity, skillType);
                 break;
             // === 第二类：批判与审查 ===
             case 'methodology_critic':
@@ -143,10 +151,10 @@ export async function POST(req: NextRequest) {
                 stream = await executeCodePromptEngineer(paperId, userId, query);
                 break;
             case 'citation_helper':
-                stream = await executeCitationHelper(paperId, userId, query);
+                stream = await executeCitationHelper(paperId, userId, query, skillType);
                 break;
             case 'note_synthesizer':
-                stream = await executeNoteSynthesizer(paperId, userId, query);
+                stream = await executeNoteSynthesizer(paperId, userId, query, skillType);
                 break;
             // === 兜底技能 ===
             default:
@@ -154,7 +162,67 @@ export async function POST(req: NextRequest) {
                 break;
         }
 
-        return new Response(stream.toReadableStream(), {
+        // 在 SSE 流头部注入元数据事件（intent、skillType 等），供前端渲染技能标签
+        const metadataEvent = `data: ${JSON.stringify({ __metadata: true, intent, skillType, confidence: routerResult.confidence })}
+
+`;
+        const metaEncoder = new TextEncoder();
+
+        // 将 OpenAI SDK AsyncIterable 流转换为标准 ReadableStream (SSE 格式)
+        let fullResponse = '';
+        const readableStream = new ReadableStream({
+            async start(controller) {
+                // 1. 先发送元数据事件
+                controller.enqueue(metaEncoder.encode(metadataEvent));
+
+                try {
+                    // 2. 逐块处理 OpenAI 流
+                    for await (const chunk of stream) {
+                        const delta = chunk.choices?.[0]?.delta;
+                        if (!delta) continue;
+
+                        // DashScope thinking 模式：reasoning_content 是思考过程，content 是最终回答
+                        // 将思考内容用 [THINK] 标记输出，便于前端可选展示
+                        if ((delta as any).reasoning_content) {
+                            const thinkChunk = { thinking: (delta as any).reasoning_content };
+                            controller.enqueue(metaEncoder.encode(`data: ${JSON.stringify(thinkChunk)}\n\n`));
+                        }
+
+                        if (delta.content) {
+                            fullResponse += delta.content;
+                            // 按 OpenAI 标准格式发送内容
+                            const sseChunk = { choices: [{ delta: { content: delta.content } }] };
+                            controller.enqueue(metaEncoder.encode(`data: ${JSON.stringify(sseChunk)}\n\n`));
+                        }
+                    }
+
+                    // 3. 发送结束标记
+                    controller.enqueue(metaEncoder.encode('data: [DONE]\n\n'));
+
+                    // 4. 保存会话消息
+                    if (sessionId && fullResponse) {
+                        try {
+                            const messagesToInsert = [
+                                { session_id: sessionId, role: 'user', content: query },
+                                { session_id: sessionId, role: 'assistant', content: fullResponse }
+                            ];
+                            await createSupabaseAdmin().from('ai_chat_messages').insert(messagesToInsert);
+                            await createSupabaseAdmin().from('ai_chat_sessions').update({
+                                preview: query.substring(0, 100),
+                            }).eq('id', sessionId);
+                        } catch (e) {
+                            console.error('Failed to save chat message:', e);
+                        }
+                    }
+                } catch (err) {
+                    console.error('[AI Stream] Error during streaming:', err);
+                } finally {
+                    controller.close();
+                }
+            }
+        });
+
+        return new Response(readableStream, {
             headers: {
                 'Content-Type': 'text/event-stream',
                 'Cache-Control': 'no-cache',

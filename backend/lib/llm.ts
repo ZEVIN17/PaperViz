@@ -1,11 +1,18 @@
 import OpenAI from 'openai';
 import { getCache, setCache } from './redis-cache';
+import { env } from './env';
 
-const apiKey = process.env.DASHSCOPE_API_KEY || process.env.QWEN_API_KEY || '';
-const openai = new OpenAI({
-    apiKey,
-    baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-});
+// 惰性初始化，避免模块顶层读取环境变量时 env 尚未加载
+let _openai: OpenAI | null = null;
+function getOpenAI(): OpenAI {
+    if (!_openai) {
+        _openai = new OpenAI({
+            apiKey: env.llmApiKey(),
+            baseURL: env.llmBaseUrl(),
+        });
+    }
+    return _openai;
+}
 
 // 指数退避重试
 async function withRetry<T>(fn: () => Promise<T>, maxRetries = 3): Promise<T> {
@@ -40,7 +47,7 @@ export async function callFastModel(
         };
         if (jsonOutput) req.response_format = { type: "json_object" };
 
-        const response: any = await openai.chat.completions.create(req);
+        const response: any = await getOpenAI().chat.completions.create(req);
         if (stream) return response; // 异步流
         return response.choices[0].message.content;
     });
@@ -63,7 +70,7 @@ export async function callThinkingModel(
             extra_body: { enable_thinking: true }
         };
 
-        const response: any = await openai.chat.completions.create(req);
+        const response: any = await getOpenAI().chat.completions.create(req);
         if (stream) return response;
         return response.choices[0].message.content;
     });

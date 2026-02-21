@@ -1,6 +1,7 @@
 import requests
 import base64
 import logging
+import fitz  # PyMuPDF
 from typing import Dict, Any, List
 from services.r2_storage import download_pdf, upload_bytes
 from services.supabase_client import get_supabase_client
@@ -13,108 +14,239 @@ logger = logging.getLogger("python_service.etl")
 PADDLE_OCR_API_KEY = PADDLE_OCR_TOKEN
 PADDLE_OCR_URL = PADDLE_OCR_API_URL or "https://ob6bi8k0a2h0legc.aistudio-app.com/layout-parsing"
 
-def run_etl_pipeline(paper_id: str, user_id: str, file_url: str, task_id: str):
-    supabase = get_supabase_client()
+
+def _extract_with_pymupdf(file_bytes: bytes, paper_id: str) -> str:
+    """
+    使用PyMuPDF作为保底方案提取PDF文本
+    当PaddleOCR失败时自动降级使用此方案
+    """
+    logger.info(f"[PyMuPDF Fallback] Starting extraction for paper {paper_id}")
+    
     try:
-        logger.info(f"Starting ETL for paper {paper_id}, task {task_id}")
+        doc = fitz.open(stream=file_bytes, filetype="pdf")
+        full_text = []
+        
+        for page_num in range(len(doc)):
+            page = doc[page_num]
+            # 提取文本并保留基本格式
+            text = page.get_text("text")
+            if text.strip():
+                full_text.append(f"\n--- Page {page_num + 1} ---\n{text}\n")
+        
+        doc.close()
+        
+        combined_text = "\n".join(full_text)
+        
+        logger.info(f"[PyMuPDF Fallback] Extraction completed for paper {paper_id}, {len(doc)} pages, {len(combined_text)} chars")
+        return combined_text
+        
+    except Exception as e:
+        logger.error(f"[PyMuPDF Fallback] Extraction failed for paper {paper_id}: {e}")
+        raise
+
+
+def run_etl_pipeline(paper_id: str, user_id: str, file_url: str, task_id: str):
+    """
+    ETL主流程：
+    1. 下载PDF
+    2. 优先尝试PaddleOCR-VL进行结构化解析（主方案）
+    3. PaddleOCR失败时自动降级到PyMuPDF保底方案
+    4. 存储解析结果
+    
+    保底机制：当PaddleOCR云端API调用失败、超时或无法生成结构化数据时，
+    系统自动降级使用纯本地PyMuPDF，跳过版面分析和图片挂载，
+    直接提取大段纯文本，确保核心阅读与问答流程不断链。
+    """
+    supabase = get_supabase_client()
+    
+    file_bytes = None
+    use_fallback = False
+    full_markdown = ""
+    figures_to_insert = []
+    
+    try:
+        logger.info(f"[ETL] Starting extraction for paper {paper_id}, task {task_id}")
         supabase.table("etl_tasks").update({"status": "running", "progress": 10}).eq("id", task_id).execute()
         
+        # 1. 下载PDF
         file_bytes = download_pdf(file_url)
-        supabase.table("etl_tasks").update({"progress": 30}).eq("id", task_id).execute()
+        logger.info(f"[ETL] Downloaded PDF for paper {paper_id}, size: {len(file_bytes)} bytes")
+        supabase.table("etl_tasks").update({"progress": 25}).eq("id", task_id).execute()
         
-        base64_data = base64.b64encode(file_bytes).decode("ascii")
-        payload = {
-            "file": base64_data,
-            "fileType": 0,
-            "useDocOrientationClassify": False,
-            "useDocUnwarping": False,
-            "useChartRecognition": True,
-            "visualize": False
-        }
-        headers = {
-            "Authorization": f"token {PADDLE_OCR_API_KEY}",
-            "Content-Type": "application/json"
-        }
-        
-        logger.info("Calling PaddleOCR API...")
-        ocr_res = requests.post(PADDLE_OCR_URL, json=payload, headers=headers, timeout=300)
-        ocr_res.raise_for_status()
-        
-        result_data = ocr_res.json()
-        if result_data.get("errorCode") != 0:
-            raise Exception(f"PaddleOCR Error: {result_data.get('errorMsg')}")
+        # 2. 尝试使用PaddleOCR-VL（主方案）
+        paddle_success = False
+        try:
+            logger.info(f"[ETL] Trying PaddleOCR-VL for paper {paper_id}")
             
-        layout_results = result_data.get("result", {}).get("layoutParsingResults", [])
-        
-        full_markdown = ""
-        figures_to_insert = []
-        
-        supabase.table("etl_tasks").update({"progress": 70}).eq("id", task_id).execute()
-
-        for page_idx, page_res in enumerate(layout_results):
-            md_info = page_res.get("markdown", {})
-            page_text = md_info.get("text", "")
-            full_markdown += f"\n{page_text}\n"
+            base64_data = base64.b64encode(file_bytes).decode("ascii")
+            payload = {
+                "file": base64_data,
+                "fileType": 0,
+                "useDocOrientationClassify": False,
+                "useDocUnwarping": False,
+                "useChartRecognition": True,
+                "visualize": False
+            }
+            headers = {
+                "Authorization": f"token {PADDLE_OCR_API_KEY}",
+                "Content-Type": "application/json"
+            }
             
-            out_images = page_res.get("outputImages", {})
-            if isinstance(out_images, dict):
-                for img_name, img_url_in_res in out_images.items():
-                    img_response = requests.get(img_url_in_res)
-                    if img_response.status_code == 200:
-                        img_bytes = img_response.content
-                        r2_key = f"figures/{paper_id}/{page_idx}_{img_name}.jpg"
-                        figure_url = upload_bytes(img_bytes, r2_key, content_type="image/jpeg")
-                        
-                        figures_to_insert.append({
-                            "paper_id": paper_id,
-                            "figure_num": img_name,
-                            "caption": f"Figure {img_name}",
-                            "image_url": figure_url,
-                            "thumbnail_url": figure_url,
-                            "page_num": page_idx + 1
-                        })
-                        
+            supabase.table("etl_tasks").update({"progress": 40}).eq("id", task_id).execute()
+            
+            ocr_res = requests.post(PADDLE_OCR_URL, json=payload, headers=headers, timeout=300)
+            ocr_res.raise_for_status()
+            
+            result_data = ocr_res.json()
+            if result_data.get("errorCode") != 0:
+                raise Exception(f"PaddleOCR Error: {result_data.get('errorMsg')}")
+            
+            layout_results = result_data.get("result", {}).get("layoutParsingResults", [])
+            
+            # 处理PaddleOCR结果
+            for page_idx, page_res in enumerate(layout_results):
+                md_info = page_res.get("markdown", {})
+                page_text = md_info.get("text", "")
+                full_markdown += f"\n{page_text}\n"
+                
+                # 提取 markdown.images 中的内嵌图片资产
+                md_images = md_info.get("images", {})
+                if isinstance(md_images, dict):
+                    for img_path, img_url_or_base64 in md_images.items():
+                        try:
+                            if img_url_or_base64.startswith("http"):
+                                img_response = requests.get(img_url_or_base64, timeout=30)
+                                img_bytes = img_response.content
+                            else:
+                                # Base64 编码的图片
+                                import base64 as b64
+                                img_bytes = b64.b64decode(img_url_or_base64)
+                            
+                            r2_key = f"figures/{paper_id}/{page_idx}_md_{img_path.replace('/', '_')}"
+                            figure_url = upload_bytes(img_bytes, r2_key, content_type="image/jpeg")
+                            
+                            # 从周边文本中提取上下文（取图片所在页面文本的前后200字符）
+                            context_snippet = page_text[:400] if page_text else ""
+                            
+                            figures_to_insert.append({
+                                "paper_id": paper_id,
+                                "figure_num": img_path,
+                                "caption": f"Figure from page {page_idx + 1}",
+                                "image_url": figure_url,
+                                "r2_url": figure_url,
+                                "thumbnail_url": figure_url,
+                                "context_text": context_snippet,
+                                "page_num": page_idx + 1
+                            })
+                        except Exception as img_err:
+                            logger.warning(f"[ETL] Failed to process markdown image {img_path}: {img_err}")
+                
+                # 提取 outputImages 中的版面分析图片
+                out_images = page_res.get("outputImages", {})
+                if isinstance(out_images, dict):
+                    for img_name, img_url_in_res in out_images.items():
+                        try:
+                            img_response = requests.get(img_url_in_res, timeout=30)
+                            if img_response.status_code == 200:
+                                img_bytes = img_response.content
+                                r2_key = f"figures/{paper_id}/{page_idx}_{img_name}.jpg"
+                                figure_url = upload_bytes(img_bytes, r2_key, content_type="image/jpeg")
+                                
+                                # 从周边 Markdown 文本提取上下文
+                                context_snippet = page_text[:400] if page_text else ""
+                                
+                                figures_to_insert.append({
+                                    "paper_id": paper_id,
+                                    "figure_num": img_name,
+                                    "caption": f"Figure {img_name}",
+                                    "image_url": figure_url,
+                                    "r2_url": figure_url,
+                                    "thumbnail_url": figure_url,
+                                    "context_text": context_snippet,
+                                    "page_num": page_idx + 1
+                                })
+                        except Exception as img_err:
+                            logger.warning(f"[ETL] Failed to process image {img_name}: {img_err}")
+            
+            paddle_success = True
+            logger.info(f"[ETL] PaddleOCR-VL succeeded for paper {paper_id}")
+            supabase.table("etl_tasks").update({"progress": 70}).eq("id", task_id).execute()
+            
+        except Exception as paddle_err:
+            logger.warning(f"[ETL] PaddleOCR-VL failed for paper {paper_id}: {paddle_err}")
+            paddle_success = False
+        
+        # 3. 如果PaddleOCR失败，使用PyMuPDF保底方案
+        if not paddle_success:
+            logger.info(f"[ETL] Switching to PyMuPDF fallback for paper {paper_id}")
+            supabase.table("etl_tasks").update({"progress": 50}).eq("id", task_id).execute()
+            
+            use_fallback = True
+            # 注意：_extract_with_pymupdf 返回纯文本字符串
+            full_markdown = _extract_with_pymupdf(file_bytes, paper_id)
+            figures_to_insert = []  # PyMuPDF无法提取结构化图片
+            
+            logger.info(f"[ETL] PyMuPDF fallback completed for paper {paper_id}")
+            supabase.table("etl_tasks").update({"progress": 70}).eq("id", task_id).execute()
+        
+        # 4. 处理文本分块
         chunks = chunk_markdown(full_markdown)
+        chunks_to_insert = [{**c, "paper_id": paper_id} for c in chunks]
         
-        chunks_to_insert = []
-        for c in chunks:
-            c["paper_id"] = paper_id
-            chunks_to_insert.append(c)
-            
-        supabase.table("etl_tasks").update({"progress": 90}).eq("id", task_id).execute()
+        supabase.table("etl_tasks").update({"progress": 85}).eq("id", task_id).execute()
         
+        # 5. 保存到数据库
         supabase.table("paper_chunks").delete().eq("paper_id", paper_id).execute()
         supabase.table("paper_figures").delete().eq("paper_id", paper_id).execute()
         
         if chunks_to_insert:
-            # supabase-py currently lacks full batch insert support without chunking occasionally, but assuming typical counts.
             supabase.table("paper_chunks").insert(chunks_to_insert).execute()
         if figures_to_insert:
             supabase.table("paper_figures").insert(figures_to_insert).execute()
-            
+        
+        supabase.table("etl_tasks").update({"progress": 95}).eq("id", task_id).execute()
+        
+        # 6. 质量检查和最终状态
         final_status = run_quality_check(full_markdown, chunks_to_insert, figures_to_insert)
         
+        # 如果使用保底方案，强制设置为low_quality
+        if use_fallback:
+            final_status = "low_quality"
+            logger.info(f"[ETL] Paper {paper_id} marked as low_quality due to fallback extraction")
+        
+        # 更新论文状态
         supabase.table("papers").update({
             "parse_status": final_status,
             "parse_progress": 100,
             "full_text": full_markdown[:50000]
         }).eq("id", paper_id).execute()
         
+        # 完成任务
         supabase.table("etl_tasks").update({
             "status": "succeeded",
             "progress": 100
         }).eq("id", task_id).execute()
-        logger.info(f"ETL for paper {paper_id} completed with status {final_status}")
+        
+        logger.info(f"[ETL] Completed paper {paper_id} with status: {final_status}, fallback: {use_fallback}")
         
     except Exception as e:
-        import traceback
-        err_msg = str(e) + "\n" + traceback.format_exc()
-        logger.error(f"ETL failed for {paper_id}: {err_msg}")
-        supabase.table("etl_tasks").update({
-            "status": "failed",
-            "error_msg": err_msg[:1000]
-        }).eq("id", task_id).execute()
+        logger.exception(f"[ETL] Failed for paper {paper_id}: {e}")
         
-        supabase.table("papers").update({
-            "parse_status": "failed"
-        }).eq("id", paper_id).execute()
+        # 更新任务状态为失败
+        try:
+            supabase.table("etl_tasks").update({
+                "status": "failed",
+                "error_msg": str(e)[:1000]
+            }).eq("id", task_id).execute()
+        except:
+            pass
+        
+        # 更新论文状态
+        try:
+            supabase.table("papers").update({
+                "parse_status": "failed"
+            }).eq("id", paper_id).execute()
+        except:
+            pass
+        
+        raise
