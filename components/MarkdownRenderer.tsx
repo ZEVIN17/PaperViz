@@ -23,8 +23,14 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
   content,
   className = '',
 }) => {
+  // 预处理：将引用标注 [Page X] 或 [章节名] 转换为带样式的 span
+  const processedContent = content.replace(
+    /\[(Page\s+\d+|[^\]]+)\]/g,
+    '<span style="font-size: x-small; color: #a0522d;">[$1]</span>'
+  );
+
   return (
-    <div className={`markdown-body ${className}`}>
+    <div className={`markdown-body ${className}`} style={{ fontSize: '17px' }}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[rehypeRaw, rehypeKatex]}
@@ -104,7 +110,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
           },
         }}
       >
-        {content}
+        {processedContent}
       </ReactMarkdown>
     </div>
   );
