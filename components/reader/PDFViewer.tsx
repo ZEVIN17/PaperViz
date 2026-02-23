@@ -525,6 +525,88 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
         }
     }, [toolbar.text, toolbar.pageNumber, onQuote]);
 
+    // 橡皮功能：清除选中段落的所有标注
+    const handleClearAnnotations = useCallback(() => {
+        const selection = window.getSelection();
+        if (!selection || selection.isCollapsed || !selection.toString().trim()) return;
+
+        const range = selection.getRangeAt(0);
+        const selectionRects = range.getClientRects();
+
+        if (selectionRects.length === 0) return;
+
+        // 收集选区覆盖的所有区域
+        const selectionBounds = {
+            minX: Infinity,
+            minY: Infinity,
+            maxX: -Infinity,
+            maxY: -Infinity,
+        };
+
+        for (let i = 0; i < selectionRects.length; i++) {
+            const rect = selectionRects[i];
+            selectionBounds.minX = Math.min(selectionBounds.minX, rect.left);
+            selectionBounds.minY = Math.min(selectionBounds.minY, rect.top);
+            selectionBounds.maxX = Math.max(selectionBounds.maxX, rect.right);
+            selectionBounds.maxY = Math.max(selectionBounds.maxY, rect.bottom);
+        }
+
+        // 找到当前页面的页码
+        const centerX = (selectionBounds.minX + selectionBounds.maxX) / 2;
+        const centerY = (selectionBounds.minY + selectionBounds.maxY) / 2;
+        const elements = document.elementsFromPoint(centerX, centerY);
+        const pageContainer = elements.find(el => el.getAttribute('data-page-number'));
+
+        if (!pageContainer) return;
+
+        const pageNumber = parseInt(pageContainer.getAttribute('data-page-number') || '0', 10);
+        const pageRect = pageContainer.getBoundingClientRect();
+
+        // 转换选区边界到页面相对坐标
+        const selectionRelBounds = {
+            x: (selectionBounds.minX - pageRect.left) / pageRect.width,
+            y: (selectionBounds.minY - pageRect.top) / pageRect.height,
+            w: (selectionBounds.maxX - selectionBounds.minX) / pageRect.width,
+            h: (selectionBounds.maxY - selectionBounds.minY) / pageRect.height,
+        };
+
+        // 找出与选区重叠的所有标注（允许一定容差）
+        const tolerance = 0.02; // 2% 容差
+        const annotationsToRemove = annotations.filter(a => {
+            if (a.page !== pageNumber) return false;
+
+            // 检查标注的任意一个矩形是否与选区重叠
+            return a.rects.some(r => {
+                const overlapX = r.x < selectionRelBounds.x + selectionRelBounds.w + tolerance &&
+                    r.x + r.w > selectionRelBounds.x - tolerance;
+                const overlapY = r.y < selectionRelBounds.y + selectionRelBounds.h + tolerance &&
+                    r.y + r.h > selectionRelBounds.y - tolerance;
+                return overlapX && overlapY;
+            });
+        });
+
+        if (annotationsToRemove.length > 0) {
+            // 收集要删除的标注ID
+            const idsToDelete = annotationsToRemove.map(a => a.id);
+
+            // 本地状态更新
+            setAnnotations(prev => prev.filter(a => !idsToDelete.includes(a.id)));
+
+            // 调用 API 删除高亮
+            if (paperId && userId) {
+                idsToDelete.forEach(id => {
+                    deleteHighlight(id, userId!).catch(err => {
+                        console.error('删除高亮失败', err);
+                    });
+                });
+            }
+        }
+
+        // 关闭工具栏并清除选区
+        selection.removeAllRanges();
+        setToolbar(prev => ({ ...prev, visible: false }));
+    }, [annotations, paperId, userId]);
+
     // 关闭组合栏
     const handleCloseToolbar = useCallback(() => {
         setToolbar(prev => ({ ...prev, visible: false }));
@@ -692,7 +774,7 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
                                 {/* 分隔线 */}
                                 <div className="w-px h-3 bg-[#a0522d]/20 mx-0.5"></div>
 
-                                {/* 工具按钮：下划线、引用、复制 */}
+                                {/* 工具按钮：下划线、橡皮、引用（仅原文）、复制 */}
                                 <div className="flex items-center gap-0.5">
                                     <button
                                         onClick={() => addAnnotation('underline', '#ff1744')}
@@ -701,13 +783,24 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
                                     >
                                         <Icon name="format_underlined" className="text-[18px]" />
                                     </button>
+                                    {/* 橡皮按钮：清除选中段落的所有标注 */}
                                     <button
-                                        onClick={handleQuote}
+                                        onClick={handleClearAnnotations}
                                         className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors text-[#5c4033] hover:bg-[#a0522d] hover:text-white"
-                                        title="引用到笔记"
+                                        title="橡皮擦（清除所有标注）"
                                     >
-                                        <Icon name="format_quote" className="text-[18px]" />
+                                        <Icon name="ink_eraser" className="text-[18px]" />
                                     </button>
+                                    {/* 引用按钮：仅在原文PDF显示，翻译PDF不显示 */}
+                                    {source !== 'translated' && (
+                                        <button
+                                            onClick={handleQuote}
+                                            className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors text-[#5c4033] hover:bg-[#a0522d] hover:text-white"
+                                            title="引用到笔记"
+                                        >
+                                            <Icon name="format_quote" className="text-[18px]" />
+                                        </button>
+                                    )}
                                     <button
                                         onClick={handleCopy}
                                         className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors text-[#5c4033] hover:bg-[#a0522d] hover:text-white"
