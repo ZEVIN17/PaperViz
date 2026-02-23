@@ -118,6 +118,7 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
     const [parseStatus, setParseStatus] = useState<string>('unparsed');
     const [parseProgress, setParseProgress] = useState(0);
     const [isParsing, setIsParsing] = useState(false);
+    const [isInitialLoad, setIsInitialLoad] = useState(true);
     const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
     const stopPolling = useCallback(() => {
@@ -156,6 +157,8 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
             }
         }).catch(err => {
             console.error('Fetch paper parse status failed', err);
+        }).finally(() => {
+            setIsInitialLoad(false);
         });
         return () => stopPolling();
     }, [paperId, startPollingPaperStatus, stopPolling]);
@@ -497,6 +500,14 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
     // --- ETL / Pre-check View ---
     const isUnparsedState = ['unparsed', 'parsing', 'failed', 'queued', 'running', 'pending', 'started'].includes(parseStatus);
     if (isUnparsedState) {
+        if (isInitialLoad && parseStatus === 'unparsed') {
+            return (
+                <div className="flex flex-col h-full bg-background-light items-center justify-center">
+                    <Icon name="sync" className="animate-spin text-primary text-2xl opacity-50" />
+                </div>
+            );
+        }
+
         const isCurrentlyParsing = ['parsing', 'queued', 'running', 'pending', 'started'].includes(parseStatus) || isParsing;
         return (
             <div className="flex flex-col h-full bg-background-light relative items-center justify-center p-8 text-center animate-fade-in-up">
@@ -519,7 +530,6 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                                 onClick={handleStartAnalysis}
                                 className="w-full py-3 rounded-full bg-primary text-white text-sm font-bold shadow-tactile hover:bg-primary-dark transition-all active:translate-y-px font-sans flex items-center justify-center gap-2"
                             >
-                                <Icon name="bolt" className="text-lg" />
                                 {parseStatus === 'failed' ? '重新构建学术索引' : '立即构建学术索引'}
                             </button>
                         ) : (

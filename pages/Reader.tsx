@@ -26,8 +26,8 @@ interface UserProfile {
 
 const DEFAULT_PROFILE: UserProfile = {
     name: 'Researcher',
-    email: 'edu@university.edu',
-    avatar: 'https://picsum.photos/100/100'
+    email: '',
+    avatar: ''
 };
 
 const Reader: React.FC = () => {
@@ -324,10 +324,20 @@ const Reader: React.FC = () => {
                                     onClick={() => fileInputRef.current?.click()}
                                 >
                                     <div className="w-full h-full rounded-full bg-gray-100 overflow-hidden border-2 border-white shadow-md">
-                                        <img src={tempProfile.avatar} alt="Avatar" className="w-full h-full object-cover" />
+                                        {tempProfile.avatar ? (
+                                            <img src={tempProfile.avatar} alt="Avatar" className="w-full h-full object-cover" />
+                                        ) : (
+                                            <div className="w-full h-full flex items-center justify-center bg-primary/10 text-primary font-bold text-xl">
+                                                {tempProfile.name ? tempProfile.name.charAt(0).toUpperCase() : <Icon name="person" className="text-4xl" />}
+                                            </div>
+                                        )}
                                     </div>
                                     <div className="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                                        <Icon name="upload" className="text-white" />
+                                        {isAvatarUploading ? (
+                                            <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                                        ) : (
+                                            <Icon name="upload" className="text-white" />
+                                        )}
                                     </div>
                                     <input
                                         type="file"
@@ -618,7 +628,13 @@ const Reader: React.FC = () => {
                         onClick={handleOpenProfile}
                         className="w-9 h-9 rounded-full bg-gray-200 border border-gray-200 overflow-hidden cursor-pointer hover:scale-105 transition-transform"
                     >
-                        <img src={userProfile.avatar} className="w-full h-full object-cover" alt="Profile" />
+                        {userProfile.avatar ? (
+                            <img src={userProfile.avatar} className="w-full h-full object-cover" alt="Profile" />
+                        ) : (
+                            <div className="w-full h-full flex items-center justify-center bg-primary/10 text-primary font-bold text-sm">
+                                {userProfile.name ? userProfile.name.charAt(0).toUpperCase() : <Icon name="person" />}
+                            </div>
+                        )}
                     </div>
                 </div>
             </header>
@@ -879,7 +895,13 @@ const Reader: React.FC = () => {
                             <div className="p-6 border-b border-gray-200/50">
                                 <div className="flex items-center gap-3 mb-1">
                                     <div className="w-10 h-10 rounded-full bg-gray-200 overflow-hidden shadow-sm">
-                                        <img src={userProfile.avatar} alt="Avatar" className="w-full h-full object-cover" />
+                                        {userProfile.avatar ? (
+                                            <img src={userProfile.avatar} alt="Avatar" className="w-full h-full object-cover" />
+                                        ) : (
+                                            <div className="w-full h-full flex items-center justify-center bg-primary/10 text-primary font-bold text-sm">
+                                                {userProfile.name ? userProfile.name.charAt(0).toUpperCase() : <Icon name="person" />}
+                                            </div>
+                                        )}
                                     </div>
                                     <div>
                                         <div className="font-bold text-sm text-ink font-sans">{userProfile.name}</div>

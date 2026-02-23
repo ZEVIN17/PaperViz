@@ -1226,7 +1226,7 @@ const Dashboard: React.FC = () => {
 
                         {/* Suggestions Dropdown */}
                         {isSearchFocused && searchQuery && (
-                            <div className="absolute top-full left-0 w-full mt-2 bg-white rounded-xl shadow-xl border border-gray-100 overflow-hidden animate-fade-in-up origin-top">
+                            <div className="absolute top-full left-0 w-full mt-2 bg-white/95 backdrop-blur-md rounded-xl shadow-[0_20px_50px_rgba(0,0,0,0.15)] border border-gray-100/50 overflow-hidden animate-fade-in-up origin-top z-50">
                                 {filteredSuggestions.length > 0 ? (
                                     <div className="py-2">
                                         <div className="px-4 py-2 text-[10px] font-bold text-gray-400 uppercase tracking-widest font-sans">
@@ -2528,7 +2528,7 @@ const Dashboard: React.FC = () => {
                                     <button
                                         key={item.id}
                                         onClick={() => setActiveSettingTab(item.id)}
-                                        className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${activeSettingTab === item.id ? 'bg-white shadow-sm text-primary' : 'text-gray-600 hover:bg-gray-100'}`}
+                                        className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${activeSettingTab === item.id ? 'bg-primary/5 text-primary' : 'text-gray-600 hover:bg-gray-100'}`}
                                     >
                                         <Icon name={item.icon} className="text-[18px]" />
                                         {item.label}
