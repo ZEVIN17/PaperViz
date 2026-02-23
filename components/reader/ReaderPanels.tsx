@@ -204,6 +204,18 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
     const messagesEndRef = React.useRef<HTMLDivElement>(null);
     // Fast/Think Mode State
     const [chatMode, setChatMode] = useState<'fast' | 'thinking'>('fast');
+    const [isModeMenuOpen, setIsModeMenuOpen] = useState(false);
+    const modeMenuRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        const handleClickOutside = (event: MouseEvent) => {
+            if (modeMenuRef.current && !modeMenuRef.current.contains(event.target as Node)) {
+                setIsModeMenuOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
 
     // Default Greeting
     useEffect(() => {
@@ -212,12 +224,20 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
         }
     }, [view, parseStatus]);
 
-    // Scroll to bottom
+    // Scroll to bottom logic
+    const [userScrolled, setUserScrolled] = useState(false);
+
+    const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
+        const target = e.target as HTMLDivElement;
+        const isAtBottom = target.scrollHeight - target.scrollTop <= target.clientHeight + 100;
+        setUserScrolled(!isAtBottom);
+    };
+
     useEffect(() => {
-        if (view === 'chat') {
+        if (view === 'chat' && !userScrolled) {
             messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
         }
-    }, [messages, view]);
+    }, [messages, view, userScrolled, isChatLoading]);
 
     // Selection Mode State
     const [isSelectionMode, setIsSelectionMode] = useState(false);
@@ -666,7 +686,7 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
 
     // --- CHAT VIEW ---
     return (
-        <div className="flex flex-col h-full relative animate-fade-in-up">
+        <div className="flex flex-col h-full relative animate-fade-in-up overflow-hidden">
             <div className="flex h-[72px] shrink-0 items-center justify-between border-b border-dashed border-[#e6e2df] bg-background-light/95 px-6 py-3 backdrop-blur z-10 sticky top-0">
                 <div className="flex items-center gap-4">
                     <button
@@ -705,9 +725,9 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                 </div>
             </div>
 
-            <div className="flex-1 px-8 pb-32 overflow-y-auto flex flex-col gap-6 pt-6 scroll-smooth" id="chat-messages-container">
+            <div className="flex-1 px-8 pb-52 overflow-y-auto flex flex-col gap-6 pt-6 scroll-smooth" id="chat-messages-container" onScroll={handleScroll}>
                 {messages.map((msg, idx) => (
-                    <div key={idx} className={`max-w-[85%] ${msg.role === 'user' ? 'self-end' : 'self-start max-w-[95%]'}`}>
+                    <div key={idx} className={`${msg.role === 'user' ? 'max-w-[85%] 2xl:max-w-[80%] self-end' : 'w-[90%] 2xl:w-[85%] self-start'}`}>
                         {msg.role === 'user' ? (
                             <div className="bg-white rounded-2xl rounded-tr-sm p-4 shadow-sm border border-gray-200 relative">
                                 <p className="text-sm md:text-base text-gray-800 leading-relaxed font-sans">{msg.content}</p>
@@ -722,22 +742,19 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                                     <span className="text-[10px] font-bold font-sans uppercase tracking-wider text-primary">PaperViz AI</span>
                                     {/* 模式标记 - 简化显示 */}
                                     {msg.mode && (
-                                        <span className={`ml-auto text-[9px] font-bold font-sans px-2 py-0.5 rounded-full ${msg.mode === 'thinking'
-                                                ? 'bg-purple-100 text-purple-600'
-                                                : 'bg-green-100 text-green-600'
-                                            }`}>
-                                            {msg.mode === 'thinking' ? '✨ 深度思考' : '⚡ 快速'}
+                                        <span className={`ml-auto text-[10px] font-bold font-sans px-2.5 py-0.5 rounded-full bg-[#a0522d]/10 text-[#a0522d]`}>
+                                            {msg.mode === 'thinking' ? '深度思考' : '快速'}
                                         </span>
                                     )}
                                 </div>
                                 <div className="p-6">
-                                    {/* 思考过程展示 - 更紧凑的设计，参考ChatGPT/Gemini */}
+                                    {/* 思考过程展示 - Gemini 风格 */}
                                     {msg.thinking && (
                                         <div className="mb-4">
-                                            <details className="group">
-                                                <summary className="flex items-center gap-2 px-3 py-2 cursor-pointer text-xs font-medium text-purple-600 hover:bg-purple-50 rounded-lg transition-colors w-fit">
+                                            <details key={isChatLoading && idx === messages.length - 1 && !msg.content ? 'loading' : 'done'} className="group [&_summary::-webkit-details-marker]:hidden" open={isChatLoading && idx === messages.length - 1 && !msg.content}>
+                                                <summary className="flex items-center gap-2 px-3 py-2 cursor-pointer text-[13px] font-bold text-[#a0522d]/80 hover:bg-[#a0522d]/5 rounded-lg transition-colors w-fit select-none">
                                                     <Icon name="psychology" className="text-sm" />
-                                                    <span>深度思考过程</span>
+                                                    <span>{isChatLoading && idx === messages.length - 1 && !msg.content ? '正在深度思考...' : '已完成思考'}</span>
                                                     <Icon name="expand_more" className="text-sm transition-transform group-open:rotate-180" />
                                                 </summary>
                                                 <div className="mt-2 px-4 py-3 text-xs text-gray-500 font-mono whitespace-pre-wrap bg-gray-50 rounded-lg border border-gray-100 max-h-60 overflow-y-auto">
@@ -765,7 +782,7 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                                                     handleSend(userQuery, true);
                                                 }
                                             }}
-                                            className="flex items-center gap-1.5 text-[11px] font-bold text-purple-500 hover:text-purple-700 hover:bg-purple-50 px-3 py-1.5 rounded-lg transition-all"
+                                            className="flex items-center gap-1.5 text-[11px] font-bold text-[#a0522d]/80 hover:text-[#a0522d] hover:bg-[#a0522d]/10 px-3 py-1.5 rounded-lg transition-all"
                                         >
                                             <Icon name="psychology" className="text-[14px]" />
                                             用深度思考再次生成
@@ -776,82 +793,78 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                         )}
                     </div>
                 ))}
-                {isChatLoading && (
-                    <div className="self-start max-w-[95%]">
-                        <div className="bg-[#FAF8F5] rounded-xl shadow-sm border border-[#e6e2df] p-4">
-                            <div className="flex items-center gap-2 mb-2">
-                                <Icon name="sync" className="animate-spin text-primary text-sm" />
-                                <span className="text-xs font-medium text-gray-500">AI 正在思考...</span>
-                            </div>
-                            {/* 思考模式下的思考过程实时显示 */}
-                            {chatMode === 'thinking' && (
-                                <div className="text-xs text-purple-600 font-mono mt-2 pl-2 border-l-2 border-purple-200">
-                                    <span className="animate-pulse">●</span> 思考中...
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                )}
+                {/* The loading status has been removed from UI entirely as requested */}
                 <div ref={messagesEndRef} />
             </div>
 
             {/* Input Area (Rounded Pill) */}
-            <div className="absolute bottom-0 left-0 w-full px-8 pb-6 pt-6 bg-gradient-to-t from-background-light via-background-light to-transparent z-20">
-                <div className="relative w-full max-w-3xl mx-auto">
-                    <div className="bg-white rounded-full shadow-[0_2px_12px_rgba(0,0,0,0.08)] border border-primary/10 px-3 py-2 flex items-center gap-3 w-full transition-all focus-within:shadow-[0_4px_20px_rgba(160,82,45,0.15)] focus-within:border-primary/30">
-                        {/* Fast/Think Toggle - 更明显的设计，类似 Gemini */}
-                        <div className="flex items-center gap-1 bg-gray-100 rounded-full p-0.5">
+            <div className="absolute bottom-0 left-0 w-full px-8 pb-6 pt-10 bg-gradient-to-t from-background-light via-background-light to-transparent z-20 pointer-events-none">
+                <div className="relative w-full max-w-4xl mx-auto pointer-events-auto">
+                    <div className="bg-white rounded-full shadow-[0_2px_12px_rgba(0,0,0,0.08)] border border-[#a0522d]/10 px-3 py-2 flex items-center gap-3 w-full transition-all focus-within:shadow-[0_4px_20px_rgba(160,82,45,0.15)] focus-within:border-[#a0522d]/30">
+                        {/* 模式选择 - Gemini 风格 */}
+                        <div className="relative" ref={modeMenuRef}>
                             <button
-                                onClick={() => setChatMode('fast')}
+                                onClick={() => setIsModeMenuOpen(!isModeMenuOpen)}
                                 disabled={isChatLoading}
-                                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
-                                    chatMode === 'fast'
-                                        ? 'bg-white text-green-600 shadow-sm'
-                                        : 'text-gray-500 hover:text-gray-700'
-                                } disabled:opacity-50`}
-                                title="快速模式 - 适合简单问题"
+                                className={`flex items-center justify-between min-w-[80px] gap-1.5 px-4 py-1.5 rounded-full text-sm font-bold transition-all focus:outline-none disabled:opacity-50 text-[#a0522d] hover:bg-[#a0522d]/5`}
+                                title="切换模型模式"
                             >
-                                <Icon name="bolt" className="text-sm" />
-                                <span className="hidden sm:inline">快速</span>
+                                <span>{chatMode === 'fast' ? '快速' : '思考'}</span>
+                                <Icon name={isModeMenuOpen ? "expand_less" : "expand_more"} className="text-[16px]" />
                             </button>
-                            <button
-                                onClick={() => setChatMode('thinking')}
-                                disabled={isChatLoading}
-                                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
-                                    chatMode === 'thinking'
-                                        ? 'bg-purple-500 text-white shadow-sm'
-                                        : 'text-gray-500 hover:text-purple-600'
-                                } disabled:opacity-50`}
-                                title="深度思考 - 适合复杂问题"
-                            >
-                                <Icon name="psychology" className="text-sm" />
-                                <span className="hidden sm:inline">思考</span>
-                            </button>
+
+                            {/* 下拉菜单 */}
+                            {isModeMenuOpen && (
+                                <div className="absolute bottom-full left-0 mb-4 w-64 bg-white rounded-2xl shadow-[0_8px_30px_rgba(0,0,0,0.12)] border border-gray-100 overflow-hidden z-50 py-2 animate-fade-in-up">
+                                    <button
+                                        onClick={() => { setChatMode('fast'); setIsModeMenuOpen(false); }}
+                                        className="w-full text-left px-5 py-3 hover:bg-gray-50 flex items-start gap-3 transition-colors group"
+                                    >
+                                        <div className="flex-1">
+                                            <div className="font-bold text-sm text-ink mb-1">快速</div>
+                                            <div className="text-[13px] text-gray-500 font-sans">快速提供简明扼要的回答</div>
+                                        </div>
+                                        {chatMode === 'fast' && (
+                                            <div className="w-5 h-5 rounded-full bg-[#a0522d]/10 flex items-center justify-center shrink-0">
+                                                <Icon name="check" className="text-[14px] text-[#a0522d]" />
+                                            </div>
+                                        )}
+                                    </button>
+                                    <button
+                                        onClick={() => { setChatMode('thinking'); setIsModeMenuOpen(false); }}
+                                        className="w-full text-left px-5 py-3 hover:bg-gray-50 flex items-start gap-3 transition-colors group"
+                                    >
+                                        <div className="flex-1">
+                                            <div className="font-bold text-sm text-ink mb-1">思考</div>
+                                            <div className="text-[13px] text-gray-500 font-sans">解决复杂的学术问题</div>
+                                        </div>
+                                        {chatMode === 'thinking' && (
+                                            <div className="w-5 h-5 rounded-full bg-[#a0522d]/10 flex items-center justify-center shrink-0">
+                                                <Icon name="check" className="text-[14px] text-[#a0522d]" />
+                                            </div>
+                                        )}
+                                    </button>
+                                </div>
+                            )}
                         </div>
 
-                        <div className="w-px h-5 bg-gray-200"></div>
+                        <div className="w-px h-6 bg-gray-200"></div>
                         <input
                             type="text"
                             value={inputValue}
                             onChange={(e) => setInputValue(e.target.value)}
                             onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-                            className="flex-1 bg-transparent border-none focus:ring-0 text-ink placeholder-gray-400 text-sm font-sans"
+                            className="flex-1 bg-transparent border-none focus:ring-0 text-ink placeholder-gray-400 text-[15px] font-sans h-10"
                             placeholder="向 PaperViz 提问..."
                             disabled={isChatLoading}
                         />
                         <button
-                            onClick={handleSend}
+                            onClick={() => handleSend()}
                             disabled={!inputValue.trim() || isChatLoading}
-                            className="bg-primary hover:bg-primary-dark disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-full px-4 py-2 text-sm font-bold transition-colors shadow-sm flex items-center gap-1.5 active:translate-y-px"
+                            className={`bg-[#a0522d] hover:bg-[#8b4513] disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-full w-10 h-10 transition-colors shadow-sm flex items-center justify-center shrink-0 active:translate-y-px`}
                         >
-                            <Icon name="arrow_upward" className="text-base" />
+                            <Icon name="arrow_upward" className="text-[20px]" />
                         </button>
-                    </div>
-                    {/* 当前模式提示 */}
-                    <div className="text-center mt-2">
-                        <span className={`text-[11px] font-medium ${chatMode === 'thinking' ? 'text-purple-600' : 'text-green-600'}`}>
-                            {chatMode === 'thinking' ? '✨ 深度思考模式 - 更详细的分析' : '⚡ 快速模式 - 快速获取答案'}
-                        </span>
                     </div>
                 </div>
             </div>
