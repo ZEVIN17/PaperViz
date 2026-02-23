@@ -73,6 +73,10 @@ export const InspirationNotesPanel = forwardRef<InspirationNotesPanelRef, Inspir
     const [containerWidth, setContainerWidth] = useState<number | null>(null);
     const containerRef = useRef<HTMLDivElement>(null);
 
+    // 最新 ID Ref 避免 tiptap 回调闭包过时问题
+    const activeNoteIdRef = useRef<string | null>(activeNoteId);
+    useEffect(() => { activeNoteIdRef.current = activeNoteId; }, [activeNoteId]);
+
     // Load notes from API
     useEffect(() => {
         if (paperId && userId) {
@@ -205,7 +209,16 @@ export const InspirationNotesPanel = forwardRef<InspirationNotesPanelRef, Inspir
                         content: `<h1>${newNote.title}</h1>`, // Init with title
                         format: 'html'
                     }).then(({ note }) => {
-                        setNotes(prev => prev.map(n => n.id === tempId ? { ...n, id: note.id } : n));
+                        setNotes(prev => {
+                            const newNotes = prev.map(n => n.id === tempId ? { ...n, id: note.id } : n);
+                            // 立即检查这期间是否有新的内容写入，防止保存竞争导致的丢失
+                            const currentTarget = newNotes.find(n => n.id === note.id);
+                            if (currentTarget && currentTarget.content) {
+                                const titleHtml = currentTarget.title ? `<h1>${currentTarget.title}</h1>` : '';
+                                updateNote(note.id, titleHtml + currentTarget.content).catch(err => console.error(err));
+                            }
+                            return newNotes;
+                        });
                         setActiveNoteId(note.id);
                     });
                 }
@@ -274,7 +287,16 @@ export const InspirationNotesPanel = forwardRef<InspirationNotesPanelRef, Inspir
                 content: '',
                 format: 'html'
             }).then(({ note }) => {
-                setNotes(prev => prev.map(n => n.id === tempId ? { ...n, id: note.id } : n));
+                setNotes(prev => {
+                    const newNotes = prev.map(n => n.id === tempId ? { ...n, id: note.id } : n);
+                    // 兜底保存（万一创建期间用户打了字）
+                    const currentTarget = newNotes.find(n => n.id === note.id);
+                    if (currentTarget && currentTarget.content) {
+                        const titleHtml = currentTarget.title ? `<h1>${currentTarget.title}</h1>` : '';
+                        updateNote(note.id, titleHtml + currentTarget.content).catch(err => console.error(err));
+                    }
+                    return newNotes;
+                });
                 setActiveNoteId(note.id);
             });
         }
@@ -286,8 +308,11 @@ export const InspirationNotesPanel = forwardRef<InspirationNotesPanelRef, Inspir
     }, []);
 
     const handleUpdateNote = useCallback((field: 'title' | 'content', value: string) => {
+        const currentActiveId = activeNoteIdRef.current;
+        if (!currentActiveId) return;
+
         setNotes(prev => prev.map(n => {
-            if (n.id !== activeNoteId) return n;
+            if (n.id !== currentActiveId) return n;
             const updated = { ...n, [field]: value };
             if (field === 'content') {
                 // 更新摘要：提取纯文本前 100 个字符
@@ -307,25 +332,27 @@ export const InspirationNotesPanel = forwardRef<InspirationNotesPanelRef, Inspir
         if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
 
         saveTimerRef.current = setTimeout(() => {
-            if (activeNoteId && paperId && userId) {
+            const finalId = activeNoteIdRef.current;
+            // 防止在 tempId 未转正的情况下触发无效的网络存盘要求
+            if (finalId && !finalId.startsWith('temp_') && paperId && userId) {
                 // 保存时将标题作为 <h1> 前缀拼接到 content，确保标题持久化
                 setNotes(currentNotes => {
-                    const currentNote = currentNotes.find(n => n.id === activeNoteId);
+                    const currentNote = currentNotes.find(n => n.id === finalId);
                     if (currentNote) {
                         // 构建保存用的完整内容：标题 h1 + 编辑器正文
                         const titleHtml = currentNote.title ? `<h1>${currentNote.title}</h1>` : '';
                         const fullContent = titleHtml + currentNote.content;
-                        updateNote(activeNoteId, fullContent)
+                        updateNote(finalId, fullContent)
                             .then(() => setIsSaved(true))
                             .catch(() => setIsSaved(false));
                     }
                     return currentNotes;
                 });
-            } else {
+            } else if (finalId && !finalId.startsWith('temp_')) {
                 setIsSaved(true);
             }
         }, 1000);
-    }, [activeNoteId, paperId, userId]);
+    }, [paperId, userId]);
 
     // 导出笔记 (PDF Iframe 隔离方案：解决裁切与样式干扰)
     const handleExport = useCallback(async () => {
