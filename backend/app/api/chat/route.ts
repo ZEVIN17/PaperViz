@@ -15,6 +15,7 @@ import OpenAI from 'openai';
 import { createSupabaseAdmin } from '@/lib/supabase';
 import { env } from '@/lib/env';
 import { getUserId } from '@/lib/auth';
+import { getUserQuotaInfo, updateUserUsage, truncateChatHistory, checkPlusModelAccess, calculateChatCost } from '@/lib/quota';
 
 // DashScope/LLM API 配置（兼容 OpenAI SDK）
 // 使用 env.ts 统一读取，支持 LLM_API_KEY 和 DASHSCOPE_API_KEY 回退
@@ -97,15 +98,60 @@ export async function POST(request: NextRequest) {
 
         const promptText = fullText ? fullText : '（受限于解析失败或仍在处理中，当前暂无该论文完整的抽取文本。如果用户明确提问某篇内容，请明确告知用户该论文尚未就绪，但您可以尽力提供学术经验方向的一般性解答。）';
 
+        // 额度校验
+        const quotaInfo = await getUserQuotaInfo(userId);
+        const { config, remaining, isOverCostCeil } = quotaInfo;
+        
+        if (isOverCostCeil) {
+            return new Response(
+                JSON.stringify({ 
+                    success: false,
+                    code: 'OVER_COST_CEILING',
+                    message: '您的月度成本已达上限，高成本功能已暂停使用' 
+                }),
+                { status: 402, headers: { 'Content-Type': 'application/json' } }
+            );
+        }
+
+        // 额度校验：Token 数量（预估）
+        const estimatedTokens = Math.ceil((promptText.length + body.question.length) / 4);
+        if (config.chat_max_tokens_monthly !== -1 && remaining.chatTokens !== -1 && estimatedTokens > remaining.chatTokens) {
+            return new Response(
+                JSON.stringify({ 
+                    success: false,
+                    code: 'OVER_QUOTA_CHAT',
+                    message: `Token额度不足，还剩约 ${remaining.chatTokens} Tokens`,
+                    data: {
+                        currentTier: config.tier_code,
+                        usedQuota: Number(quotaInfo.usage.chat_tokens_used) + estimatedTokens,
+                        totalQuota: config.chat_max_tokens_monthly,
+                        upgradeUrl: '/pricing'
+                    }
+                }),
+                { status: 402, headers: { 'Content-Type': 'application/json' } }
+            );
+        }
+
+        // 校验是否可以使用 Plus 模型，并获取实际使用的模型
+        let actualModel = env.llmModel();
+        const modelCheck = checkPlusModelAccess(config, actualModel);
+        if (!modelCheck.allowed) {
+            actualModel = modelCheck.fallbackModel;
+            console.log(`[chat] 用户 ${userId.substring(0, 8)} 无 Plus 模型权限，降级为 ${actualModel}`);
+        }
+
+        // 截断历史对话轮数
+        const truncatedHistory = truncateChatHistory(body.history || [], config.chat_max_context_turns);
+
         // 构建消息历史
         const systemPrompt = SYSTEM_PROMPT_TEMPLATE.replace('{full_text}', promptText);
         const messages: OpenAI.ChatCompletionMessageParam[] = [
             { role: 'system', content: systemPrompt },
         ];
 
-        // 添加历史对话
-        if (body.history && body.history.length > 0) {
-            for (const msg of body.history) {
+        // 添加历史对话（使用截断后的历史）
+        if (truncatedHistory && truncatedHistory.length > 0) {
+            for (const msg of truncatedHistory) {
                 messages.push({ role: msg.role, content: msg.content });
             }
         }
@@ -113,14 +159,17 @@ export async function POST(request: NextRequest) {
         // 添加当前问题
         messages.push({ role: 'user', content: body.question });
 
-        // 调用 LLM API（流式），使用 env.ts 统一读取模型名
+        // 调用 LLM API（流式），使用实际模型
         const stream = await dashscopeClient.chat.completions.create({
-            model: env.llmModel(),
+            model: actualModel,
             messages,
             stream: true,
             max_tokens: 4096,
             temperature: 0.7,
         });
+
+        // 用于累计实际使用的 tokens
+        let totalTokens = 0;
 
         // 创建可读流
         const encoder = new TextEncoder();
@@ -129,12 +178,28 @@ export async function POST(request: NextRequest) {
                 try {
                     for await (const chunk of stream) {
                         const content = chunk.choices[0]?.delta?.content || '';
+                        
+                        // 累计 token 使用量
+                        if (chunk.usage) {
+                            totalTokens = (chunk.usage.total_tokens || 0);
+                        }
+                        
                         if (content) {
                             // 发送 SSE 格式的数据
                             const data = `data: ${JSON.stringify({ content })}\n\n`;
                             controller.enqueue(encoder.encode(data));
                         }
                     }
+                    
+                    // 流结束后更新用量统计
+                    if (totalTokens > 0) {
+                        const chatCost = calculateChatCost(totalTokens, actualModel);
+                        await updateUserUsage(userId, {
+                            chat_tokens_used: BigInt(Number(quotaInfo.usage.chat_tokens_used) + totalTokens),
+                            cost_total_monthly: Number(quotaInfo.usage.cost_total_monthly) + chatCost
+                        });
+                    }
+                    
                     // 发送完成标记
                     controller.enqueue(encoder.encode('data: [DONE]\n\n'));
                     controller.close();

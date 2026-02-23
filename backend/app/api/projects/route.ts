@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase';
 import { getUserId } from '@/lib/auth';
+import { getUserQuotaInfo } from '@/lib/quota';
 
 // GET: 获取项目列表
 export async function GET(request: NextRequest) {
@@ -37,6 +38,38 @@ export async function POST(request: NextRequest) {
         const [userId, authError] = getUserId(request);
         if (authError) return authError;
 
+        // 额度校验：检查项目数量
+        const quotaInfo = await getUserQuotaInfo(userId);
+        const { config, remaining, isOverCostCeil } = quotaInfo;
+        
+        if (isOverCostCeil) {
+            return NextResponse.json(
+                { 
+                    success: false,
+                    code: 'OVER_COST_CEILING',
+                    message: '您的月度成本已达上限，高成本功能已暂停使用' 
+                },
+                { status: 402 }
+            );
+        }
+        
+        if (remaining.projects <= 0) {
+            return NextResponse.json(
+                { 
+                    success: false,
+                    code: 'OVER_QUOTA_PROJECT',
+                    message: `您的项目数量已达上限（${config.project_max_count}个），可升级付费版本获取更多额度`,
+                    data: {
+                        currentTier: config.tier_code,
+                        usedQuota: quotaInfo.usage.project_current_count,
+                        totalQuota: config.project_max_count,
+                        upgradeUrl: '/pricing'
+                    }
+                },
+                { status: 402 }
+            );
+        }
+
         const { title, subtitle, color } = body;
 
         if (!title) {
@@ -59,6 +92,12 @@ export async function POST(request: NextRequest) {
             console.error('Create project error:', error);
             return NextResponse.json({ error: 'Failed to create project' }, { status: 500 });
         }
+
+        // 更新用量统计：项目数量+1
+        const { updateUserUsage } = await import('@/lib/quota');
+        await updateUserUsage(userId, {
+            project_current_count: quotaInfo.usage.project_current_count + 1
+        });
 
         return NextResponse.json({ project }, { status: 201 });
     } catch (error) {

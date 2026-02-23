@@ -158,11 +158,14 @@ async def start_translation(req: TranslateRequest, request: Request):
         "retry_count": 0,
     })
 
-    # 分发 Celery 任务
-    task = translate_paper_task.delay(
-        paper_id=req.paper_id,
-        file_url=req.file_url,
-        mode=req.mode,
+    # 分发 Celery 任务（指定队列）
+    task = translate_paper_task.apply_async(
+        kwargs={
+            "paper_id": req.paper_id,
+            "file_url": req.file_url,
+            "mode": req.mode,
+        },
+        queue=req.queue,  # 根据用户层级分发到对应队列
     )
 
     upsert_translation(req.paper_id, {"celery_task_id": task.id})

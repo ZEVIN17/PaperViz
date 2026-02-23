@@ -3,6 +3,9 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { createSupabaseAdmin } from '@/lib/supabase';
+import { getUserId } from '@/lib/auth';
+import { updateUserUsage } from '@/lib/quota';
 
 const TRANSLATION_SERVICE_URL = process.env.TRANSLATION_SERVICE_URL || 'http://localhost:8001';
 
@@ -25,6 +28,27 @@ export async function POST(
             );
         }
 
+        // 从 JWT 获取真实用户 ID
+        const [userId, authError] = getUserId(request);
+        if (authError) return authError;
+
+        // 校验论文归属权
+        const supabase = createSupabaseAdmin();
+        const { data: paper, error: paperErr } = await supabase
+            .from('papers')
+            .select('id')
+            .eq('id', paperId)
+            .eq('user_id', userId)
+            .single();
+
+        if (paperErr || !paper) {
+            return NextResponse.json(
+                { error: '论文不存在或无权访问' },
+                { status: 404, headers: corsHeaders }
+            );
+        }
+
+        // 调用 Python 服务取消翻译
         const pyResp = await fetch(
             `${TRANSLATION_SERVICE_URL}/translate/cancel/${paperId}`,
             { method: 'POST' }
@@ -37,6 +61,11 @@ export async function POST(
                 { status: pyResp.status, headers: corsHeaders }
             );
         }
+
+        // 减少运行任务数
+        await updateUserUsage(userId, {
+            translate_running_tasks: -1  // 使用负数减少
+        });
 
         const result = await pyResp.json();
         return NextResponse.json(result, { headers: corsHeaders });

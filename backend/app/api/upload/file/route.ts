@@ -16,6 +16,7 @@ import { createSupabaseAdmin } from '@/lib/supabase';
 import { createR2Client, generateFileKey, deleteFile } from '@/lib/r2';
 import { PutObjectCommand } from '@aws-sdk/client-s3';
 import { getUserId } from '@/lib/auth';
+import { getUserQuotaInfo, updateUserUsage } from '@/lib/quota';
 
 // 最大文件大小：50MB
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
@@ -25,6 +26,21 @@ export async function POST(request: NextRequest) {
         // 从 JWT 获取真实用户 ID（不信任前端传入的 userId）
         const [userId, authError] = getUserId(request);
         if (authError) return authError;
+
+        // 额度校验
+        const quotaInfo = await getUserQuotaInfo(userId);
+        const { config, remaining, isOverCostCeil } = quotaInfo;
+        
+        if (isOverCostCeil) {
+            return NextResponse.json(
+                { 
+                    success: false,
+                    code: 'OVER_COST_CEILING',
+                    message: '您的月度成本已达上限，高成本功能已暂停使用' 
+                },
+                { status: 402 }
+            );
+        }
 
         // 解析 FormData
         const formData = await request.formData();
@@ -52,6 +68,61 @@ export async function POST(request: NextRequest) {
             return NextResponse.json(
                 { error: `文件大小超过限制（最大 ${MAX_FILE_SIZE / 1024 / 1024}MB）` },
                 { status: 400 }
+            );
+        }
+
+        // 额度校验：单文件大小
+        const fileSizeMB = file.size / (1024 * 1024);
+        if (config.single_file_max_size_mb !== -1 && fileSizeMB > config.single_file_max_size_mb) {
+            return NextResponse.json(
+                { 
+                    success: false,
+                    code: 'OVER_QUOTA_FILE_SIZE',
+                    message: `单文件大小不能超过 ${config.single_file_max_size_mb}MB`,
+                    data: {
+                        currentTier: config.tier_code,
+                        usedQuota: Math.round(fileSizeMB),
+                        totalQuota: config.single_file_max_size_mb,
+                        upgradeUrl: '/pricing'
+                    }
+                },
+                { status: 402 }
+            );
+        }
+
+        // 额度校验：论文数量
+        if (remaining.papers <= 0) {
+            return NextResponse.json(
+                { 
+                    success: false,
+                    code: 'OVER_QUOTA_PAPER',
+                    message: `您的论文数量已达上限（${config.paper_max_count}篇），可升级付费版本获取更多额度`,
+                    data: {
+                        currentTier: config.tier_code,
+                        usedQuota: quotaInfo.usage.paper_current_count,
+                        totalQuota: config.paper_max_count,
+                        upgradeUrl: '/pricing'
+                    }
+                },
+                { status: 402 }
+            );
+        }
+
+        // 额度校验：存储容量
+        if (remaining.storage !== -1 && fileSizeMB > remaining.storage) {
+            return NextResponse.json(
+                { 
+                    success: false,
+                    code: 'OVER_QUOTA_STORAGE',
+                    message: `存储空间不足，还剩 ${remaining.storage}MB，可用升级付费版本获取更多存储`,
+                    data: {
+                        currentTier: config.tier_code,
+                        usedQuota: Math.round(Number(quotaInfo.usage.storage_used_mb) + fileSizeMB),
+                        totalQuota: config.storage_max_capacity_mb,
+                        upgradeUrl: '/pricing'
+                    }
+                },
+                { status: 402 }
             );
         }
 
@@ -110,6 +181,12 @@ export async function POST(request: NextRequest) {
                 { status: 500 }
             );
         }
+
+        // 更新用量统计：论文数量+1，存储容量增加
+        await updateUserUsage(userId, {
+            paper_current_count: quotaInfo.usage.paper_current_count + 1,
+            storage_used_mb: Number(quotaInfo.usage.storage_used_mb) + fileSizeMB
+        });
 
         return NextResponse.json({
             paper,

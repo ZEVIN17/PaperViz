@@ -14,6 +14,7 @@ class TranslateRequest(BaseModel):
     file_url: str
     mode: Literal["mono", "dual"] = "dual"
     engine: str = "pdf2zh"
+    queue: Literal["free_queue", "pro_queue", "ultra_queue"] = "free_queue"  # 队列选择
 
     @field_validator("paper_id")
     @classmethod
@@ -22,6 +23,14 @@ class TranslateRequest(BaseModel):
             uuid.UUID(v)
         except ValueError:
             raise ValueError("paper_id must be a valid UUID")
+        return v
+    
+    @field_validator("queue")
+    @classmethod
+    def validate_queue(cls, v: str) -> str:
+        valid_queues = ["free_queue", "pro_queue", "ultra_queue"]
+        if v not in valid_queues:
+            raise ValueError(f"queue must be one of {valid_queues}")
         return v
 
 

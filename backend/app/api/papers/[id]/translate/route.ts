@@ -12,6 +12,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase';
 import { getUserId } from '@/lib/auth';
+import { getUserQuotaInfo, updateUserUsage, getTranslationQueue } from '@/lib/quota';
 
 const TRANSLATION_SERVICE_URL = process.env.TRANSLATION_SERVICE_URL || 'http://localhost:8001';
 
@@ -76,6 +77,104 @@ export async function POST(
             );
         }
 
+        // 额度校验
+        const quotaInfo = await getUserQuotaInfo(userId);
+        const { config, remaining, isOverCostCeil } = quotaInfo;
+        
+        if (isOverCostCeil) {
+            return NextResponse.json(
+                { 
+                    success: false,
+                    code: 'OVER_COST_CEILING',
+                    message: '您的月度成本已达上限，高成本功能已暂停使用' 
+                },
+                { status: 402, headers: corsHeaders }
+            );
+        }
+
+        // 获取论文页从数（ paper_translations 或估算）
+        let pageCount = 30; // 默认估算
+        if (existing?.progress_total) {
+            pageCount = existing.progress_total;
+        }
+
+        // 额度校验：翻译论文篇数
+        if (remaining.translatePapers <= 0) {
+            return NextResponse.json(
+                { 
+                    success: false,
+                    code: 'OVER_QUOTA_TRANSLATE_PAPERS',
+                    message: `您的翻译论文篇数已达上限（${config.translate_max_papers_monthly}篇/月），可升级付费版本获取更多额度`,
+                    data: {
+                        currentTier: config.tier_code,
+                        usedQuota: quotaInfo.usage.translate_papers_used,
+                        totalQuota: config.translate_max_papers_monthly,
+                        upgradeUrl: '/pricing'
+                    }
+                },
+                { status: 402, headers: corsHeaders }
+            );
+        }
+
+        // 额度校验：单篇论文页数
+        if (config.translate_max_pages_per_paper !== -1 && pageCount > config.translate_max_pages_per_paper) {
+            return NextResponse.json(
+                { 
+                    success: false,
+                    code: 'OVER_QUOTA_TRANSLATE_PAGES_PER_PAPER',
+                    message: `该论文页数（${pageCount}页）超过单篇限制（${config.translate_max_pages_per_paper}页）`,
+                    data: {
+                        currentTier: config.tier_code,
+                        usedQuota: pageCount,
+                        totalQuota: config.translate_max_pages_per_paper,
+                        upgradeUrl: '/pricing'
+                    }
+                },
+                { status: 402, headers: corsHeaders }
+            );
+        }
+
+        // 额度校验：当月翻译总页数
+        if (remaining.translatePages !== -1 && pageCount > remaining.translatePages) {
+            return NextResponse.json(
+                { 
+                    success: false,
+                    code: 'OVER_QUOTA_TRANSLATE_PAGES',
+                    message: `当月翻译页数额度不足，还剩 ${remaining.translatePages} 页`,
+                    data: {
+                        currentTier: config.tier_code,
+                        usedQuota: quotaInfo.usage.translate_pages_used + pageCount,
+                        totalQuota: config.translate_max_pages_monthly,
+                        upgradeUrl: '/pricing'
+                    }
+                },
+                { status: 402, headers: corsHeaders }
+            );
+        }
+
+        // 额度校验：并发任务数
+        if (config.translate_max_concurrent_tasks !== -1 && 
+            quotaInfo.usage.translate_running_tasks >= config.translate_max_concurrent_tasks) {
+            return NextResponse.json(
+                { 
+                    success: false,
+                    code: 'OVER_QUOTA_TRANSLATE_CONCURRENT',
+                    message: `您已有 ${quotaInfo.usage.translate_running_tasks} 个翻译任务正在进行，达到并发上限`,
+                    data: {
+                        currentTier: config.tier_code,
+                        usedQuota: quotaInfo.usage.translate_running_tasks,
+                        totalQuota: config.translate_max_concurrent_tasks,
+                        upgradeUrl: '/pricing'
+                    }
+                },
+                { status: 402, headers: corsHeaders }
+            );
+        }
+
+        // 获取用户层级对应的翻译队列
+        const queueName = getTranslationQueue(config.tier_code);
+        console.log(`[translate] 用户 ${userId.substring(0, 8)} 使用队列: ${queueName}`);
+
         // 检查是否已有翻译记录
         const { data: existing } = await supabase
             .from('paper_translations')
@@ -116,6 +215,7 @@ export async function POST(
                     paper_id: paperId,
                     file_url: paper.file_url,
                     mode: mode,
+                    queue: queueName,  // 传递队列名称
                 }),
             });
 
@@ -128,6 +228,13 @@ export async function POST(
             }
 
             const pyResult = await pyResp.json();
+
+            // 更新用量统计：翻译论文篇数+1，运行任务数+1
+            await updateUserUsage(userId, {
+                translate_papers_used: quotaInfo.usage.translate_papers_used + 1,
+                translate_running_tasks: quotaInfo.usage.translate_running_tasks + 1
+            });
+
             return NextResponse.json({
                 success: true,
                 message: pyResult.message || '翻译任务已提交',
