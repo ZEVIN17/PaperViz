@@ -347,6 +347,24 @@ const Dashboard: React.FC = () => {
         return 'bg-[#fffff0] border-[#a0522d]';
     };
 
+    const PaperCardSkeleton = ({ delay = 0 }: { delay?: number }) => (
+        <div className="aspect-[3/4] rounded-r-lg rounded-l-[2px] overflow-hidden" style={{
+            background: 'linear-gradient(145deg, #faf6f1, #f0eae3)',
+            borderLeft: '6px solid rgba(160,82,45,0.15)',
+            animation: 'skeleton-pulse 1.5s ease-in-out infinite',
+            animationDelay: `${delay}s`,
+        }}>
+            <div className="p-5 h-full flex flex-col justify-between">
+                <div>
+                    <div style={{ width: '80%', height: 14, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.06)', marginBottom: 10 }} />
+                    <div style={{ width: '55%', height: 10, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.04)', marginBottom: 6 }} />
+                    <div style={{ width: '40%', height: 10, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.03)' }} />
+                </div>
+                <div style={{ width: '30%', height: 8, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.04)' }} />
+            </div>
+        </div>
+    );
+
     // --- Search Logic ---
     const filteredSuggestions = searchQuery.trim() === ''
         ? []
@@ -355,7 +373,8 @@ const Dashboard: React.FC = () => {
         );
 
     const handleSearchSelect = (paperId: string) => {
-        navigate(`/reader/${paperId}`);
+        const paper = archivePapers.find(p => p.id === paperId);
+        navigate(`/reader/${paperId}`, { state: { paperTitle: paper?.title } });
         setSearchQuery('');
         setIsSearchFocused(false);
     };
@@ -1383,12 +1402,15 @@ const Dashboard: React.FC = () => {
                                 </div>
 
                                 {/* 2. Papers in Folder */}
+                                {isLoadingPapers && currentPapers.length === 0 && Array.from({ length: 6 }).map((_, i) => (
+                                    <PaperCardSkeleton key={`skel-folder-paper-${i}`} delay={i * 0.1} />
+                                ))}
                                 {currentPapers.map((paper) => (
                                     <div
                                         key={paper.id}
                                         onClick={(e) => {
                                             if (isSelectionMode) togglePaperSelection(e, paper.id);
-                                            else navigate(`/reader/${paper.id}`);
+                                            else navigate(`/reader/${paper.id}`, { state: { paperTitle: paper.title } });
                                         }}
                                         className={`group relative aspect-[3/4] ${getPaperStyle()} rounded-r-lg rounded-l-[2px] shadow-[2px_4px_16px_rgba(0,0,0,0.08)] transform transition-all duration-300 border-l-[6px] overflow-hidden flex flex-col
                                     ${isSelectionMode && selectedPaperIds.has(paper.id) ? 'scale-95 ring-4 ring-offset-2 ring-primary/40' : 'hover:-translate-y-[5px] hover:shadow-[0_12px_24px_rgba(0,0,0,0.1)]'}
@@ -1600,21 +1622,7 @@ const Dashboard: React.FC = () => {
                                 </div>
 
                                 {isLoadingPapers && archivePapers.length === 0 && Array.from({ length: 6 }).map((_, i) => (
-                                    <div key={`skel-paper-${i}`} className="aspect-[3/4] rounded-r-lg rounded-l-[2px] overflow-hidden" style={{
-                                        background: 'linear-gradient(145deg, #faf6f1, #f0eae3)',
-                                        borderLeft: '6px solid rgba(160,82,45,0.15)',
-                                        animation: 'skeleton-pulse 1.5s ease-in-out infinite',
-                                        animationDelay: `${i * 0.1}s`,
-                                    }}>
-                                        <div className="p-5 h-full flex flex-col justify-between">
-                                            <div>
-                                                <div style={{ width: '80%', height: 14, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.06)', marginBottom: 10 }} />
-                                                <div style={{ width: '55%', height: 10, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.04)', marginBottom: 6 }} />
-                                                <div style={{ width: '40%', height: 10, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.03)' }} />
-                                            </div>
-                                            <div style={{ width: '30%', height: 8, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.04)' }} />
-                                        </div>
-                                    </div>
+                                    <PaperCardSkeleton key={`skel-paper-${i}`} delay={i * 0.1} />
                                 ))}
                                 {archivePapers.map((paper) => {
                                     const styleClass = getPaperStyle();
@@ -1623,7 +1631,7 @@ const Dashboard: React.FC = () => {
                                             key={paper.id}
                                             onClick={(e) => {
                                                 if (isSelectionMode) togglePaperSelection(e, paper.id);
-                                                else navigate(`/reader/${paper.id}`);
+                                                else navigate(`/reader/${paper.id}`, { state: { paperTitle: paper.title } });
                                             }}
                                             className={`group relative aspect-[3/4] ${styleClass} rounded-r-lg rounded-l-[2px] shadow-[2px_4px_16px_rgba(0,0,0,0.08)] transform transition-all duration-300 border-l-[6px] overflow-hidden flex flex-col
                                     ${isSelectionMode && selectedPaperIds.has(paper.id) ? 'scale-95 ring-4 ring-offset-2 ring-primary/40' : 'hover:-translate-y-[5px] hover:shadow-[0_12px_24px_rgba(160,82,45,0.15)]'}
@@ -1860,8 +1868,8 @@ const Dashboard: React.FC = () => {
 
                             {/* Upload Box */}
                             <div
-                                onClick={() => paperFileInputRef.current?.click()}
-                                className="relative w-full aspect-[3/4] border-2 border-dashed border-[#a0522d]/30 rounded-lg flex flex-col items-center justify-center cursor-pointer hover:bg-[#fffbf5] hover:border-[#a0522d]/60 transition-all group bg-white/40"
+                                onClick={() => !uploadProgress && paperFileInputRef.current?.click()}
+                                className={`relative w-full aspect-[3/4] border-2 border-dashed border-[#a0522d]/30 rounded-lg flex flex-col items-center justify-center transition-all group bg-white/40 ${uploadProgress ? 'cursor-not-allowed opacity-70' : 'cursor-pointer hover:bg-[#fffbf5] hover:border-[#a0522d]/60'}`}
                             >
                                 <input
                                     type="file"
@@ -1909,7 +1917,8 @@ const Dashboard: React.FC = () => {
                                         onChange={(e) => setCreatePaperFormData({ ...createPaperFormData, title: e.target.value })}
                                         placeholder="请输入论文主标题"
                                         required
-                                        className="w-full bg-white border border-gray-200 rounded-lg px-4 py-3 font-display text-lg text-ink placeholder:text-gray-300 focus:ring-0 focus:border-primary transition-all outline-none shadow-sm"
+                                        disabled={!!uploadProgress}
+                                        className={`w-full bg-white border border-gray-200 rounded-lg px-4 py-3 font-display text-lg text-ink placeholder:text-gray-300 focus:ring-0 focus:border-primary transition-all outline-none shadow-sm ${uploadProgress ? 'opacity-70 cursor-not-allowed bg-gray-50' : ''}`}
                                     />
                                 </div>
 
@@ -1921,7 +1930,8 @@ const Dashboard: React.FC = () => {
                                         value={createPaperFormData.subtitle}
                                         onChange={(e) => setCreatePaperFormData({ ...createPaperFormData, subtitle: e.target.value })}
                                         placeholder="例如：Vaswani et al."
-                                        className="w-full bg-white border border-gray-200 rounded-lg px-4 py-3 font-display text-base text-ink placeholder:text-gray-300 focus:ring-0 focus:border-primary transition-all outline-none shadow-sm"
+                                        disabled={!!uploadProgress}
+                                        className={`w-full bg-white border border-gray-200 rounded-lg px-4 py-3 font-display text-base text-ink placeholder:text-gray-300 focus:ring-0 focus:border-primary transition-all outline-none shadow-sm ${uploadProgress ? 'opacity-70 cursor-not-allowed bg-gray-50' : ''}`}
                                     />
                                 </div>
 
@@ -1934,7 +1944,8 @@ const Dashboard: React.FC = () => {
                                         <select
                                             value={createPaperFormData.folderId}
                                             onChange={(e) => setCreatePaperFormData({ ...createPaperFormData, folderId: e.target.value })}
-                                            className="w-full bg-white border border-gray-200 rounded-lg px-4 py-3 font-sans text-base text-ink focus:ring-0 focus:border-primary transition-all outline-none shadow-sm appearance-none bg-none cursor-pointer"
+                                            disabled={!!uploadProgress}
+                                            className={`w-full bg-white border border-gray-200 rounded-lg px-4 py-3 font-sans text-base text-ink focus:ring-0 focus:border-primary transition-all outline-none shadow-sm appearance-none bg-none ${uploadProgress ? 'opacity-70 cursor-not-allowed bg-gray-50' : 'cursor-pointer'}`}
                                         >
                                             <option value="">未归档 (My Library)</option>
                                             {folders.map(folder => (
@@ -1956,19 +1967,25 @@ const Dashboard: React.FC = () => {
                                     <button
                                         type="button"
                                         onClick={() => setIsCreatePaperModalOpen(false)}
-                                        className="px-5 py-2.5 rounded-lg text-gray-500 font-bold font-sans text-sm hover:bg-gray-100 transition-colors"
+                                        disabled={!!uploadProgress}
+                                        className={`px-5 py-2.5 rounded-lg font-bold font-sans text-sm transition-colors ${uploadProgress ? 'text-gray-300 cursor-not-allowed' : 'text-gray-500 hover:bg-gray-100'}`}
                                     >
                                         取消
                                     </button>
 
                                     <button
                                         type="submit"
-                                        disabled={!createPaperFormData.title}
+                                        disabled={!createPaperFormData.title || !!uploadProgress}
                                         className={`px-6 py-2.5 rounded-lg font-bold font-sans text-sm shadow-tactile transition-all active:translate-y-[1px]
-                                    ${createPaperFormData.title ? 'bg-primary text-white hover:bg-primary-dark' : 'bg-gray-200 text-gray-400 cursor-not-allowed shadow-none'}
+                                    ${createPaperFormData.title && !uploadProgress ? 'bg-primary text-white hover:bg-primary-dark' : 'bg-gray-200 text-gray-400 cursor-not-allowed shadow-none'}
                                 `}
                                     >
-                                        确认创建
+                                        {uploadProgress ? (
+                                            <span className="flex items-center gap-2">
+                                                <Icon name="sync" className="animate-spin text-base" />
+                                                <span>{uploadProgress}</span>
+                                            </span>
+                                        ) : '确认创建'}
                                     </button>
                                 </div>
                             </form>

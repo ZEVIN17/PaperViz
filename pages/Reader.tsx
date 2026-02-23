@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { Logo } from '../components/Logo';
 import { ReaderSkeleton } from '../components/Skeleton';
@@ -120,9 +120,13 @@ const Reader: React.FC = () => {
         }
     }, [currentUserId, loadNotifications]);
 
+    // 获取 router 状态传递的标题
+    const location = useLocation();
+    const passedTitle = location.state?.paperTitle as string | undefined;
+
     // PDF 文件路径：优先使用后端返回的 file_url，否则回退到本地演示文件
     const pdfUrl = paperData?.file_url || '/papers/Attention is all you need.pdf';
-    const paperTitle = paperData?.title || paperData?.filename?.replace('.pdf', '') || 'Attention Is All You Need';
+    const paperTitle = passedTitle || paperData?.title || paperData?.filename?.replace('.pdf', '') || 'Attention Is All You Need';
 
     // 加载论文数据
     useEffect(() => {
@@ -576,12 +580,12 @@ const Reader: React.FC = () => {
 
     // Shared button class for uniformity
     const sidebarBtnClass = (isActive: boolean) => `
-    group relative w-[80%] max-w-[56px] min-w-[36px] aspect-square flex items-center justify-center rounded-[16px] transition-all duration-300
-    ${isActive ? 'bg-primary shadow-lg scale-110' : 'hover:bg-white hover:shadow-md'}
+    group relative w-11 h-11 flex items-center justify-center rounded-[16px] transition-all duration-300 outline-none
+    ${isActive ? 'bg-primary shadow-[0_8px_16px_rgba(160,82,45,0.25)]' : 'hover:bg-white hover:shadow-md'}
   `;
 
     const sidebarIconClass = (isActive: boolean) => `
-    text-[20px] lg:text-[24px] transition-colors
+    text-[22px] lg:text-[26px] transition-colors
     ${isActive ? 'text-white' : 'text-gray-400 group-hover:text-primary'}
   `;
 
@@ -621,109 +625,108 @@ const Reader: React.FC = () => {
 
             <main className="flex flex-1 overflow-hidden relative">
                 {/* 加载骨架屏 */}
-                {isLoadingPaper && !paperData && (
+                {(isLoadingPaper && !paperData) ? (
                     <div className="absolute inset-0 z-10 bg-background-light">
                         <ReaderSkeleton />
                     </div>
-                )}
-                {/* 使用可拖拽分割布局；min-w-0 保证在窄屏下右侧按钮栏仍可见 */}
-                <div className="hidden md:flex flex-1 h-full min-w-0">
-                    <ResizableSplitter
-                        isRightPanelMinimized={isRightPanelMinimized}
-                        isRightPanelFullscreen={isRightPanelFullscreen}
-                        onMinimizedChange={(minimized) => {
-                            setIsRightPanelMinimized(minimized);
-                            if (!minimized) setIsRightPanelFullscreen(false);
-                        }}
-                        defaultLeftWidth={50}
-                        minLeftWidth={30}
-                        maxLeftWidth={70}
-                        sidebarWidth={5}
-                        leftPanel={
-                            <PDFViewer
-                                pdfUrl={pdfUrl}
-                                className="h-full"
-                                onQuote={handleQuote}
-                                onPageChange={handleLeftPageChange}
-                                paperId={paperId}
-                                userId={currentUserId || undefined}
+                ) : (
+                    <>
+                        {/* 使用可拖拽分割布局；min-w-0 保证在窄屏下右侧按钮栏仍可见 */}
+                        <div className="hidden md:flex flex-1 h-full min-w-0">
+                            <ResizableSplitter
+                                isRightPanelMinimized={isRightPanelMinimized}
+                                isRightPanelFullscreen={isRightPanelFullscreen}
+                                onMinimizedChange={(minimized) => {
+                                    setIsRightPanelMinimized(minimized);
+                                    if (!minimized) setIsRightPanelFullscreen(false);
+                                }}
+                                defaultLeftWidth={50}
+                                minLeftWidth={30}
+                                maxLeftWidth={70}
+                                sidebarWidth={5}
+                                leftPanel={
+                                    <PDFViewer
+                                        pdfUrl={pdfUrl}
+                                        className="h-full"
+                                        onQuote={handleQuote}
+                                        onPageChange={handleLeftPageChange}
+                                        paperId={paperId}
+                                        userId={currentUserId || undefined}
+                                    />
+                                }
+                                rightPanel={
+                                    <div className="h-full min-w-0 overflow-hidden">
+                                        {renderRightPanel()}
+                                    </div>
+                                }
+                                rightSidebar={
+                                    <div className="flex flex-col h-full justify-center px-3 items-center w-full overflow-hidden">
+                                        <div className="flex flex-col gap-5 w-full items-center overflow-hidden">
+                                            {/* 1. 全文翻译（翻译为中文） */}
+                                            <button
+                                                onClick={() => {
+                                                    setActiveMode(ReaderMode.BILINGUAL);
+                                                    setIsRightPanelMinimized(false);
+                                                    setIsRightPanelFullscreen(false);
+                                                }}
+                                                className={sidebarBtnClass(activeMode === ReaderMode.BILINGUAL)}
+                                            >
+                                                <Icon name="translate" className={sidebarIconClass(activeMode === ReaderMode.BILINGUAL)} />
+                                                <div className="absolute right-full mr-4 bg-ink text-white text-xs px-2.5 py-1.5 rounded-md opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity whitespace-nowrap z-50 font-sans shadow-md">全文翻译</div>
+                                            </button>
+
+                                            {/* 2. Inspiration Notes (灵感便笺) */}
+                                            <button
+                                                onClick={() => {
+                                                    setActiveMode(ReaderMode.NOTES);
+                                                    setIsRightPanelMinimized(false);
+                                                    setIsRightPanelFullscreen(false);
+                                                }}
+                                                className={sidebarBtnClass(activeMode === ReaderMode.NOTES)}
+                                            >
+                                                <Icon name="edit_note" className={sidebarIconClass(activeMode === ReaderMode.NOTES)} />
+                                                <div className="absolute right-full mr-4 bg-ink text-white text-xs px-2.5 py-1.5 rounded-md opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity whitespace-nowrap z-50 font-sans shadow-md">灵感便笺</div>
+                                            </button>
+
+                                            {/* 3. Study Assistant (研读助手) */}
+                                            <button
+                                                onClick={() => {
+                                                    setActiveMode(ReaderMode.ASSISTANT);
+                                                    setIsRightPanelMinimized(false);
+                                                    setIsRightPanelFullscreen(false);
+                                                }}
+                                                className={sidebarBtnClass(activeMode === ReaderMode.ASSISTANT)}
+                                            >
+                                                <Icon name="psychology" className={sidebarIconClass(activeMode === ReaderMode.ASSISTANT) + (activeMode === ReaderMode.ASSISTANT ? ' filled' : '')} />
+                                                <div className="absolute right-full mr-4 bg-ink text-white text-xs px-2.5 py-1.5 rounded-md opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity whitespace-nowrap z-50 font-sans shadow-md">研读助手</div>
+                                            </button>
+
+                                            {/* 4. Vision (论文视界) */}
+                                            <button
+                                                onClick={() => {
+                                                    setActiveMode(ReaderMode.VISION);
+                                                    setIsRightPanelMinimized(false);
+                                                    setIsRightPanelFullscreen(false);
+                                                }}
+                                                className={sidebarBtnClass(activeMode === ReaderMode.VISION)}
+                                            >
+                                                <Icon name="visibility" className={sidebarIconClass(activeMode === ReaderMode.VISION) + (activeMode === ReaderMode.VISION ? ' filled' : '')} />
+                                                <div className="absolute right-full mr-4 bg-ink text-white text-xs px-2.5 py-1.5 rounded-md opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity whitespace-nowrap z-50 font-sans shadow-md">论文视界</div>
+                                            </button>
+                                        </div>
+                                    </div>
+                                }
                             />
-                        }
-                        rightPanel={
-                            <div className="h-full min-w-0 overflow-hidden">
-                                {renderRightPanel()}
-                            </div>
-                        }
-                        rightSidebar={
-                            <div className="flex flex-col h-full py-6 items-center">
-                                <div className="flex flex-col gap-8 w-full items-center">
-                                    {/* 1. 全文翻译（翻译为中文） */}
-                                    <button
-                                        onClick={() => {
-                                            setActiveMode(ReaderMode.BILINGUAL);
-                                            setIsRightPanelMinimized(false);
-                                            setIsRightPanelFullscreen(false);
-                                        }}
-                                        className={sidebarBtnClass(activeMode === ReaderMode.BILINGUAL)}
-                                    >
-                                        {activeMode === ReaderMode.BILINGUAL && <div className="absolute inset-[2px] border border-white/20 rounded-[14px] pointer-events-none"></div>}
-                                        <Icon name="translate" className={sidebarIconClass(activeMode === ReaderMode.BILINGUAL)} />
-                                        <div className="absolute right-full mr-4 bg-ink text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity whitespace-nowrap z-50 font-sans">全文翻译</div>
-                                    </button>
+                        </div>
 
-                                    {/* 2. Inspiration Notes (灵感便笺) */}
-                                    <button
-                                        onClick={() => {
-                                            setActiveMode(ReaderMode.NOTES);
-                                            setIsRightPanelMinimized(false);
-                                            setIsRightPanelFullscreen(false);
-                                        }}
-                                        className={sidebarBtnClass(activeMode === ReaderMode.NOTES)}
-                                    >
-                                        {activeMode === ReaderMode.NOTES && <div className="absolute inset-[2px] border border-white/20 rounded-[14px] pointer-events-none"></div>}
-                                        <Icon name="edit_note" className={sidebarIconClass(activeMode === ReaderMode.NOTES)} />
-                                        <div className="absolute right-full mr-4 bg-ink text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity whitespace-nowrap z-50 font-sans">灵感便笺</div>
-                                    </button>
-
-                                    {/* 3. Study Assistant (研读助手) */}
-                                    <button
-                                        onClick={() => {
-                                            setActiveMode(ReaderMode.ASSISTANT);
-                                            setIsRightPanelMinimized(false);
-                                            setIsRightPanelFullscreen(false);
-                                        }}
-                                        className={sidebarBtnClass(activeMode === ReaderMode.ASSISTANT)}
-                                    >
-                                        {activeMode === ReaderMode.ASSISTANT && <div className="absolute inset-[2px] border border-white/20 rounded-[14px] pointer-events-none"></div>}
-                                        <Icon name="psychology" className={sidebarIconClass(activeMode === ReaderMode.ASSISTANT) + (activeMode === ReaderMode.ASSISTANT ? ' filled' : '')} />
-                                        <div className="absolute right-full mr-4 bg-ink text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity whitespace-nowrap z-50 font-sans">研读助手</div>
-                                    </button>
-
-                                    {/* 4. Vision (论文视界) */}
-                                    <button
-                                        onClick={() => {
-                                            setActiveMode(ReaderMode.VISION);
-                                            setIsRightPanelMinimized(false);
-                                            setIsRightPanelFullscreen(false);
-                                        }}
-                                        className={sidebarBtnClass(activeMode === ReaderMode.VISION)}
-                                    >
-                                        {activeMode === ReaderMode.VISION && <div className="absolute inset-[2px] border border-white/20 rounded-[14px] pointer-events-none"></div>}
-                                        <Icon name="visibility" className={sidebarIconClass(activeMode === ReaderMode.VISION) + (activeMode === ReaderMode.VISION ? ' filled' : '')} />
-                                        <div className="absolute right-full mr-4 bg-ink text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity whitespace-nowrap z-50 font-sans">论文视界</div>
-                                    </button>
-                                </div>
-                            </div>
-                        }
-                    />
-                </div>
-
-                {/* Mobile Warning */}
-                <div className="md:hidden absolute inset-0 bg-background-light z-50 flex flex-col items-center justify-center p-8 text-center">
-                    <Icon name="desktop_windows" className="text-primary text-6xl mb-4" />
-                    <h2 className="text-2xl font-bold mb-2 font-display">Desktop View Required</h2>
-                    <p className="text-gray-600 font-sans">The Research Reader interface is optimized for larger screens.</p>
-                </div>
+                        {/* Mobile Warning */}
+                        <div className="md:hidden absolute inset-0 bg-background-light z-50 flex flex-col items-center justify-center p-8 text-center">
+                            <Icon name="desktop_windows" className="text-primary text-6xl mb-4" />
+                            <h2 className="text-2xl font-bold mb-2 font-display">Desktop View Required</h2>
+                            <p className="text-gray-600 font-sans">The Research Reader interface is optimized for larger screens.</p>
+                        </div>
+                    </>
+                )}
             </main>
 
             {/* --- NOTIFICATION MODAL --- */}

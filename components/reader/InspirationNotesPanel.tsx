@@ -57,6 +57,7 @@ export const InspirationNotesPanel = forwardRef<InspirationNotesPanelRef, Inspir
 }, ref) => {
     const [view, setView] = useState<'list' | 'editor'>('list');
     const [notes, setNotes] = useState<Note[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
     const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
 
     // 选择模式状态
@@ -75,6 +76,7 @@ export const InspirationNotesPanel = forwardRef<InspirationNotesPanelRef, Inspir
     // Load notes from API
     useEffect(() => {
         if (paperId && userId) {
+            setIsLoading(true);
             fetchNotes({ paperId, userId }).then(({ notes: apiNotes }) => {
                 const mappedNotes = apiNotes.map(n => {
                     // 从 content 中分离标题（首个 h1）和正文
@@ -99,7 +101,10 @@ export const InspirationNotesPanel = forwardRef<InspirationNotesPanelRef, Inspir
                     };
                 });
                 setNotes(mappedNotes);
-            }).catch(err => console.error('Failed to load notes', err));
+            }).catch(err => console.error('Failed to load notes', err))
+                .finally(() => setIsLoading(false));
+        } else {
+            setIsLoading(false);
         }
     }, [paperId, userId]);
 
@@ -705,51 +710,75 @@ export const InspirationNotesPanel = forwardRef<InspirationNotesPanelRef, Inspir
                         )}
 
                         {/* 笔记卡片列表 */}
-                        {notes.map(note => (
-                            <div
-                                key={note.id}
-                                onClick={(e) => isSelectionMode ? toggleNoteSelection(e, note.id) : handleOpenNote(note.id)}
-                                className={`aspect-[4/3] bg-white rounded-xl shadow-sm transition-all border p-6 flex flex-col relative overflow-hidden group
+                        {isLoading ? (
+                            Array.from({ length: 4 }).map((_, i) => (
+                                <div key={`skel-note-${i}`} className="aspect-[4/3] bg-white rounded-xl shadow-sm border border-gray-100 p-6 flex flex-col relative overflow-hidden"
+                                    style={{
+                                        animation: 'skeleton-pulse 1.5s ease-in-out infinite',
+                                        animationDelay: `${i * 0.1}s`,
+                                    }}>
+                                    <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-gray-200 to-gray-100"></div>
+                                    <div className="flex justify-between items-start mb-6 mt-2">
+                                        <div style={{ width: '70%', height: 18, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.06)' }}></div>
+                                    </div>
+                                    <div className="flex-1">
+                                        <div style={{ width: '100%', height: 12, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.04)', marginBottom: 8 }}></div>
+                                        <div style={{ width: '90%', height: 12, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.04)', marginBottom: 8 }}></div>
+                                        <div style={{ width: '60%', height: 12, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.04)' }}></div>
+                                    </div>
+                                    <div className="pt-4 border-t border-gray-50 mt-auto flex justify-between">
+                                        <div style={{ width: '30%', height: 10, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.04)' }}></div>
+                                        <div style={{ width: 24, height: 24, borderRadius: '50%', backgroundColor: 'rgba(0,0,0,0.04)' }}></div>
+                                    </div>
+                                </div>
+                            ))
+                        ) : (
+                            notes.map(note => (
+                                <div
+                                    key={note.id}
+                                    onClick={(e) => isSelectionMode ? toggleNoteSelection(e, note.id) : handleOpenNote(note.id)}
+                                    className={`aspect-[4/3] bg-white rounded-xl shadow-sm transition-all border p-6 flex flex-col relative overflow-hidden group
                                     ${isSelectionMode ? 'cursor-pointer' : 'cursor-pointer hover:shadow-md'}
                                     ${isSelectionMode && selectedNoteIds.has(note.id)
-                                        ? 'border-primary ring-2 ring-primary/20 ring-offset-1 bg-primary/5'
-                                        : 'border-gray-200'
-                                    }
+                                            ? 'border-primary ring-2 ring-primary/20 ring-offset-1 bg-primary/5'
+                                            : 'border-gray-200'
+                                        }
                                 `}
-                            >
-                                {/* 选择复选框 */}
-                                {isSelectionMode && (
-                                    <div className="absolute top-3 right-3 z-30">
-                                        <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${selectedNoteIds.has(note.id) ? 'bg-primary border-primary' : 'bg-white border-gray-300'}`}>
-                                            {selectedNoteIds.has(note.id) && <Icon name="check" className="text-white text-sm font-bold" />}
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* 顶部装饰线 */}
-                                <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary/40 to-primary/10"></div>
-
-                                <div className="flex justify-between items-start mb-3">
-                                    <h3 className="font-display font-bold text-lg text-ink leading-snug line-clamp-2">{note.title}</h3>
-                                </div>
-
-                                <p className="text-sm text-gray-500 font-wenkai line-clamp-3 leading-relaxed mb-4 flex-1">
-                                    {note.excerpt}
-                                </p>
-
-                                {/* 底部信息栏 */}
-                                <div className="flex items-center justify-between pt-4 border-t border-gray-50 mt-auto">
-                                    <div className="flex items-center gap-2">
-                                        <span className="text-xs text-gray-400 font-sans">{note.date}</span>
-                                    </div>
-                                    {!isSelectionMode && (
-                                        <div className="w-6 h-6 rounded-full bg-gray-50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                                            <Icon name="arrow_forward" className="text-[14px] text-gray-400" />
+                                >
+                                    {/* 选择复选框 */}
+                                    {isSelectionMode && (
+                                        <div className="absolute top-3 right-3 z-30">
+                                            <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${selectedNoteIds.has(note.id) ? 'bg-primary border-primary' : 'bg-white border-gray-300'}`}>
+                                                {selectedNoteIds.has(note.id) && <Icon name="check" className="text-white text-sm font-bold" />}
+                                            </div>
                                         </div>
                                     )}
+
+                                    {/* 顶部装饰线 */}
+                                    <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary/40 to-primary/10"></div>
+
+                                    <div className="flex justify-between items-start mb-3">
+                                        <h3 className="font-display font-bold text-lg text-ink leading-snug line-clamp-2">{note.title}</h3>
+                                    </div>
+
+                                    <p className="text-sm text-gray-500 font-wenkai line-clamp-3 leading-relaxed mb-4 flex-1">
+                                        {note.excerpt}
+                                    </p>
+
+                                    {/* 底部信息栏 */}
+                                    <div className="flex items-center justify-between pt-4 border-t border-gray-50 mt-auto">
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-xs text-gray-400 font-sans">{note.date}</span>
+                                        </div>
+                                        {!isSelectionMode && (
+                                            <div className="w-6 h-6 rounded-full bg-gray-50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                                                <Icon name="arrow_forward" className="text-[14px] text-gray-400" />
+                                            </div>
+                                        )}
+                                    </div>
                                 </div>
-                            </div>
-                        ))}
+                            ))
+                        )}
                     </div>
                 </div>
             </div>

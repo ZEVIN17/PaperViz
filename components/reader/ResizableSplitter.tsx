@@ -106,7 +106,7 @@ const ResizableSplitter: React.FC<ResizableSplitterProps> = ({
 
     return (
         <div ref={containerRef} className={`flex flex-1 min-w-0 overflow-hidden relative ${isDragging ? 'select-none' : ''}`}>
-            {/* 左侧面板 - PDF 阅读区；拖动时关闭 transition 使跟手 */}
+            {/* 左侧面板 - PDF 阅读区 */}
             <section
                 style={{
                     width: isRightPanelFullscreen
@@ -120,33 +120,26 @@ const ResizableSplitter: React.FC<ResizableSplitterProps> = ({
                 {leftPanel}
             </section>
 
-            {/* 分割条 - 仅在正常分屏模式时显示 */}
+            {/* 分割条 - 绝对定位不占用排版空间，可适度加宽提升体验 */}
             {!isRightPanelMinimized && !isRightPanelFullscreen && (
                 <div
                     onMouseDown={handleMouseDown}
                     className={`
-                        w-1.5 -mx-[3px] h-full bg-gray-200 hover:bg-primary cursor-col-resize 
-                        transition-colors duration-150 relative z-20 shrink-0
-                        ${isDragging ? 'bg-primary' : ''}
+                        absolute top-0 bottom-0 z-20 w-3 -ml-1.5 cursor-col-resize flex justify-center
                     `}
+                    style={{ left: `${leftWidth}%` }}
                 >
-                    {/* 拖拽手柄指示器 */}
-                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-1 h-12 rounded-full bg-gray-400 opacity-50" />
+                    <div className={`w-[2px] h-full transition-colors duration-150 ${isDragging ? 'bg-primary' : 'bg-gray-200 hover:bg-primary'}`}>
+                        {/* 拖拽手柄指示器 */}
+                        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-1 h-12 rounded-full bg-gray-400/80 shadow-sm" />
+                    </div>
                 </div>
             )}
 
-            {/* 右侧功能面板：按比例占据剩余的宽度 */}
+            {/* 右侧功能面板：自动填满剩余空间 */}
             <section
-                style={{
-                    width: isRightPanelFullscreen
-                        ? `${100 - sidebarWidth}%`
-                        : isRightPanelMinimized
-                            ? '0%'
-                            : `${100 - leftWidth - sidebarWidth}%`,
-                    maxWidth: `${100 - sidebarWidth}%`,
-                }}
                 className={`
-                    h-full min-w-0 bg-background-light relative overflow-hidden shrink-0
+                    h-full min-w-0 bg-background-light relative overflow-hidden flex-1
                     ${!isDragging ? 'transition-all duration-300 ease-out' : ''}
                     ${isRightPanelMinimized ? 'opacity-0 pointer-events-none' : 'opacity-100'}
                 `}
@@ -159,7 +152,7 @@ const ResizableSplitter: React.FC<ResizableSplitterProps> = ({
             {/* 右侧按钮栏 - 固定百分比展示 */}
             <aside
                 style={{ width: `${sidebarWidth}%`, minWidth: `${sidebarWidth}%` }}
-                className="h-full bg-background-light border-l border-gray-200 shrink-0 flex-shrink-0"
+                className="h-full bg-background-light border-l border-gray-200 shrink-0 flex-shrink-0 overflow-hidden"
             >
                 {rightSidebar}
             </aside>
