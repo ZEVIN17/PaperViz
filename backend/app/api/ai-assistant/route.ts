@@ -1,27 +1,122 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { callFastModel } from '../../../lib/llm';
+import { callFastModel, callThinkingModel } from '../../../lib/llm';
 import { createSupabaseAdmin } from '../../../lib/supabase';
-import { rateLimit } from '../../../lib/redis-cache';
-// 核心速读与理解类技能
-import { executeContributionExtractor } from './skills/contribution_extractor';
-import { executeConceptExplainer } from './skills/concept_explainer';
-import { executeFigureAnalyst } from './skills/figure_analyst';
-import { executeContextualMathDecoder } from './skills/contextual_math_decoder';
-import { executeResultsSnapshot } from './skills/results_snapshot';
-// 批判与审查类技能
-import { executeMethodologyCritic } from './skills/methodology_critic';
-import { executeDataConsistency } from './skills/data_consistency';
-// 辅助生产类技能
-import { executeCodePromptEngineer } from './skills/code_prompt_engineer';
-import { executeCitationHelper } from './skills/citation_helper';
-import { executeNoteSynthesizer } from './skills/note_synthesizer';
-// 兜底技能
-import { executeGeneralFallback } from './skills/general_fallback';
+import { rateLimit, getCache, setCache } from '../../../lib/redis-cache';
+import { getPromptTemplate } from '../../../lib/prompt-manager';
+
+/**
+ * 获取论文的完整内容（简化版，不做语义分块）
+ * 优先从 paper_chunks 获取，如果没有则回退到 papers.full_text
+ */
+async function getFullPaperContent(paperId: string): Promise<string> {
+    const cacheKey = `full_content:${paperId}`;
+    let content = await getCache<string>(cacheKey);
+
+    if (!content) {
+        // 首先尝试从 paper_chunks 获取
+        const { data: chunks, error: chunksError } = await createSupabaseAdmin()
+            .from('paper_chunks')
+            .select('content, section_type, page_nums')
+            .eq('paper_id', paperId)
+            .order('chunk_index', { ascending: true });
+
+        if (chunksError) {
+            console.error('Error fetching paper chunks:', chunksError);
+        }
+
+        // 如果有 chunks 数据
+        if (chunks && chunks.length > 0) {
+            content = chunks.map(chunk => {
+                const sectionLabel = chunk.section_type || 'General';
+                const pageInfo = chunk.page_nums ? ` (Page ${chunk.page_nums[0]})` : '';
+                return `[${sectionLabel}]${pageInfo}\n${chunk.content}`;
+            }).join('\n\n');
+        } else {
+            // 回退到 papers.full_text
+            console.log('[AI Chat] No chunks found, falling back to papers.full_text');
+            const { data: paper, error: paperError } = await createSupabaseAdmin()
+                .from('papers')
+                .select('full_text, title')
+                .eq('id', paperId)
+                .single();
+
+            if (paperError) {
+                console.error('Error fetching paper full_text:', paperError);
+                throw paperError;
+            }
+
+            content = paper?.full_text || '';
+            
+            // 如果有标题，添加为开头
+            if (paper?.title) {
+                content = `[论文标题: ${paper.title}]\n\n${content}`;
+            }
+        }
+
+        // 如果仍然没有内容
+        if (!content) {
+            console.warn('[AI Chat] No content found for paper:', paperId);
+            content = '';
+        }
+
+        // 缓存 15 分钟
+        await setCache(cacheKey, content, 900);
+    }
+
+    return content;
+}
+
+/**
+ * 获取论文元数据
+ */
+async function getPaperMetadata(paperId: string) {
+    const { data, error } = await createSupabaseAdmin()
+        .from('papers')
+        .select('id, title, authors, year, parse_status')
+        .eq('id', paperId)
+        .single();
+
+    if (error) throw error;
+    return data;
+}
+
+/**
+ * 检查论文解析状态
+ * 支持以下状态：
+ * - parsed: 已完成OCR解析，有chunks数据
+ * - low_quality: OCR失败，使用传统PDF解析
+ * - legacy: 旧论文，只有full_text字段
+ */
+async function checkPaperStatus(paperId: string): Promise<{ allowed: boolean; status: string; fallback: boolean }> {
+    const { data: paper } = await createSupabaseAdmin()
+        .from('papers')
+        .select('parse_status, full_text')
+        .eq('id', paperId)
+        .single();
+
+    const status = paper?.parse_status || 'unparsed';
+
+    // 如果有 full_text，也允许对话（可能是旧数据）
+    if (paper?.full_text) {
+        // 如果状态是 parsed 或 low_quality，说明有高质量解析
+        // 否则说明是旧数据，使用 legacy 模式
+        const effectiveStatus = (status === 'parsed' || status === 'low_quality') ? status : 'legacy';
+        return { allowed: true, status: effectiveStatus, fallback: effectiveStatus !== 'parsed' };
+    }
+
+    // parsed 和 low_quality 都允许对话
+    if (status === 'parsed' || status === 'low_quality') {
+        return { allowed: true, status, fallback: status === 'low_quality' };
+    }
+
+    return { allowed: false, status, fallback: false };
+}
 
 export async function POST(req: NextRequest) {
     try {
         const userId = req.headers.get('x-user-id') || 'anonymous';
 
+        // 速率限制
         const isAllowed = await rateLimit(userId, 30, 60);
         if (!isAllowed) {
             return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
@@ -31,142 +126,89 @@ export async function POST(req: NextRequest) {
         const { paperId, forceThinking, sessionId } = body;
         // 兼容前端 question 和 query 两种字段名
         const query = body.query || body.question;
+        // 支持 chatMode: 'fast' | 'thinking'
+        const chatMode = body.chatMode || (forceThinking ? 'thinking' : 'fast');
 
         if (!paperId || !query) {
             return NextResponse.json({ error: 'Missing paperId or query' }, { status: 400 });
         }
 
-        // 检查状态
-        const { data: paper } = await createSupabaseAdmin().from('papers').select('parse_status').eq('id', paperId).single();
-        if (paper?.parse_status !== 'parsed' && paper?.parse_status !== 'low_quality') {
-            return NextResponse.json({ error: 'Paper not parsed yet' }, { status: 400 });
+        // 检查论文解析状态
+        const statusCheck = await checkPaperStatus(paperId);
+        if (!statusCheck.allowed) {
+            return NextResponse.json({ 
+                error: 'Paper not parsed yet', 
+                parseStatus: statusCheck.status 
+            }, { status: 400 });
         }
 
-        // 意图识别 (Router)
-        const routerPrompt = `
-分析用户的论文提问意图，将其归类为以下之一，并输出严格的 JSON 格式。
-
-技能列表（11个核心技能）：
-
-**第一类：核心速读与理解 (Understanding)**
-- contribution_extractor: 询问论文讲了什么、核心贡献、总结、摘要。特征词：讲了什么、贡献、总结、摘要、主要观点、核心问题、TL;DR
-- results_snapshot: 询问实验效果、SOTA表现、性能指标。特征词：效果、结果、SOTA、表现、实验、对比、提升、性能、指标
-- figure_analyst: 询问图表、架构图、流程图解读。特征词：图、表、Figure、Table、架构图、流程图、解释一下图X
-- contextual_math_decoder: 询问公式推导、变量含义、数学原理。特征词：公式、推导、方程、变量、损失函数、Loss、Equation、$、_、^
-- concept_explainer: 询问名词解释、概念定义。特征词：是什么、什么是、解释、定义、机制、是指什么、名词解释
-
-**第二类：批判与审查 (Critique)**
-- methodology_critic: 询问论文漏洞、局限性、逻辑严谨性。特征词：漏洞、局限性、缺点、不足、缺陷、批判、客观评价、Limitation、Assumption
-- data_consistency: 询问数据一致性、图表矛盾。特征词：一致性、作假、对不上、相符、冲突、矛盾、对比图表
-
-**第三类：辅助生产 (Production)**
-- code_prompt_engineer: 请求代码复现提示词、实现Prompt。特征词：代码、复现、提示词、实现、PyTorch、TensorFlow、Prompt、伪代码
-- citation_helper: 询问如何引用、文献综述。特征词：引用、BibTeX、文献综述、Reference、Cite、格式
-- note_synthesizer: 请求整理笔记、提炼金句。特征词：笔记、整理、提炼、金句、心得、大纲、Mindmap
-
-**兜底技能**
-- general_qa_fallback: 其他所有复杂、开放域、无法归类的深度问题
-
-技能类型分类：
-- fast: results_snapshot, concept_explainer, citation_helper, note_synthesizer
-- thinking: contribution_extractor, figure_analyst, contextual_math_decoder, methodology_critic, data_consistency, code_prompt_engineer, general_qa_fallback
-
-必须输出如下格式（纯 JSON）：
-{
-  "intent": "技能name",
-  "skill_type": "fast 或 thinking",
-  "entity": "实体名如 Figure 3，或 null",
-  "confidence": 0.0-1.0
-}
-        `;
-
-        const routerResponseTxt = await callFastModel([
-            { role: 'system', content: routerPrompt },
-            { role: 'user', content: query }
-        ], { jsonOutput: true });
-
-        // 容错解析
-        let routerResult: any = { intent: "general_qa_fallback", confidence: 0 };
+        // 获取论文内容
+        let paperContent = '';
+        let metadata = null;
+        
         try {
-            if (typeof routerResponseTxt === 'string') {
-                routerResult = JSON.parse(routerResponseTxt.trim());
-            }
+            paperContent = await getFullPaperContent(paperId);
+            metadata = await getPaperMetadata(paperId);
+        } catch (err) {
+            console.error('Error fetching paper content:', err);
+            // 如果获取失败，尝试使用 fallback 方式
+            // 这在 low_quality 状态下也可能发生
+            paperContent = '[论文内容获取失败，请告知用户]';
+        }
+
+        // 获取系统提示词（基础角色定义）
+        let systemPrompt = '';
+        try {
+            systemPrompt = getPromptTemplate('system_prompt');
         } catch (e) {
-            console.error('JSON parse fail for router: ', e);
+            console.warn('Failed to load system_prompt:', e);
         }
 
-        // 验证意图白名单
-        const validIntents = [
-            'contribution_extractor', 'results_snapshot', 'figure_analyst',
-            'contextual_math_decoder', 'concept_explainer', 'methodology_critic',
-            'data_consistency', 'code_prompt_engineer', 'citation_helper',
-            'note_synthesizer', 'general_qa_fallback'
-        ];
+        // 获取历史消息（用于多轮对话）
+        const history = body.history || [];
 
-        let intent = routerResult.intent;
-        let skillType = routerResult.skill_type || 'fast';
+        // 格式化历史对话
+        const formattedHistory = history.map((h: any) => ({
+            role: h.role,
+            content: h.content
+        }));
 
-        // 兜底策略：置信度低或不在白名单中，强制使用兜底技能
-        if (routerResult.confidence < 0.5 || !validIntents.includes(intent)) {
-            intent = 'general_qa_fallback';
-            skillType = 'thinking';
-        }
+        // 构建当前用户消息（包含问题 + 上下文）
+        const userMessageContent = `用户问题：${query}
 
-        // 检查是否需要强制切换到深度思考模式（通过请求头）
-        const forceThinkingHeader = req.headers.get('x-force-thinking') === 'true';
-        if (forceThinking === true || forceThinkingHeader) {
-            skillType = 'thinking';
-            console.log('[Router] Force switched to thinking mode');
-        }
+参考论文内容：
+${metadata ? `【论文信息】\n标题: ${metadata.title || '未知'}\n作者: ${metadata.authors || '未知'}\n年份: ${metadata.year || '未知'}\n\n` : ''}${statusCheck.fallback ? '[注意] 该论文采用了传统 PDF 解析方式，部分内容可能不完整。\n\n' : ''}${paperContent}`;
 
-        console.log('[Router] Intent routed to:', intent, '| Skill type:', skillType);
+        // 根据用户选择的模式选择模型
+        const isThinkingMode = chatMode === 'thinking';
 
-        let stream;
-        switch (intent) {
-            // === 第一类：核心速读与理解 ===
-            case 'contribution_extractor':
-                stream = await executeContributionExtractor(paperId, userId, query, skillType);
-                break;
-            case 'results_snapshot':
-                stream = await executeResultsSnapshot(paperId, userId, query, skillType);
-                break;
-            case 'figure_analyst':
-                stream = await executeFigureAnalyst(paperId, userId, query, routerResult.entity);
-                break;
-            case 'contextual_math_decoder':
-                stream = await executeContextualMathDecoder(paperId, userId, query);
-                break;
-            case 'concept_explainer':
-                stream = await executeConceptExplainer(paperId, userId, query, routerResult.entity, skillType);
-                break;
-            // === 第二类：批判与审查 ===
-            case 'methodology_critic':
-                stream = await executeMethodologyCritic(paperId, userId, query);
-                break;
-            case 'data_consistency':
-                stream = await executeDataConsistency(paperId, userId, query);
-                break;
-            // === 第三类：辅助生产 ===
-            case 'code_prompt_engineer':
-                stream = await executeCodePromptEngineer(paperId, userId, query);
-                break;
-            case 'citation_helper':
-                stream = await executeCitationHelper(paperId, userId, query, skillType);
-                break;
-            case 'note_synthesizer':
-                stream = await executeNoteSynthesizer(paperId, userId, query, skillType);
-                break;
-            // === 兜底技能 ===
-            default:
-                stream = await executeGeneralFallback(paperId, userId, query);
-                break;
-        }
+        console.log(`[AI Chat] Mode: ${isThinkingMode ? 'thinking (qwen3.5-plus)' : 'fast (qwen-flash)'}, Paper: ${paperId}`);
 
-        // 在 SSE 流头部注入元数据事件（intent、skillType 等），供前端渲染技能标签
-        const metadataEvent = `data: ${JSON.stringify({ __metadata: true, intent, skillType, confidence: routerResult.confidence })}
+        // 调用模型
+        const stream = isThinkingMode 
+            ? await callThinkingModel(
+                [{ role: 'user', content: userMessageContent }],
+                { stream: true },
+                systemPrompt,
+                formattedHistory
+            )
+            : await callFastModel(
+                [{ role: 'user', content: userMessageContent }],
+                { stream: true },
+                systemPrompt,
+                formattedHistory
+            );
 
-`;
+        // 准备 SSE 流
         const metaEncoder = new TextEncoder();
+        
+        // 发送元数据事件（模式信息）
+        const metadataEvent = `data: ${JSON.stringify({ 
+            __metadata: true, 
+            mode: isThinkingMode ? 'thinking' : 'fast',
+            parseStatus: statusCheck.status,
+            fallback: statusCheck.fallback
+        })}\n\n`;
 
         // 将 OpenAI SDK AsyncIterable 流转换为标准 ReadableStream (SSE 格式)
         let fullResponse = '';
@@ -181,8 +223,7 @@ export async function POST(req: NextRequest) {
                         const delta = chunk.choices?.[0]?.delta;
                         if (!delta) continue;
 
-                        // DashScope thinking 模式：reasoning_content 是思考过程，content 是最终回答
-                        // 将思考内容用 [THINK] 标记输出，便于前端可选展示
+                        // 思考模式：reasoning_content 是思考过程，content 是最终回答
                         if ((delta as any).reasoning_content) {
                             const thinkChunk = { thinking: (delta as any).reasoning_content };
                             controller.enqueue(metaEncoder.encode(`data: ${JSON.stringify(thinkChunk)}\n\n`));

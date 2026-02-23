@@ -32,16 +32,39 @@ async function withRetry<T>(fn: () => Promise<T>, maxRetries = 3): Promise<T> {
 
 /**
  * 快速模式模型调用 (qwen-flash)
+ * @param messages - 对话消息列表
+ * @param options - 配置选项
+ * @param systemPrompt - 系统提示词（可选）
+ * @param history - 历史消息列表（可选，会自动插入到用户问题之前）
  */
 export async function callFastModel(
     messages: any[],
-    options: { temperature?: number; jsonOutput?: boolean; stream?: boolean } = {}
+    options: { temperature?: number; jsonOutput?: boolean; stream?: boolean } = {},
+    systemPrompt?: string,
+    history: { role: string; content: string }[] = []
 ) {
     const { temperature = 0.7, jsonOutput = false, stream = false } = options;
+
+    // 构建完整的消息列表
+    let fullMessages: any[] = [];
+
+    // 添加系统提示词
+    if (systemPrompt) {
+        fullMessages.push({ role: 'system', content: systemPrompt });
+    }
+
+    // 添加历史消息
+    if (history.length > 0) {
+        fullMessages = fullMessages.concat(history.map(h => ({ role: h.role, content: h.content })));
+    }
+
+    // 添加当前对话
+    fullMessages = fullMessages.concat(messages);
+
     return withRetry(async () => {
         const req: any = {
             model: "qwen-flash",
-            messages,
+            messages: fullMessages,
             temperature,
             stream
         };
@@ -55,16 +78,39 @@ export async function callFastModel(
 
 /**
  * 思考模式深度调用 (qwen3.5-plus + enable_thinking)
+ * @param messages - 对话消息列表
+ * @param options - 配置选项
+ * @param systemPrompt - 系统提示词（可选）
+ * @param history - 历史消息列表（可选，会自动插入到用户问题之前）
  */
 export async function callThinkingModel(
     messages: any[],
-    options: { temperature?: number; stream?: boolean } = {}
+    options: { temperature?: number; stream?: boolean } = {},
+    systemPrompt?: string,
+    history: { role: string; content: string }[] = []
 ) {
     const { temperature = 0.7, stream = true } = options;
+
+    // 构建完整的消息列表
+    let fullMessages: any[] = [];
+
+    // 添加系统提示词
+    if (systemPrompt) {
+        fullMessages.push({ role: 'system', content: systemPrompt });
+    }
+
+    // 添加历史消息
+    if (history.length > 0) {
+        fullMessages = fullMessages.concat(history.map(h => ({ role: h.role, content: h.content })));
+    }
+
+    // 添加当前对话
+    fullMessages = fullMessages.concat(messages);
+
     return withRetry(async () => {
         const req: any = {
             model: "qwen3.5-plus",
-            messages,
+            messages: fullMessages,
             temperature,
             stream,
             extra_body: { enable_thinking: true }

@@ -6,8 +6,8 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Prompts目录路径
-const PROMPTS_DIR = path.join(__dirname, '..', 'prompts', 'ai-assistant');
+// Prompts目录路径 - 使用绝对路径
+const PROMPTS_DIR = '/Applications/paperviz/backend/prompts/ai-assistant';
 
 // Prompt缓存,避免重复读取文件
 const promptCache = new Map<string, string>();

@@ -198,10 +198,12 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
     };
 
     // Chat State
-    const [messages, setMessages] = useState<Array<{ role: 'user' | 'assistant', content: string, skillType?: string, intent?: string }>>([]);
+    const [messages, setMessages] = useState<Array<{ role: 'user' | 'assistant', content: string, mode?: string, thinking?: string }>>([]);
     const [inputValue, setInputValue] = useState('');
     const [isChatLoading, setIsChatLoading] = useState(false);
     const messagesEndRef = React.useRef<HTMLDivElement>(null);
+    // Fast/Think Mode State
+    const [chatMode, setChatMode] = useState<'fast' | 'thinking'>('fast');
 
     // Default Greeting
     useEffect(() => {
@@ -361,7 +363,11 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                 }
             }
 
-            const history = messages.map(m => ({ role: m.role, content: m.content }));
+            // 获取历史消息，排除最后一条 assistant 消息（如果是重新生成）
+            const history = messages
+                .filter(m => !(forceThinking && m.role === 'assistant' && m === messages[messages.length - 1]))
+                .map(m => ({ role: m.role, content: m.content }));
+
             const response = await fetch(`${API_BASE}/api/ai-assistant`, {
                 method: 'POST',
                 headers,
@@ -370,7 +376,7 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                     paperId,
                     history,
                     sessionId: currentSessionId,
-                    forceThinking: forceThinking || false
+                    chatMode: forceThinking ? 'thinking' : chatMode
                 })
             });
 
@@ -378,7 +384,7 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
 
             const reader = response.body.getReader();
             const decoder = new TextDecoder();
-            let assistantMsg = { role: 'assistant' as const, content: '', skillType: '', intent: '' };
+            let assistantMsg = { role: 'assistant' as const, content: '', mode: forceThinking ? 'thinking' : chatMode, thinking: '' };
             let metadataReceived = false;
 
             // 如果是 forceThinking 重新生成，移除最后一条 assistant 消息，用新的替代
@@ -418,9 +424,19 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                                 metadataReceived = true;
                                 assistantMsg = {
                                     ...assistantMsg,
-                                    skillType: forceThinking ? 'thinking' : (parsed.skillType || ''),
-                                    intent: parsed.intent || ''
+                                    mode: parsed.mode || (forceThinking ? 'thinking' : chatMode)
                                 };
+                                setMessages(prev => {
+                                    const newMsgs = [...prev];
+                                    newMsgs[newMsgs.length - 1] = assistantMsg;
+                                    return newMsgs;
+                                });
+                                continue;
+                            }
+
+                            // 检查是否为思考过程事件
+                            if (parsed.thinking) {
+                                assistantMsg = { ...assistantMsg, thinking: (assistantMsg.thinking || '') + parsed.thinking };
                                 setMessages(prev => {
                                     const newMsgs = [...prev];
                                     newMsgs[newMsgs.length - 1] = assistantMsg;
@@ -689,7 +705,7 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                 </div>
             </div>
 
-            <div className="flex-1 px-8 pb-32 overflow-y-auto flex flex-col gap-6 pt-6">
+            <div className="flex-1 px-8 pb-32 overflow-y-auto flex flex-col gap-6 pt-6 scroll-smooth" id="chat-messages-container">
                 {messages.map((msg, idx) => (
                     <div key={idx} className={`max-w-[85%] ${msg.role === 'user' ? 'self-end' : 'self-start max-w-[95%]'}`}>
                         {msg.role === 'user' ? (
@@ -704,26 +720,36 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                                 <div className="px-5 py-3 border-b border-[#eaddd7] flex items-center gap-2 bg-[#f4efeb]">
                                     <Icon name="psychology" className="text-primary text-[18px] filled" />
                                     <span className="text-[10px] font-bold font-sans uppercase tracking-wider text-primary">PaperViz AI</span>
-                                    {/* 技能标签和模式标记 */}
-                                    {msg.intent && (
-                                        <span className="ml-auto flex items-center gap-1.5">
-                                            <span className="text-[9px] font-bold font-sans px-2 py-0.5 rounded-full bg-primary/10 text-primary">
-                                                {msg.intent.replace(/_/g, ' ')}
-                                            </span>
-                                            <span className={`text-[9px] font-bold font-sans px-2 py-0.5 rounded-full ${msg.skillType === 'thinking'
-                                                    ? 'bg-purple-100 text-purple-600'
-                                                    : 'bg-green-100 text-green-600'
-                                                }`}>
-                                                {msg.skillType === 'thinking' ? '✨ 深度思考' : '⚡ 快速'}
-                                            </span>
+                                    {/* 模式标记 - 简化显示 */}
+                                    {msg.mode && (
+                                        <span className={`ml-auto text-[9px] font-bold font-sans px-2 py-0.5 rounded-full ${msg.mode === 'thinking'
+                                                ? 'bg-purple-100 text-purple-600'
+                                                : 'bg-green-100 text-green-600'
+                                            }`}>
+                                            {msg.mode === 'thinking' ? '✨ 深度思考' : '⚡ 快速'}
                                         </span>
                                     )}
                                 </div>
                                 <div className="p-6">
+                                    {/* 思考过程展示 - 更紧凑的设计，参考ChatGPT/Gemini */}
+                                    {msg.thinking && (
+                                        <div className="mb-4">
+                                            <details className="group">
+                                                <summary className="flex items-center gap-2 px-3 py-2 cursor-pointer text-xs font-medium text-purple-600 hover:bg-purple-50 rounded-lg transition-colors w-fit">
+                                                    <Icon name="psychology" className="text-sm" />
+                                                    <span>深度思考过程</span>
+                                                    <Icon name="expand_more" className="text-sm transition-transform group-open:rotate-180" />
+                                                </summary>
+                                                <div className="mt-2 px-4 py-3 text-xs text-gray-500 font-mono whitespace-pre-wrap bg-gray-50 rounded-lg border border-gray-100 max-h-60 overflow-y-auto">
+                                                    {msg.thinking}
+                                                </div>
+                                            </details>
+                                        </div>
+                                    )}
                                     <MarkdownRenderer content={msg.content} className="text-base text-gray-800 leading-7 font-display" />
                                 </div>
                                 {/* 「用深度思考再次生成」按钮：仅当该回复使用 fast 模式且非加载中时显示 */}
-                                {msg.skillType === 'fast' && !isChatLoading && msg.content && (
+                                {msg.mode === 'fast' && !isChatLoading && msg.content && (
                                     <div className="px-5 py-2 border-t border-[#eaddd7] bg-[#f4efeb]/50">
                                         <button
                                             onClick={() => {
@@ -752,9 +778,17 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                 ))}
                 {isChatLoading && (
                     <div className="self-start max-w-[95%]">
-                        <div className="bg-[#FAF8F5] rounded-xl shadow-sm border border-[#e6e2df] p-4 flex items-center gap-2">
-                            <Icon name="sync" className="animate-spin text-primary" />
-                            <span className="text-sm text-gray-500">Thinking...</span>
+                        <div className="bg-[#FAF8F5] rounded-xl shadow-sm border border-[#e6e2df] p-4">
+                            <div className="flex items-center gap-2 mb-2">
+                                <Icon name="sync" className="animate-spin text-primary text-sm" />
+                                <span className="text-xs font-medium text-gray-500">AI 正在思考...</span>
+                            </div>
+                            {/* 思考模式下的思考过程实时显示 */}
+                            {chatMode === 'thinking' && (
+                                <div className="text-xs text-purple-600 font-mono mt-2 pl-2 border-l-2 border-purple-200">
+                                    <span className="animate-pulse">●</span> 思考中...
+                                </div>
+                            )}
                         </div>
                     </div>
                 )}
@@ -764,27 +798,60 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
             {/* Input Area (Rounded Pill) */}
             <div className="absolute bottom-0 left-0 w-full px-8 pb-6 pt-6 bg-gradient-to-t from-background-light via-background-light to-transparent z-20">
                 <div className="relative w-full max-w-3xl mx-auto">
-                    <div className="bg-white rounded-full shadow-[0_2px_12px_rgba(0,0,0,0.08)] border border-primary/10 px-2 py-1.5 flex items-center gap-2 w-full transition-all focus-within:shadow-[0_4px_20px_rgba(160,82,45,0.15)] focus-within:border-primary/30">
-                        <div className="pl-4 pr-2 text-primary/60">
-                            <Icon name="auto_awesome" className="text-xl" />
+                    <div className="bg-white rounded-full shadow-[0_2px_12px_rgba(0,0,0,0.08)] border border-primary/10 px-3 py-2 flex items-center gap-3 w-full transition-all focus-within:shadow-[0_4px_20px_rgba(160,82,45,0.15)] focus-within:border-primary/30">
+                        {/* Fast/Think Toggle - 更明显的设计，类似 Gemini */}
+                        <div className="flex items-center gap-1 bg-gray-100 rounded-full p-0.5">
+                            <button
+                                onClick={() => setChatMode('fast')}
+                                disabled={isChatLoading}
+                                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
+                                    chatMode === 'fast'
+                                        ? 'bg-white text-green-600 shadow-sm'
+                                        : 'text-gray-500 hover:text-gray-700'
+                                } disabled:opacity-50`}
+                                title="快速模式 - 适合简单问题"
+                            >
+                                <Icon name="bolt" className="text-sm" />
+                                <span className="hidden sm:inline">快速</span>
+                            </button>
+                            <button
+                                onClick={() => setChatMode('thinking')}
+                                disabled={isChatLoading}
+                                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
+                                    chatMode === 'thinking'
+                                        ? 'bg-purple-500 text-white shadow-sm'
+                                        : 'text-gray-500 hover:text-purple-600'
+                                } disabled:opacity-50`}
+                                title="深度思考 - 适合复杂问题"
+                            >
+                                <Icon name="psychology" className="text-sm" />
+                                <span className="hidden sm:inline">思考</span>
+                            </button>
                         </div>
+
+                        <div className="w-px h-5 bg-gray-200"></div>
                         <input
                             type="text"
                             value={inputValue}
                             onChange={(e) => setInputValue(e.target.value)}
                             onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-                            className="flex-1 bg-transparent border-none focus:ring-0 text-ink placeholder-gray-400 text-sm font-sans px-2"
+                            className="flex-1 bg-transparent border-none focus:ring-0 text-ink placeholder-gray-400 text-sm font-sans"
                             placeholder="向 PaperViz 提问..."
                             disabled={isChatLoading}
                         />
                         <button
                             onClick={handleSend}
                             disabled={!inputValue.trim() || isChatLoading}
-                            className="bg-primary hover:bg-primary-dark disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-full px-5 py-2 text-sm font-bold transition-colors shadow-sm flex items-center gap-1.5 active:translate-y-px"
+                            className="bg-primary hover:bg-primary-dark disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-full px-4 py-2 text-sm font-bold transition-colors shadow-sm flex items-center gap-1.5 active:translate-y-px"
                         >
-                            <span>发送</span>
                             <Icon name="arrow_upward" className="text-base" />
                         </button>
+                    </div>
+                    {/* 当前模式提示 */}
+                    <div className="text-center mt-2">
+                        <span className={`text-[11px] font-medium ${chatMode === 'thinking' ? 'text-purple-600' : 'text-green-600'}`}>
+                            {chatMode === 'thinking' ? '✨ 深度思考模式 - 更详细的分析' : '⚡ 快速模式 - 快速获取答案'}
+                        </span>
                     </div>
                 </div>
             </div>
