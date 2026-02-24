@@ -36,6 +36,7 @@ export const env = {
 
   // ── 安全 ────────────────────────────────────────────
   ocrCallbackSecret: (): string => get('OCR_CALLBACK_SECRET'),
+  translationCallbackSecret: (): string => get('TRANSLATION_CALLBACK_SECRET'),
 
   // ── 服务地址 ────────────────────────────────────────
   pythonServiceUrl: (): string => get('PYTHON_SERVICE_URL') || 'http://localhost:8000',

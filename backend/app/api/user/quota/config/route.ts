@@ -133,7 +133,7 @@ export async function GET(request: NextRequest) {
                     {
                         key: 'plusModel',
                         name: '深度思考模型',
-                        standard: false,
+                        standard: true,
                         pro: true,
                         ultra: true,
                         ultimate: true,
