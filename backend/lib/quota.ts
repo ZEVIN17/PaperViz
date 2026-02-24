@@ -162,26 +162,43 @@ export async function getUserTier(userId: string): Promise<{
     config: QuotaConfig;
 }> {
     const supabase = getAdminClient();
+    const now = new Date().toISOString();
 
-    // 查询用户层级
+    // 查询用户层级（严格条件：已生效且未过期）
     const { data: tierData, error: tierError } = await supabase
         .from('user_tiers')
         .select('*')
         .eq('user_id', userId)
         .eq('is_active', true)
-        .lte('effective_at', new Date().toISOString())
-        .gte('expired_at', new Date().toISOString())
+        .lte('effective_at', now)
+        .gte('expired_at', now)
         .order('created_at', { ascending: false })
         .limit(1)
         .single();
 
+    // 如果严格条件查不到，尝试查询任何激活的记录（忽略时间限制，作为 fallback）
     let tierCode: TierCode = 'standard';
+    let tierRecord = tierData;
 
     if (tierError || !tierData) {
-        // 无有效层级，默认 standard
-        tierCode = 'standard';
-    } else {
-        tierCode = tierData.tier_code as TierCode;
+        console.log(`[getUserTier] 用户 ${userId} 无严格时间范围内的有效层级，尝试查询任何激活记录`);
+        const { data: fallbackData, error: fallbackError } = await supabase
+            .from('user_tiers')
+            .select('*')
+            .eq('user_id', userId)
+            .eq('is_active', true)
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .single();
+        
+        if (!fallbackError && fallbackData) {
+            tierRecord = fallbackData;
+            console.log(`[getUserTier] 使用 fallback 记录: ${fallbackData.tier_code}, effective: ${fallbackData.effective_at}, expired: ${fallbackData.expired_at}`);
+        }
+    }
+
+    if (tierRecord) {
+        tierCode = tierRecord.tier_code as TierCode;
     }
 
     // 查询对应的额度配置

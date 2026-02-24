@@ -801,6 +801,7 @@ const Dashboard: React.FC = () => {
         try {
             await restorePaper(paper.id);
             invalidateCache('papers_');
+            invalidateCache('papers_deleted_');
             setDeletedPapers(prev => prev.filter(p => p.id !== paper.id));
             const folderExists = folders.some(f => f.id === paper.folderId);
             const restoredPaper: ArchivePaper = {
@@ -816,8 +817,9 @@ const Dashboard: React.FC = () => {
     const handlePermanentDelete = async (id: string) => {
         try {
             await deletePaper(id, true);
-            invalidateCache('papers_');
-            setDeletedPapers(prev => prev.filter(p => p.id !== id));
+                invalidateCache('papers_');
+                invalidateCache('papers_deleted_');
+                setDeletedPapers(prev => prev.filter(p => p.id !== id));
         } catch (err) {
             console.error('永久删除论文失败:', err);
         }
@@ -831,6 +833,7 @@ const Dashboard: React.FC = () => {
                     deletedPapers.map(paper => deletePaper(paper.id, true))
                 );
                 invalidateCache('papers_');
+                invalidateCache('papers_deleted_');
                 setDeletedPapers([]);
             } catch (err) {
                 console.error('清空回收站失败:', err);

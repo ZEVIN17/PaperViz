@@ -164,10 +164,10 @@ export async function DELETE(
 
         if (permanent) {
             // 永久删除（级联删除关联的 metadata、figures、chats、highlights、notes）
-            // 1. 获取论文 file_url 以便删除 R2 文件（加入 user_id 归属校验）
+            // 1. 获取论文 file_url 和 file_size 以便删除 R2 文件和释放配额（加入 user_id 归属校验）
             const { data: paperToDelete, error: fetchError } = await supabase
                 .from('papers')
-                .select('file_url')
+                .select('file_url, file_size')
                 .eq('id', paperId)
                 .eq('user_id', userId)
                 .single();
@@ -240,17 +240,11 @@ export async function DELETE(
                 );
             }
 
+            // 获取原文PDF文件大小（从之前的查询中获取）
+            const originalFileSizeMB = Number(paperToDelete?.file_size || 0) / (1024 * 1024);
+            
             // 释放存储配额：原文PDF + 翻译PDF
             try {
-                // 获取原文PDF文件大小
-                const { data: paperData } = await supabase
-                    .from('papers')
-                    .select('file_size')
-                    .eq('id', paperId)
-                    .single();
-                
-                const originalFileSizeMB = Number(paperData?.file_size || 0) / (1024 * 1024);
-                
                 // 获取用户当前用量
                 const usage = await getUserUsage(userId);
                 if (usage) {
