@@ -224,23 +224,168 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
     useEffect(() => {
         if (view === 'chat' && messages.length === 0 && parseStatus === 'parsed') {
             setMessages([{ role: 'assistant', content: '您好！我是您的 AI 研读助手。该论文已成功建立多模态学术索引，关于这篇论文，您有什么想问的吗？' }]);
+            // 默认问候消息设置后，滚动到底部
+            setTimeout(() => scrollToBottom(), 100);
         }
     }, [view, parseStatus]);
 
-    // Scroll to bottom logic
-    const [userScrolled, setUserScrolled] = useState(false);
+    // Scroll to bottom logic - 优化版本：流式输出时自动滚动，用户可自由滑动查看历史
+    const messagesContainerRef = React.useRef<HTMLDivElement>(null);
+    const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const isUserScrollingRef = useRef(false); // 检测用户是否正在手动滚动
+    
+    // 防抖滚动函数 - 避免流式输出高频chunk更新导致的性能损耗
+    const debouncedScrollToBottom = useCallback(() => {
+        if (scrollTimeoutRef.current) {
+            clearTimeout(scrollTimeoutRef.current);
+        }
+        scrollTimeoutRef.current = setTimeout(() => {
+            const container = messagesContainerRef.current;
+            if (!container) return;
+            
+            // 只有在AI正在流式输出时才自动滚动
+            // 如果用户正在手动滚动，不打断用户操作
+            if (isChatLoading && !isUserScrollingRef.current) {
+                container.scrollTo({
+                    top: container.scrollHeight,
+                    behavior: 'smooth'
+                });
+            }
+        }, 100);
+    }, [isChatLoading]);
 
+    // 强制滚动到底部（用于用户发送消息后）
+    const scrollToBottom = useCallback(() => {
+        const container = messagesContainerRef.current;
+        if (!container) return;
+        container.scrollTo({
+            top: container.scrollHeight,
+            behavior: 'smooth'
+        });
+    }, []);
+
+    // 处理容器滚动事件 - 检测用户手动滚动状态
+    // 注意：这个函数只用于设置ref状态，不阻止任何滚动行为
     const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
         const target = e.target as HTMLDivElement;
-        const isAtBottom = target.scrollHeight - target.scrollTop <= target.clientHeight + 100;
-        setUserScrolled(!isAtBottom);
+        const { scrollHeight, scrollTop, clientHeight } = target;
+        const distanceToBottom = scrollHeight - scrollTop - clientHeight;
+        
+        // 检测用户是否手动向上滚动查看历史消息
+        // 超过20px阈值认为用户在手动滚动
+        isUserScrollingRef.current = distanceToBottom > 20;
     };
 
+    // 监听消息变化，在AI流式输出时自动滚动
     useEffect(() => {
-        if (view === 'chat' && !userScrolled) {
-            messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+        if (view !== 'chat') return;
+        
+        // AI流式输出过程中，每个chunk更新后触发滚动
+        if (isChatLoading) {
+            debouncedScrollToBottom();
         }
-    }, [messages, view, userScrolled, isChatLoading]);
+        // 流式输出结束后，不再强制滚动，让用户可以自由查看
+    }, [messages, view, isChatLoading, debouncedScrollToBottom]);
+
+    // 监听AI流式输出状态变化，流式输出完成后校正一次位置（仅当用户在底部时）
+    useEffect(() => {
+        if (view === 'chat' && !isChatLoading && messages.length > 0) {
+            const container = messagesContainerRef.current;
+            if (container) {
+                const { scrollHeight, scrollTop, clientHeight } = container;
+                const distanceToBottom = scrollHeight - scrollTop - clientHeight;
+                
+                // 仅当用户已经在底部附近时才滚动，否则保持当前位置让用户查看历史
+                if (distanceToBottom <= 50) {
+                    setTimeout(() => {
+                        scrollToBottom();
+                    }, 100);
+                }
+            }
+        }
+    }, [isChatLoading, view, messages.length, scrollToBottom]);
+
+    // 监听窗口resize事件，视口高度变化时自动校正容器高度（兼容移动端键盘弹出/收起）
+    useEffect(() => {
+        const handleViewportChange = () => {
+            const container = messagesContainerRef.current;
+            if (container) {
+                requestAnimationFrame(() => {
+                    // 如果用户不在手动滚动状态，则校正滚动位置
+                    if (!isUserScrollingRef.current) {
+                        scrollToBottom();
+                    }
+                });
+            }
+        };
+
+        // 监听window resize
+        window.addEventListener('resize', handleViewportChange);
+        
+        // 监听visualViewport变化（移动端键盘弹出时触发）
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', handleViewportChange);
+        }
+
+        return () => {
+            window.removeEventListener('resize', handleViewportChange);
+            if (window.visualViewport) {
+                window.visualViewport.removeEventListener('resize', handleViewportChange);
+            }
+        };
+    }, [scrollToBottom]);
+
+    // 监听消息容器内图片/公式等异步内容加载完成，触发滚动校正
+    // 避免异步内容加载完成后高度突变导致的滚动错位
+    useEffect(() => {
+        if (view !== 'chat') return;
+        
+        const container = messagesContainerRef.current;
+        if (!container) return;
+
+        // 使用 MutationObserver 监听子元素变化
+        const observer = new MutationObserver((mutations) => {
+            // 检测是否有图片或内容加载完成
+            let shouldScroll = false;
+            for (const mutation of mutations) {
+                if (mutation.type === 'childList' && mutation.addedNodes.length > 0) {
+                    shouldScroll = true;
+                    break;
+                }
+                if (mutation.type === 'attributes' && mutation.attributeName === 'src') {
+                    shouldScroll = true;
+                    break;
+                }
+            }
+            
+            if (shouldScroll && !isUserScrollingRef.current) {
+                // 延迟执行确保DOM完全渲染
+                setTimeout(() => {
+                    if (!isUserScrollingRef.current) {
+                        scrollToBottom();
+                    }
+                }, 100);
+            }
+        });
+
+        observer.observe(container, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['src', 'loaded']
+        });
+
+        return () => observer.disconnect();
+    }, [view, isChatLoading, scrollToBottom]);
+
+    // 清理timeout引用
+    useEffect(() => {
+        return () => {
+            if (scrollTimeoutRef.current) {
+                clearTimeout(scrollTimeoutRef.current);
+            }
+        };
+    }, []);
 
     // Selection Mode State
     const [isSelectionMode, setIsSelectionMode] = useState(false);
@@ -277,6 +422,7 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
     const handleCreateChat = () => {
         setActiveChatId(null); // Used to signify a new chat is about to be created
         setMessages([]);
+        isUserScrollingRef.current = false; // 重置滚动状态
         setView('chat');
     };
 
@@ -284,6 +430,8 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
         setActiveChatId(id);
         setView('chat');
         setIsChatLoading(true);
+        // 重置用户滚动状态，确保加载历史消息后自动滚动到底部
+        isUserScrollingRef.current = false;
         // Fetch historical messages
         try {
             const token = await getAuthToken();
@@ -302,6 +450,8 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                 // If loaded messages exist, replace default greeting
                 if (loadedMsgs.length > 0) {
                     setMessages(loadedMsgs);
+                    // 加载历史消息后滚动到底部
+                    setTimeout(() => scrollToBottom(), 100);
                 }
             }
         } catch (err) {
@@ -358,6 +508,9 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
         if (!forceThinking) {
             const userMsg = { role: 'user' as const, content: queryText };
             setMessages(prev => [...prev, userMsg]);
+            // 用户发送新消息后，立即触发滚动到底部
+            // 使用 setTimeout 确保 DOM 已渲染
+            setTimeout(() => scrollToBottom(), 0);
         }
         setInputValue('');
         setIsChatLoading(true);
@@ -561,8 +714,8 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
     // --- LIST VIEW ---
     if (view === 'list') {
         return (
-            <div className="flex flex-col h-full bg-background-light relative">
-                <div className="flex h-[72px] shrink-0 items-center justify-between border-b border-dashed border-[#e6e2df] bg-background-light/95 px-6 py-3 backdrop-blur z-10 sticky top-0">
+            <div className="flex flex-col h-full min-h-0 bg-background-light">
+                <div className="flex h-14 min-h-[56px] shrink-0 items-center justify-between border-b border-dashed border-[#e6e2df] bg-background-light/95 px-6 backdrop-blur z-10">
                     <div>
                         <h2 className="text-2xl font-bold text-ink flex items-center gap-2 font-display">
                             <Icon name="psychology" className="text-primary text-[28px] filled" />
@@ -631,16 +784,16 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                     )}
                 </div>
 
-                <div className="flex-1 px-8 py-6 overflow-y-auto">
-                    <div className="grid grid-cols-1 gap-4">
+                <div className="flex-1 px-6 py-4 overflow-y-auto min-h-0">
+                    <div className="grid grid-cols-1 gap-3">
                         {/* New Chat Quick Access */}
                         {!isSelectionMode && (
                             <div
                                 onClick={handleCreateChat}
-                                className="p-4 border-2 border-dashed border-gray-300 rounded-xl flex items-center justify-center gap-2 cursor-pointer hover:bg-white/50 hover:border-primary/50 transition-all group min-h-[80px]"
+                                className="p-3 border-2 border-dashed border-gray-300 rounded-xl flex items-center justify-center gap-2 cursor-pointer hover:bg-white/50 hover:border-primary/50 transition-all group min-h-[60px]"
                             >
-                                <div className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center group-hover:bg-primary/10 transition-colors">
-                                    <Icon name="add" className="text-gray-400 group-hover:text-primary text-xl" />
+                                <div className="w-7 h-7 rounded-full bg-gray-100 flex items-center justify-center group-hover:bg-primary/10 transition-colors">
+                                    <Icon name="add" className="text-gray-400 group-hover:text-primary text-lg" />
                                 </div>
                                 <span className="text-sm font-bold text-gray-400 font-sans group-hover:text-primary">开启新话题</span>
                             </div>
@@ -654,7 +807,7 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                             <div
                                 key={chat.id}
                                 onClick={(e) => isSelectionMode ? toggleChatSelection(e, chat.id) : handleOpenChat(chat.id)}
-                                className={`bg-white rounded-xl shadow-sm transition-all border p-5 flex flex-col relative overflow-hidden group
+                                className={`bg-white rounded-xl shadow-sm transition-all border p-4 flex flex-col relative overflow-hidden group
                                 ${isSelectionMode
                                         ? 'cursor-pointer'
                                         : 'cursor-pointer hover:shadow-md hover:border-primary/30'
@@ -695,9 +848,11 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
     }
 
     // --- CHAT VIEW ---
+    // 重构：双容器固定布局 - 上方消息列表可独立滚动，下方输入框永久固定在视口底部
     return (
-        <div className="flex flex-col h-full relative animate-fade-in-up overflow-hidden">
-            <div className="flex h-[72px] shrink-0 items-center justify-between border-b border-dashed border-[#e6e2df] bg-background-light/95 px-6 py-3 backdrop-blur z-10 sticky top-0">
+        <div className="flex flex-col h-full min-h-0 animate-fade-in-up">
+            {/* 顶部标题栏 - 固定高度不压缩 */}
+            <div className="flex h-14 min-h-[56px] shrink-0 items-center justify-between border-b border-dashed border-[#e6e2df] bg-background-light/95 px-6 backdrop-blur z-10">
                 <div className="flex items-center gap-4">
                     <button
                         onClick={() => setView('list')}
@@ -735,11 +890,16 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                 </div>
             </div>
 
-            <div className="flex-1 px-8 pb-40 overflow-y-auto flex flex-col gap-6 pt-6 scroll-smooth min-h-0" id="chat-messages-container" onScroll={handleScroll}>
+            {/* 消息列表容器 - 独立滚动区域，flex: 1 占据剩余空间 */}
+            <div 
+                ref={messagesContainerRef}
+                className="flex-1 overflow-y-auto px-6 py-4 flex flex-col gap-4 scroll-smooth min-h-0"
+                onScroll={handleScroll}
+            >
                 {messages.map((msg, idx) => (
                     <div key={idx} className={`${msg.role === 'user' ? 'max-w-[85%] 2xl:max-w-[80%] self-end' : 'w-[90%] 2xl:w-[85%] self-start'}`}>
                         {msg.role === 'user' ? (
-                            <div className="bg-white rounded-2xl rounded-tr-sm p-4 shadow-sm border border-gray-200 relative">
+                            <div className="bg-white rounded-2xl rounded-tr-sm p-3 shadow-sm border border-gray-200 relative">
                                 <p className="text-sm md:text-base text-gray-800 leading-relaxed font-sans">{msg.content}</p>
                                 <div className="absolute -right-2 -top-2 w-6 h-6 rounded-full bg-gray-100 flex items-center justify-center border border-white shadow-sm">
                                     <Icon name="person" className="text-[14px] text-gray-500" />
@@ -747,17 +907,17 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                             </div>
                         ) : (
                             <div className="bg-[#FAF8F5] rounded-xl shadow-sm border border-[#e6e2df] overflow-hidden">
-                                <div className="px-5 py-3 border-b border-[#eaddd7] flex items-center gap-2 bg-[#f4efeb]">
-                                    <Icon name="psychology" className="text-primary text-[18px] filled" />
+                                <div className="px-4 py-2 border-b border-[#eaddd7] flex items-center gap-2 bg-[#f4efeb]">
+                                    <Icon name="psychology" className="text-primary text-[16px] filled" />
                                     <span className="text-[10px] font-bold font-sans uppercase tracking-wider text-primary">PaperViz AI</span>
                                     {/* 模式标记 - 简化显示 */}
                                     {msg.mode && (
-                                        <span className={`ml-auto text-[10px] font-bold font-sans px-2.5 py-0.5 rounded-full bg-[#a0522d]/10 text-[#a0522d]`}>
+                                        <span className={`ml-auto text-[10px] font-bold font-sans px-2 py-0.5 rounded-full bg-[#a0522d]/10 text-[#a0522d]`}>
                                             {msg.mode === 'thinking' ? '深度思考' : '快速'}
                                         </span>
                                     )}
                                 </div>
-                                <div className="p-6">
+                                <div className="p-4">
                                     {/* 思考过程展示 - Gemini 风格 */}
                                     {msg.thinking && (
                                         <div className="mb-4">
@@ -777,7 +937,7 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                                 </div>
                                 {/* 「用深度思考再次生成」按钮：仅当该回复使用 fast 模式且非加载中时显示 */}
                                 {msg.mode === 'fast' && !isChatLoading && msg.content && (
-                                    <div className="px-5 py-2 border-t border-[#eaddd7] bg-[#f4efeb]/50">
+                                    <div className="px-4 py-2 border-t border-[#eaddd7] bg-[#f4efeb]/50">
                                         <button
                                             onClick={() => {
                                                 // 找到该 assistant 消息之前最近的 user 消息
@@ -807,9 +967,9 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                 <div ref={messagesEndRef} />
             </div>
 
-            {/* Input Area (Rounded Pill) - 固定在底部 */}
-            <div className="absolute bottom-0 left-0 right-0 px-8 pb-6 pt-10 bg-gradient-to-t from-background-light via-background-light to-transparent z-20 pointer-events-none">
-                <div className="relative w-full max-w-4xl mx-auto pointer-events-auto">
+            {/* 输入框容器 - 固定在视口底部，flex-shrink: 0 禁止被压缩 */}
+            <div className="flex-shrink-0 px-6 pb-4 pt-3 bg-background-light z-20 border-t border-dashed border-[#e6e2df]">
+                <div className="w-full max-w-4xl mx-auto">
                     <div className="bg-white rounded-full shadow-[0_2px_12px_rgba(0,0,0,0.08)] border border-[#a0522d]/10 px-3 py-2 flex items-center gap-3 w-full transition-all focus-within:shadow-[0_4px_20px_rgba(160,82,45,0.15)] focus-within:border-[#a0522d]/30">
                         {/* 模式选择 - Gemini 风格 */}
                         <div className="relative" ref={modeMenuRef}>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { PricingCard } from './PricingCard';
 import { UsageGauge } from './UsageGauge';
 import { fetchQuotaUsage, QuotaUsageResponse } from '../../lib/api';
@@ -9,25 +9,45 @@ export const BillingSettings: React.FC = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
 
-    useEffect(() => {
-        let isMounted = true;
-        setLoading(true);
+    // 获取用量数据的函数
+    const fetchUsage = useCallback(() => {
         fetchQuotaUsage()
             .then(res => {
-                if (isMounted && res.success) {
+                if (res.success) {
                     setQuotaUsage(res.data);
                 }
             })
             .catch(err => {
-                if (isMounted) setError(err.message || '加载用量失败');
+                console.error('刷新用量失败:', err);
             })
             .finally(() => {
-                if (isMounted) setLoading(false);
+                setLoading(false);
             });
+    }, []);
+
+    // 手动刷新处理
+    const handleRefresh = useCallback(() => {
+        setLoading(true);
+        fetchUsage();
+    }, [fetchUsage]);
+
+    useEffect(() => {
+        let isMounted = true;
+        setLoading(true);
+        fetchUsage();
+        
+        // 每 30 秒自动刷新用量数据，确保及时反映 AI 对话等操作的消耗
+        const intervalId = setInterval(() => {
+            if (isMounted) {
+                fetchUsage();
+            }
+        }, 30000);
+        
         return () => {
             isMounted = false;
+            clearInterval(intervalId);
         };
-    }, []);
+    }, [fetchUsage]);
 
     if (loading) {
         return (
@@ -77,7 +97,17 @@ export const BillingSettings: React.FC = () => {
 
             {/* 中部：用量监控仪表盘 */}
             <div className="w-full mb-8">
-                <label className="block text-sm font-bold text-gray-700 mb-4 font-sans uppercase tracking-widest px-1">各项权益使用量</label>
+                <div className="flex justify-between items-center mb-4">
+                    <label className="block text-sm font-bold text-gray-700 font-sans uppercase tracking-widest px-1">各项权益使用量</label>
+                    <button 
+                        onClick={handleRefresh}
+                        disabled={loading}
+                        className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 transition-colors disabled:opacity-50"
+                    >
+                        <Icon name="refresh" className={`text-lg ${loading ? 'animate-spin' : ''}`} />
+                        <span>刷新</span>
+                    </button>
+                </div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6 relative w-full">
                     <UsageGauge
                         title="存储空间"
