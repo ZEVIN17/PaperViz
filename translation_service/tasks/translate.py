@@ -273,6 +273,7 @@ def translate_paper_task(
         logger.info(f"[{paper_id}] Uploaded → {translated_pdf_url}")
 
         # ── 步骤 6: 完成 ─────────────────────────
+        translated_file_size = len(translated_pdf)
         upsert_translation(paper_id, {
             "status": "completed",
             "progress_percent": 100,
@@ -282,18 +283,20 @@ def translate_paper_task(
             "total_paragraphs": page_count,
             "translated_pdf_url": translated_pdf_url,
             "immersive_pdf_url": translated_pdf_url,
+            "translated_file_size": translated_file_size,
             "completed_at": datetime.now(timezone.utc).isoformat(),
             "error_message": None,
         })
 
         logger.info(
             f"[{paper_id}] Translation completed "
-            f"({page_count} pages, mode={mode})"
+            f"({page_count} pages, mode={mode}, size={translated_file_size} bytes)"
         )
         return {
             "paper_id": paper_id,
             "status": "completed",
             "url": translated_pdf_url,
+            "translated_file_size": translated_file_size,
         }
 
     # ── 错误处理 ────────────────────────────────────

@@ -15,6 +15,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase';
 import { deleteFile } from '@/lib/r2';
 import { getUserId } from '@/lib/auth';
+import { updateUserUsage, getUserUsage } from '@/lib/quota';
 
 
 // GET: 获取论文详情
@@ -195,10 +196,11 @@ export async function DELETE(
             }
 
             // 删除翻译 PDF 的 R2 文件（防止孤儿文件）
+            let translatedFileSizeMB = 0;
             try {
                 const { data: translation } = await supabase
                     .from('paper_translations')
-                    .select('translated_pdf_url, immersive_pdf_url')
+                    .select('translated_pdf_url, immersive_pdf_url, translated_file_size')
                     .eq('paper_id', paperId)
                     .single();
 
@@ -216,6 +218,9 @@ export async function DELETE(
                             console.log('已删除翻译 PDF R2 文件:', key);
                         }
                     }
+                    
+                    // 记录翻译文件大小用于释放存储配额
+                    translatedFileSizeMB = Number(translation.translated_file_size || 0) / (1024 * 1024);
                 }
             } catch (transErr) {
                 console.error('删除翻译 PDF R2 文件失败:', transErr);
@@ -233,6 +238,33 @@ export async function DELETE(
                     { error: '删除论文失败' },
                     { status: 500 }
                 );
+            }
+
+            // 释放存储配额：原文PDF + 翻译PDF
+            try {
+                // 获取原文PDF文件大小
+                const { data: paperData } = await supabase
+                    .from('papers')
+                    .select('file_size')
+                    .eq('id', paperId)
+                    .single();
+                
+                const originalFileSizeMB = Number(paperData?.file_size || 0) / (1024 * 1024);
+                
+                // 获取用户当前用量
+                const usage = await getUserUsage(userId);
+                if (usage) {
+                    const totalFreedMB = originalFileSizeMB + translatedFileSizeMB;
+                    if (totalFreedMB > 0) {
+                        await updateUserUsage(userId, {
+                            storage_used_mb: Math.max(0, Number(usage.storage_used_mb) - totalFreedMB),
+                            paper_current_count: Math.max(0, usage.paper_current_count - 1)
+                        });
+                        console.log(`释放存储配额: 论文 ${paperId}, 释放 ${totalFreedMB.toFixed(2)} MB`);
+                    }
+                }
+            } catch (quotaErr) {
+                console.error('释放存储配额失败:', quotaErr);
             }
         } else {
             // 软删除：设置 deleted_at 时间戳

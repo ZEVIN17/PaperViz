@@ -17,6 +17,7 @@ interface TranslateCallbackRequest {
     paperId: string;
     status: 'completed' | 'failed' | 'cancelled';
     pagesTranslated?: number;
+    translatedFileSize?: number;  // 翻译后PDF的文件大小（字节）
     error?: string;
 }
 
@@ -77,7 +78,7 @@ export async function POST(
             // 获取当前用量
             const { data: usage } = await supabase
                 .from('user_usage_monthly')
-                .select('translate_pages_used, translate_running_tasks, cost_total_monthly')
+                .select('translate_pages_used, translate_running_tasks, cost_total_monthly, storage_used_mb')
                 .eq('user_id', userId)
                 .single();
 
@@ -85,13 +86,26 @@ export async function POST(
                 const newPagesUsed = (usage.translate_pages_used || 0) + body.pagesTranslated;
                 const newRunningTasks = Math.max(0, (usage.translate_running_tasks || 1) - 1);
                 const newCost = Number(usage.cost_total_monthly || 0) + translationCost;
+                
+                // 计算翻译后PDF的存储大小（MB）
+                const translatedFileSizeMB = body.translatedFileSize 
+                    ? Number(body.translatedFileSize) / (1024 * 1024)
+                    : 0;
 
                 // 异步更新用量（不阻塞响应）
                 await updateUserUsage(userId, {
                     translate_pages_used: newPagesUsed,
                     translate_running_tasks: newRunningTasks,
-                    cost_total_monthly: newCost
+                    cost_total_monthly: newCost,
+                    // 翻译完成后，将翻译PDF的大小加入存储配额
+                    ...(translatedFileSizeMB > 0 && {
+                        storage_used_mb: Number(usage.storage_used_mb || 0) + translatedFileSizeMB
+                    })
                 });
+
+                if (translatedFileSizeMB > 0) {
+                    console.log(`翻译回调：论文 ${paperId} 完成，翻译PDF大小 ${translatedFileSizeMB.toFixed(2)} MB，已计入存储配额`);
+                }
 
                 // 检查是否达到成本告警阈值
                 const { data: config } = await supabase

@@ -7,7 +7,7 @@ export interface UsageGaugeProps {
     usedText: string;
     totalText: string;
     isUnlimited?: boolean;
-    colorScheme?: 'primary' | 'blue' | 'green' | 'purple';
+    colorScheme?: 'primary' | 'blue' | 'green' | 'purple' | 'warm';
     icon?: string;
     subtext?: string;
 }
@@ -44,6 +44,14 @@ const colorMap = {
         text: 'text-violet-600',
         bg: 'bg-violet-50/30',
         border: 'border-violet-100',
+    },
+    warm: {
+        strokeStart: '#a0522d',
+        strokeEnd: '#8b4513',
+        gradientId: 'gauge-grad-warm',
+        text: 'text-[#a0522d]',
+        bg: 'bg-transparent',
+        border: 'border-[#e6dcc8]',
     }
 };
 
@@ -57,6 +65,7 @@ export const UsageGauge: React.FC<UsageGaugeProps> = ({
     icon,
     subtext
 }) => {
+    const [showTooltip, setShowTooltip] = React.useState(false);
     const safePercentage = isUnlimited ? 0 : Math.min(100, Math.max(0, percentage));
     const colors = colorMap[colorScheme];
 
@@ -68,7 +77,37 @@ export const UsageGauge: React.FC<UsageGaugeProps> = ({
     const strokeDashoffset = circumference - (safePercentage / 100) * circumference;
 
     return (
-        <div className={`relative flex flex-col items-center p-6 rounded-2xl border ${colors.border} ${colors.bg} shadow-sm hover:shadow-md transition-shadow duration-300 w-full`}>
+        <div
+            className={`relative flex flex-col items-center p-6 rounded-2xl border ${colors.border} ${colors.bg} shadow-sm hover:shadow-md transition-shadow duration-300 w-full cursor-help`}
+            onMouseEnter={() => setShowTooltip(true)}
+            onMouseLeave={() => setShowTooltip(false)}
+            onClick={() => setShowTooltip(!showTooltip)}
+        >
+            {/* Tooltip Popup */}
+            {showTooltip && (
+                <div className="absolute top-[-54px] z-10 w-48 text-center bg-white border border-gray-100 shadow-xl rounded-lg py-3 px-4 shadow-black/5 animate-in fade-in slide-in-from-bottom-2 duration-200">
+                    <div className="text-[11px] font-bold uppercase tracking-widest text-gray-400 mb-1.5 font-sans">
+                        {title}明细
+                    </div>
+                    {isUnlimited ? (
+                        <div className="text-sm font-sans font-medium text-emerald-600">已解锁无限制容量</div>
+                    ) : (
+                        <div className="flex flex-col gap-1 text-xs font-sans text-gray-600">
+                            <div className="flex justify-between items-center text-left">
+                                <span>可用总计：</span>
+                                <span className="font-bold font-mono text-gray-800">{totalText}</span>
+                            </div>
+                            <div className="flex justify-between items-center text-left">
+                                <span>当前已用：</span>
+                                <span className={`font-bold font-mono ${colors.text}`}>{usedText}</span>
+                            </div>
+                        </div>
+                    )}
+                    {/* Tooltip arrow */}
+                    <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-3 h-3 bg-white border-b border-r border-gray-100 rotate-45" />
+                </div>
+            )}
+
             {/* Header / Title */}
             <div className="flex items-center gap-2 mb-4 w-full justify-center">
                 {icon && <Icon name={icon} className={`${colors.text} text-xl`} />}
@@ -130,19 +169,6 @@ export const UsageGauge: React.FC<UsageGaugeProps> = ({
                 </div>
             </div>
 
-            {/* Data summary */}
-            <div className="mt-4 flex flex-col items-center">
-                <div className="text-sm md:text-base font-medium text-gray-600 flex items-center gap-1.5 font-sans">
-                    <span className="text-ink font-bold">{usedText}</span>
-                    <span className="text-gray-400">/</span>
-                    <span className="text-gray-500">{totalText}</span>
-                </div>
-                {subtext && (
-                    <div className="mt-1.5 text-xs text-gray-400 font-sans px-2 py-0.5 bg-white/50 rounded border border-gray-100 text-center">
-                        {subtext}
-                    </div>
-                )}
-            </div>
         </div>
     );
 };

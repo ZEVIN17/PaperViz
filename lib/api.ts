@@ -130,6 +130,7 @@ export interface PaperRecord {
     project_id: string | null;
     user_id: string;
     file_url: string;
+    file_size?: number;  // 原文PDF文件大小（字节）
     filename: string;
     title: string | null;
     full_text: string | null;

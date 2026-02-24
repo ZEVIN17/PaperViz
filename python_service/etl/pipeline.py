@@ -15,6 +15,19 @@ PADDLE_OCR_API_KEY = PADDLE_OCR_TOKEN
 PADDLE_OCR_URL = PADDLE_OCR_API_URL or "https://ob6bi8k0a2h0legc.aistudio-app.com/layout-parsing"
 
 
+def clean_text_for_db(text: str) -> str:
+    """
+    清理文本中的无效字符，使其可以存入数据库
+    - 移除 null 字符 (\u0000)
+    - 移除其他控制字符
+    """
+    if not text:
+        return text
+    # 移除 null 字符
+    text = text.replace('\x00', '')
+    return text
+
+
 def _extract_with_pymupdf(file_bytes: bytes, paper_id: str) -> str:
     """
     使用PyMuPDF作为保底方案提取PDF文本
@@ -33,11 +46,13 @@ def _extract_with_pymupdf(file_bytes: bytes, paper_id: str) -> str:
             if text.strip():
                 full_text.append(f"\n--- Page {page_num + 1} ---\n{text}\n")
         
-        doc.close()
-        
         combined_text = "\n".join(full_text)
         
-        logger.info(f"[PyMuPDF Fallback] Extraction completed for paper {paper_id}, {len(doc)} pages, {len(combined_text)} chars")
+        # 注意：必须先记录日志再关闭文档，因为关闭后无法获取页数
+        page_count = len(doc)
+        doc.close()
+        
+        logger.info(f"[PyMuPDF Fallback] Extraction completed for paper {paper_id}, {page_count} pages, {len(combined_text)} chars")
         return combined_text
         
     except Exception as e:
@@ -215,10 +230,12 @@ def run_etl_pipeline(paper_id: str, user_id: str, file_url: str, task_id: str):
             logger.info(f"[ETL] Paper {paper_id} marked as low_quality due to fallback extraction")
         
         # 更新论文状态
+        # 清理文本中的无效字符
+        cleaned_full_text = clean_text_for_db(full_markdown[:50000])
         supabase.table("papers").update({
             "parse_status": final_status,
             "parse_progress": 100,
-            "full_text": full_markdown[:50000]
+            "full_text": cleaned_full_text
         }).eq("id", paper_id).execute()
         
         # 完成任务

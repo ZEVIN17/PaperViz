@@ -63,34 +63,31 @@ export const BillingSettings: React.FC = () => {
                 <label className="block text-sm font-bold text-gray-700 mb-4 font-sans uppercase tracking-widest px-1">各项权益使用量</label>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6 relative w-full">
                     <UsageGauge
-                        title="存储专属云空间"
+                        title="存储空间"
                         icon="cloud"
                         percentage={quotaUsage.storage.percentage}
                         usedText={quotaUsage.storage.usedFormatted}
                         totalText={quotaUsage.storage.totalFormatted}
                         isUnlimited={quotaUsage.storage.isUnlimited}
-                        colorScheme="blue"
-                        subtext={`剩余 ${quotaUsage.storage.remaining}`}
+                        colorScheme="warm"
                     />
                     <UsageGauge
-                        title="全文翻译篇数"
+                        title="全文翻译"
                         icon="translate"
                         percentage={quotaUsage.translate.papersTotal === -1 ? 0 : Math.round((quotaUsage.translate.papersUsed / quotaUsage.translate.papersTotal) * 100)}
                         usedText={`${quotaUsage.translate.papersUsed} 篇`}
                         totalText={`${quotaUsage.translate.papersTotal === -1 ? '∞' : quotaUsage.translate.papersTotal} 篇`}
                         isUnlimited={quotaUsage.translate.isUnlimited}
-                        colorScheme="green"
-                        subtext={quotaUsage.translate.isUnlimited ? undefined : `剩余 ${quotaUsage.translate.papersRemaining} 篇`}
+                        colorScheme="warm"
                     />
                     <UsageGauge
-                        title="对话 AI Tokens"
+                        title="AI TOKENS"
                         icon="psychology"
                         percentage={quotaUsage.chat.percentage}
                         usedText={quotaUsage.chat.tokensUsedFormatted}
                         totalText={quotaUsage.chat.tokensTotalFormatted}
                         isUnlimited={quotaUsage.chat.isUnlimited}
-                        colorScheme="primary"
-                        subtext={quotaUsage.chat.isUnlimited ? "约可对话 ∞ 轮" : `剩余 ${quotaUsage.chat.tokensRemaining} / 约可对话 ${quotaUsage.chat.estimatedChatsRemaining} 轮`}
+                        colorScheme="warm"
                     />
                 </div>
             </div>

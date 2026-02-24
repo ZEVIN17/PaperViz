@@ -162,6 +162,7 @@ export async function POST(request: NextRequest) {
                 project_id: validProjectId,
                 file_url: publicUrl,
                 filename: file.name,
+                file_size: file.size,  // 记录原文PDF文件大小
                 status: 'uploading',
             })
             .select('*')
