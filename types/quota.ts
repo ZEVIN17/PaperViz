@@ -319,3 +319,64 @@ export const COST_ALERT_THRESHOLD = 0.9;
 
 /** 内部版用户告警阈值(元) */
 export const INTERNAL_COST_ALERT_THRESHOLD = 1000;
+
+// ============================================
+// 额度使用量 API 响应类型
+// ============================================
+
+/** 存储空间用量 */
+export interface QuotaUsageStorage {
+    used: number;
+    usedFormatted: string;
+    total: number;
+    totalFormatted: string;
+    remaining: string;
+    percentage: number;
+    isUnlimited: boolean;
+}
+
+/** 翻译用量 */
+export interface QuotaUsageTranslate {
+    papersUsed: number;
+    papersTotal: number;
+    papersRemaining: string;
+    pagesUsed: number;
+    pagesTotal: number;
+    pagesRemaining: string;
+    percentage: number;
+    isUnlimited: boolean;
+}
+
+/** AI对话用量 */
+export interface QuotaUsageChat {
+    tokensUsed: number;
+    tokensUsedFormatted: string;
+    tokensTotal: number;
+    tokensTotalFormatted: string;
+    tokensRemaining: string;
+    percentage: number;
+    isUnlimited: boolean;
+    estimatedChats: string;
+    estimatedChatsRemaining: string;
+}
+
+/** 成本状态 */
+export interface QuotaUsageCost {
+    total: number;
+    ceil: number;
+    isOverCeil: boolean;
+    isAlert: boolean;
+    isUnlimited: boolean;
+}
+
+/** 额度使用量 API 响应 */
+export interface QuotaUsageResponse {
+    storage: QuotaUsageStorage;
+    translate: QuotaUsageTranslate;
+    chat: QuotaUsageChat;
+    cost: QuotaUsageCost;
+    tier: {
+        code: TierCode;
+        name: string;
+    };
+}

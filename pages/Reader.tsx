@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { Logo } from '../components/Logo';
+import { BillingSettings } from '../components/subscription/BillingSettings';
 import { ReaderSkeleton } from '../components/Skeleton';
 import { ReaderMode } from '../types';
 import { supabase } from '../lib/supabase';
@@ -480,65 +481,7 @@ const Reader: React.FC = () => {
                     </div>
                 );
             case 'billing':
-                return (
-                    <div className="space-y-8 animate-fade-in-up">
-                        {/* Current Plan */}
-                        <div>
-                            <label className="block text-sm font-bold text-gray-700 mb-4 font-sans">当前订阅</label>
-                            <div className="bg-gradient-to-br from-primary/5 to-primary/10 rounded-xl p-6 border border-primary/20 relative overflow-hidden">
-                                <div className="absolute right-0 top-0 p-4 opacity-10">
-                                    <Icon name="verified" className="text-8xl text-primary" />
-                                </div>
-                                <div className="relative z-10">
-                                    <div className="flex items-center gap-2 mb-2">
-                                        <span className="bg-primary text-white text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider font-sans">Current</span>
-                                        <h3 className="text-xl font-bold text-primary font-display">Scholar Pro (Beta)</h3>
-                                    </div>
-                                    <div className="text-3xl font-bold text-ink mb-1 font-display">Free</div>
-                                    <p className="text-sm text-gray-600 mb-4 font-sans">Limited time offer for early adopters.</p>
-                                    <div className="flex flex-col gap-2 mb-6">
-                                        <div className="flex items-center gap-2 text-sm text-gray-700 font-sans">
-                                            <Icon name="check_circle" className="text-primary text-[16px]" />
-                                            <span>Unlimited Projects</span>
-                                        </div>
-                                        <div className="flex items-center gap-2 text-sm text-gray-700 font-sans">
-                                            <Icon name="check_circle" className="text-primary text-[16px]" />
-                                            <span>Advanced AI Insights</span>
-                                        </div>
-                                    </div>
-                                    <button className="bg-white text-primary border border-primary/20 px-4 py-2 rounded-lg text-sm font-bold shadow-sm hover:bg-primary/5 transition-colors font-sans">
-                                        Manage Subscription
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Available Plans */}
-                        <div className="border-t border-gray-100 pt-6">
-                            <label className="block text-sm font-bold text-gray-700 mb-4 font-sans">升级方案</label>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                {/* Plan A */}
-                                <div className="border border-gray-200 rounded-xl p-5 hover:border-primary/50 transition-colors cursor-pointer group bg-white">
-                                    <div className="flex justify-between items-start mb-2">
-                                        <h4 className="font-bold text-ink font-sans">Researcher Plus</h4>
-                                        <Icon name="radio_button_unchecked" className="text-gray-300 group-hover:text-primary transition-colors" />
-                                    </div>
-                                    <div className="text-2xl font-bold text-ink mb-2 font-display">$9.9<span className="text-sm text-gray-400 font-normal font-sans">/mo</span></div>
-                                    <p className="text-xs text-gray-500 leading-relaxed font-sans">For power users needing API access and team collaboration features.</p>
-                                </div>
-                                {/* Plan B */}
-                                <div className="border border-gray-200 rounded-xl p-5 hover:border-primary/50 transition-colors cursor-pointer group bg-white opacity-60">
-                                    <div className="flex justify-between items-start mb-2">
-                                        <h4 className="font-bold text-ink font-sans">Lab Enterprise</h4>
-                                        <span className="bg-gray-100 text-gray-500 text-[10px] px-1.5 py-0.5 rounded font-bold uppercase font-sans">Coming Soon</span>
-                                    </div>
-                                    <div className="text-2xl font-bold text-ink mb-2 font-display">Contact</div>
-                                    <p className="text-xs text-gray-500 leading-relaxed font-sans">Custom solutions for research labs and universities.</p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                );
+                return <BillingSettings />;
             default:
                 return null;
         }

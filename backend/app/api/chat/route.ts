@@ -101,13 +101,13 @@ export async function POST(request: NextRequest) {
         // 额度校验
         const quotaInfo = await getUserQuotaInfo(userId);
         const { config, remaining, isOverCostCeil } = quotaInfo;
-        
+
         if (isOverCostCeil) {
             return new Response(
-                JSON.stringify({ 
+                JSON.stringify({
                     success: false,
                     code: 'OVER_COST_CEILING',
-                    message: '您的月度成本已达上限，高成本功能已暂停使用' 
+                    message: '您的月度成本已达上限，高成本功能已暂停使用'
                 }),
                 { status: 402, headers: { 'Content-Type': 'application/json' } }
             );
@@ -117,7 +117,7 @@ export async function POST(request: NextRequest) {
         const estimatedTokens = Math.ceil((promptText.length + body.question.length) / 4);
         if (config.chat_max_tokens_monthly !== -1 && remaining.chatTokens !== -1 && estimatedTokens > remaining.chatTokens) {
             return new Response(
-                JSON.stringify({ 
+                JSON.stringify({
                     success: false,
                     code: 'OVER_QUOTA_CHAT',
                     message: `Token额度不足，还剩约 ${remaining.chatTokens} Tokens`,
@@ -178,28 +178,28 @@ export async function POST(request: NextRequest) {
                 try {
                     for await (const chunk of stream) {
                         const content = chunk.choices[0]?.delta?.content || '';
-                        
+
                         // 累计 token 使用量
                         if (chunk.usage) {
                             totalTokens = (chunk.usage.total_tokens || 0);
                         }
-                        
+
                         if (content) {
                             // 发送 SSE 格式的数据
                             const data = `data: ${JSON.stringify({ content })}\n\n`;
                             controller.enqueue(encoder.encode(data));
                         }
                     }
-                    
+
                     // 流结束后更新用量统计
                     if (totalTokens > 0) {
                         const chatCost = calculateChatCost(totalTokens, actualModel);
                         await updateUserUsage(userId, {
-                            chat_tokens_used: BigInt(Number(quotaInfo.usage.chat_tokens_used) + totalTokens),
+                            chat_tokens_used: Number(quotaInfo.usage.chat_tokens_used) + totalTokens,
                             cost_total_monthly: Number(quotaInfo.usage.cost_total_monthly) + chatCost
                         });
                     }
-                    
+
                     // 发送完成标记
                     controller.enqueue(encoder.encode('data: [DONE]\n\n'));
                     controller.close();

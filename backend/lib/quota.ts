@@ -162,7 +162,7 @@ export async function getUserTier(userId: string): Promise<{
     config: QuotaConfig;
 }> {
     const supabase = getAdminClient();
-    
+
     // 查询用户层级
     const { data: tierData, error: tierError } = await supabase
         .from('user_tiers')
@@ -174,23 +174,23 @@ export async function getUserTier(userId: string): Promise<{
         .order('created_at', { ascending: false })
         .limit(1)
         .single();
-    
+
     let tierCode: TierCode = 'standard';
-    
+
     if (tierError || !tierData) {
         // 无有效层级，默认 standard
         tierCode = 'standard';
     } else {
         tierCode = tierData.tier_code as TierCode;
     }
-    
+
     // 查询对应的额度配置
     const { data: configData, error: configError } = await supabase
         .from('quota_configs')
         .select('*')
         .eq('tier_code', tierCode)
         .single();
-    
+
     if (configError || !configData) {
         // 配置不存在，返回标准版默认配置
         const defaultConfig: QuotaConfig = {
@@ -215,13 +215,13 @@ export async function getUserTier(userId: string): Promise<{
             created_at: new Date().toISOString(),
             updated_at: new Date().toISOString(),
         };
-        
+
         return {
             tier: tierData || null,
             config: defaultConfig,
         };
     }
-    
+
     return {
         tier: tierData,
         config: configData as QuotaConfig,
@@ -236,7 +236,7 @@ export async function getUserTier(userId: string): Promise<{
 export async function getUserUsage(userId: string): Promise<UserUsageMonthly | null> {
     const supabase = getAdminClient();
     const { year, month } = getCurrentYearMonth();
-    
+
     const { data, error } = await supabase
         .from('user_usage_monthly')
         .select('*')
@@ -244,11 +244,11 @@ export async function getUserUsage(userId: string): Promise<UserUsageMonthly | n
         .eq('stat_year', year)
         .eq('stat_month', month)
         .single();
-    
+
     if (error || !data) {
         return null;
     }
-    
+
     return data as UserUsageMonthly;
 }
 
@@ -273,7 +273,7 @@ export async function getUserQuotaInfo(userId: string): Promise<{
 }> {
     const { tier, config } = await getUserTier(userId);
     const usage = await getUserUsage(userId);
-    
+
     // 构建默认用量（如果不存在）
     const defaultUsage: UserUsageMonthly = {
         id: '',
@@ -292,42 +292,42 @@ export async function getUserQuotaInfo(userId: string): Promise<{
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
     };
-    
+
     const currentUsage = usage || defaultUsage;
-    
+
     // 计算剩余额度
     const remaining = {
-        projects: config.project_max_count === -1 
-            ? -1 
+        projects: config.project_max_count === -1
+            ? -1
             : Math.max(0, config.project_max_count - currentUsage.project_current_count),
-        papers: config.paper_max_count === -1 
-            ? -1 
+        papers: config.paper_max_count === -1
+            ? -1
             : Math.max(0, config.paper_max_count - currentUsage.paper_current_count),
-        storage: config.storage_max_capacity_mb === -1 
-            ? -1 
+        storage: config.storage_max_capacity_mb === -1
+            ? -1
             : Math.max(0, config.storage_max_capacity_mb - Number(currentUsage.storage_used_mb)),
-        translatePapers: config.translate_max_papers_monthly === -1 
-            ? -1 
+        translatePapers: config.translate_max_papers_monthly === -1
+            ? -1
             : Math.max(0, config.translate_max_papers_monthly - currentUsage.translate_papers_used),
-        translatePages: config.translate_max_pages_monthly === -1 
-            ? -1 
+        translatePages: config.translate_max_pages_monthly === -1
+            ? -1
             : Math.max(0, config.translate_max_pages_monthly - currentUsage.translate_pages_used),
-        chatTokens: config.chat_max_tokens_monthly === -1 
-            ? -1 
+        chatTokens: config.chat_max_tokens_monthly === -1
+            ? -1
             : Math.max(0, Number(config.chat_max_tokens_monthly) - Number(currentUsage.chat_tokens_used)),
-        ocrPages: config.ocr_max_pages_monthly === -1 
-            ? -1 
+        ocrPages: config.ocr_max_pages_monthly === -1
+            ? -1
             : Math.max(0, config.ocr_max_pages_monthly - currentUsage.ocr_pages_used),
     };
-    
+
     // 检查是否超出成本封顶
-    const isOverCostCeil = config.cost_ceil_monthly > 0 && 
+    const isOverCostCeil = config.cost_ceil_monthly > 0 &&
         Number(currentUsage.cost_total_monthly) >= config.cost_ceil_monthly;
-    
+
     // 检查是否达到告警阈值
-    const isOverCostAlert = config.cost_ceil_monthly > 0 && 
+    const isOverCostAlert = config.cost_ceil_monthly > 0 &&
         Number(currentUsage.cost_total_monthly) >= config.cost_ceil_monthly * COST_ALERT_THRESHOLD;
-    
+
     return {
         tier,
         config,
@@ -342,34 +342,65 @@ export async function getUserQuotaInfo(userId: string): Promise<{
  * 更新用户用量
  */
 export async function updateUserUsage(
-    userId: string, 
-    updates: Partial<Pick<UserUsageMonthly, 
-        | 'project_current_count' 
-        | 'paper_current_count' 
-        | 'storage_used_mb' 
-        | 'translate_papers_used' 
-        | 'translate_pages_used' 
-        | 'translate_running_tasks' 
-        | 'chat_tokens_used' 
-        | 'ocr_pages_used' 
+    userId: string,
+    updates: Partial<Pick<UserUsageMonthly,
+        | 'project_current_count'
+        | 'paper_current_count'
+        | 'storage_used_mb'
+        | 'translate_papers_used'
+        | 'translate_pages_used'
+        | 'translate_running_tasks'
+        | 'chat_tokens_used'
+        | 'ocr_pages_used'
         | 'cost_total_monthly'>>
 ): Promise<void> {
     const supabase = getAdminClient();
     const { year, month } = getCurrentYearMonth();
-    
+
     // 构建更新数据
     const updateData: Record<string, unknown> = { ...updates };
-    
-    const { error } = await supabase
+
+    // 尝试直接更新
+    const { data: updateRes, error: updateError } = await supabase
         .from('user_usage_monthly')
         .update(updateData)
         .eq('user_id', userId)
         .eq('stat_year', year)
-        .eq('stat_month', month);
-    
-    if (error) {
-        console.error('[quota] 更新用量失败:', error);
-        throw error;
+        .eq('stat_month', month)
+        .select()
+        .maybeSingle();
+
+    if (updateError) {
+        console.error('[quota] 更新用量失败:', updateError);
+        throw updateError;
+    }
+
+    // 如果未找到对应记录（如为当月通过接口第一次进行操作），则手动插入
+    if (!updateRes) {
+        const insertData = {
+            user_id: userId,
+            stat_year: year,
+            stat_month: month,
+            project_current_count: 0,
+            paper_current_count: 0,
+            storage_used_mb: 0,
+            translate_papers_used: 0,
+            translate_pages_used: 0,
+            translate_running_tasks: 0,
+            chat_tokens_used: 0,
+            ocr_pages_used: 0,
+            cost_total_monthly: 0,
+            ...updateData
+        };
+
+        const { error: insertError } = await supabase
+            .from('user_usage_monthly')
+            .upsert(insertData, { onConflict: 'user_id, stat_year, stat_month' });
+
+        if (insertError) {
+            console.error('[quota] 插入月度用量记录失败:', insertError);
+            throw insertError;
+        }
     }
 }
 
@@ -383,7 +414,7 @@ export async function incrementUserUsage(
 ): Promise<void> {
     const supabase = getAdminClient();
     const { year, month } = getCurrentYearMonth();
-    
+
     // 使用 SQL 原子递增
     const { error } = await supabase.rpc('increment_usage_field', {
         p_user_id: userId,
@@ -392,7 +423,7 @@ export async function incrementUserUsage(
         p_field: field,
         p_amount: amount,
     });
-    
+
     if (error) {
         console.error('[quota] 增加用量失败:', error);
         throw error;
@@ -409,7 +440,7 @@ export async function logQuotaOperation(
     clientIp?: string
 ): Promise<void> {
     const supabase = getAdminClient();
-    
+
     const { error } = await supabase
         .from('quota_operation_logs')
         .insert({
@@ -418,7 +449,7 @@ export async function logQuotaOperation(
             operation_content: operationContent,
             client_ip: clientIp || null,
         });
-    
+
     if (error) {
         console.error('[quota] 记录操作日志失败:', error);
     }
@@ -438,7 +469,7 @@ export function checkProjectCountQuota(
     if (config.project_max_count === -1) {
         return { allowed: true };
     }
-    
+
     const remaining = config.project_max_count - usage.project_current_count;
     if (remaining <= 0) {
         return {
@@ -452,7 +483,7 @@ export function checkProjectCountQuota(
             ),
         };
     }
-    
+
     return { allowed: true };
 }
 
@@ -467,7 +498,7 @@ export function checkPaperCountQuota(
     if (config.paper_max_count === -1) {
         return { allowed: true };
     }
-    
+
     const remaining = config.paper_max_count - usage.paper_current_count;
     if (remaining < additionalCount) {
         return {
@@ -481,7 +512,7 @@ export function checkPaperCountQuota(
             ),
         };
     }
-    
+
     return { allowed: true };
 }
 
@@ -495,7 +526,7 @@ export function checkFileSizeQuota(
     if (config.single_file_max_size_mb === -1) {
         return { allowed: true };
     }
-    
+
     if (fileSizeMB > config.single_file_max_size_mb) {
         return {
             allowed: false,
@@ -509,7 +540,7 @@ export function checkFileSizeQuota(
             ),
         };
     }
-    
+
     return { allowed: true };
 }
 
@@ -524,7 +555,7 @@ export function checkStorageQuota(
     if (config.storage_max_capacity_mb === -1) {
         return { allowed: true };
     }
-    
+
     const usedStorage = Number(usage.storage_used_mb) + additionalStorageMB;
     if (usedStorage > config.storage_max_capacity_mb) {
         return {
@@ -539,7 +570,7 @@ export function checkStorageQuota(
             ),
         };
     }
-    
+
     return { allowed: true };
 }
 
@@ -566,7 +597,7 @@ export function checkTranslationQuota(
             };
         }
     }
-    
+
     // 校验单篇论文页数
     if (config.translate_max_pages_per_paper !== -1) {
         if (paperPageCount > config.translate_max_pages_per_paper) {
@@ -583,7 +614,7 @@ export function checkTranslationQuota(
             };
         }
     }
-    
+
     // 校验当月翻译总页数
     if (config.translate_max_pages_monthly !== -1) {
         const projectedPages = usage.translate_pages_used + paperPageCount;
@@ -601,7 +632,7 @@ export function checkTranslationQuota(
             };
         }
     }
-    
+
     // 校验并发任务数
     if (config.translate_max_concurrent_tasks !== -1) {
         if (usage.translate_running_tasks >= config.translate_max_concurrent_tasks) {
@@ -617,7 +648,7 @@ export function checkTranslationQuota(
             };
         }
     }
-    
+
     return { allowed: true };
 }
 
@@ -632,7 +663,7 @@ export function checkChatQuota(
     if (config.chat_max_tokens_monthly === -1) {
         return { allowed: true };
     }
-    
+
     const usedTokens = Number(usage.chat_tokens_used) + additionalTokens;
     if (usedTokens > Number(config.chat_max_tokens_monthly)) {
         return {
@@ -646,7 +677,7 @@ export function checkChatQuota(
             ),
         };
     }
-    
+
     return { allowed: true };
 }
 
@@ -661,7 +692,7 @@ export function checkOCRQuota(
     if (config.ocr_max_pages_monthly === -1) {
         return { allowed: true };
     }
-    
+
     const usedPages = usage.ocr_pages_used + additionalPages;
     if (usedPages > config.ocr_max_pages_monthly) {
         return {
@@ -676,7 +707,7 @@ export function checkOCRQuota(
             ),
         };
     }
-    
+
     return { allowed: true };
 }
 
@@ -692,10 +723,10 @@ export function checkCostCeiling(
         // 内部版或无限制
         return { allowed: true, isAlert: false };
     }
-    
+
     const totalCost = Number(usage.cost_total_monthly) + additionalCost;
     const threshold = config.cost_ceil_monthly * COST_ALERT_THRESHOLD;
-    
+
     // 达到封顶值，拦截
     if (totalCost >= config.cost_ceil_monthly) {
         return {
@@ -711,12 +742,12 @@ export function checkCostCeiling(
             ),
         };
     }
-    
+
     // 达到告警阈值
     if (totalCost >= threshold) {
         return { allowed: true, isAlert: true };
     }
-    
+
     return { allowed: true, isAlert: false };
 }
 
@@ -735,7 +766,7 @@ export function checkPlusModelAccess(
             };
         }
     }
-    
+
     return {
         allowed: true,
         fallbackModel: requestedModel,
@@ -763,7 +794,7 @@ function createQuotaError(
         ultra: '科研版',
         ultimate: '内部使用版',
     };
-    
+
     const unitStr = unit ? ` ${unit}` : '';
     return {
         success: false,
@@ -792,7 +823,7 @@ export function calculateChatCost(tokenCount: number, model: string): number {
     const costPerMillion = model.includes('plus') || model.includes('Plus')
         ? CHAT_COST_QWEN_PLUS_PER_MILLION
         : CHAT_COST_QWEN_FLASH_PER_MILLION;
-    
+
     return (tokenCount / 1000000) * costPerMillion;
 }
 
@@ -830,7 +861,7 @@ export function truncateChatHistory<T extends { role: string; content: string }>
     if (maxTurns === -1 || messages.length <= maxTurns) {
         return messages;
     }
-    
+
     // 保留最新的 maxTurns 轮对话
     return messages.slice(-maxTurns * 2);
 }

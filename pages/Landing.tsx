@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
+import { PricingCard } from '../components/subscription/PricingCard';
 
 const Landing: React.FC = () => {
   const navigate = useNavigate();
@@ -80,7 +81,7 @@ const Landing: React.FC = () => {
   const swipePower = (offset: number, velocity: number) => {
     return Math.abs(offset) * velocity;
   };
-  
+
   const scrollToSection = (id: string) => {
     const element = document.getElementById(id);
     if (element) {
@@ -117,85 +118,85 @@ const Landing: React.FC = () => {
         return (
           <div className="w-full h-full flex items-center justify-center p-8">
             <div className="w-full h-full bg-white border border-gray-200 shadow-sm rounded-lg flex overflow-hidden">
-               {/* Left (Original) */}
-               <div className="w-1/2 p-4 border-r border-gray-100 space-y-3">
-                   <div className="w-full h-2 bg-gray-200 rounded"></div>
-                   <div className="w-5/6 h-2 bg-gray-200 rounded"></div>
-                   <div className="w-4/5 h-2 bg-gray-200 rounded"></div>
-                   <div className="w-full h-2 bg-gray-200 rounded"></div>
-                   <div className="w-3/4 h-2 bg-gray-200 rounded"></div>
-               </div>
-               {/* Right (Translated) - Highlighted */}
-               <div className="w-1/2 p-4 space-y-3 bg-primary/5">
-                   <div className="w-full h-2 bg-primary/20 rounded"></div>
-                   <div className="w-5/6 h-2 bg-primary/20 rounded"></div>
-                   <div className="w-4/5 h-2 bg-primary/20 rounded"></div>
-                   <div className="w-full h-2 bg-primary/20 rounded"></div>
-                   <div className="w-3/4 h-2 bg-primary/20 rounded"></div>
-               </div>
+              {/* Left (Original) */}
+              <div className="w-1/2 p-4 border-r border-gray-100 space-y-3">
+                <div className="w-full h-2 bg-gray-200 rounded"></div>
+                <div className="w-5/6 h-2 bg-gray-200 rounded"></div>
+                <div className="w-4/5 h-2 bg-gray-200 rounded"></div>
+                <div className="w-full h-2 bg-gray-200 rounded"></div>
+                <div className="w-3/4 h-2 bg-gray-200 rounded"></div>
+              </div>
+              {/* Right (Translated) - Highlighted */}
+              <div className="w-1/2 p-4 space-y-3 bg-primary/5">
+                <div className="w-full h-2 bg-primary/20 rounded"></div>
+                <div className="w-5/6 h-2 bg-primary/20 rounded"></div>
+                <div className="w-4/5 h-2 bg-primary/20 rounded"></div>
+                <div className="w-full h-2 bg-primary/20 rounded"></div>
+                <div className="w-3/4 h-2 bg-primary/20 rounded"></div>
+              </div>
             </div>
           </div>
         );
       case 'assistant':
         return (
           <div className="w-full h-full flex flex-col items-center justify-center p-8 space-y-4">
-             {/* User Bubble */}
-             <div className="self-end w-2/3 bg-white border border-gray-200 rounded-2xl rounded-tr-sm p-3 shadow-sm">
-                 <div className="w-full h-2 bg-gray-200 rounded mb-2"></div>
-                 <div className="w-1/2 h-2 bg-gray-200 rounded"></div>
-             </div>
-             {/* AI Bubble */}
-             <div className="self-start w-3/4 bg-white border border-primary/20 rounded-2xl rounded-tl-sm p-4 shadow-md relative">
-                 <div className="absolute -top-3 -left-3 w-8 h-8 rounded-full bg-white border border-primary/20 flex items-center justify-center text-primary shadow-sm">
-                    <span className="material-symbols-outlined text-sm">psychology</span>
-                 </div>
-                 <div className="w-full h-2 bg-primary/10 rounded mb-2"></div>
-                 <div className="w-5/6 h-2 bg-primary/10 rounded mb-2"></div>
-                 <div className="w-4/5 h-2 bg-primary/10 rounded"></div>
-             </div>
+            {/* User Bubble */}
+            <div className="self-end w-2/3 bg-white border border-gray-200 rounded-2xl rounded-tr-sm p-3 shadow-sm">
+              <div className="w-full h-2 bg-gray-200 rounded mb-2"></div>
+              <div className="w-1/2 h-2 bg-gray-200 rounded"></div>
+            </div>
+            {/* AI Bubble */}
+            <div className="self-start w-3/4 bg-white border border-primary/20 rounded-2xl rounded-tl-sm p-4 shadow-md relative">
+              <div className="absolute -top-3 -left-3 w-8 h-8 rounded-full bg-white border border-primary/20 flex items-center justify-center text-primary shadow-sm">
+                <span className="material-symbols-outlined text-sm">psychology</span>
+              </div>
+              <div className="w-full h-2 bg-primary/10 rounded mb-2"></div>
+              <div className="w-5/6 h-2 bg-primary/10 rounded mb-2"></div>
+              <div className="w-4/5 h-2 bg-primary/10 rounded"></div>
+            </div>
           </div>
         );
       case 'desk':
-         return (
-           <div className="w-full h-full flex flex-col p-6 gap-4">
-              <div className="flex gap-2 items-center mb-1">
-                 <div className="w-20 h-6 bg-primary/20 rounded-t-md border-b-2 border-primary/40"></div>
-                 <div className="w-20 h-6 bg-gray-200 rounded-t-md opacity-50"></div>
+        return (
+          <div className="w-full h-full flex flex-col p-6 gap-4">
+            <div className="flex gap-2 items-center mb-1">
+              <div className="w-20 h-6 bg-primary/20 rounded-t-md border-b-2 border-primary/40"></div>
+              <div className="w-20 h-6 bg-gray-200 rounded-t-md opacity-50"></div>
+            </div>
+            <div className="flex-1 grid grid-cols-3 gap-3">
+              <div className="bg-white border border-gray-200 rounded shadow-sm relative overflow-hidden">
+                <div className="absolute top-0 right-2 w-2 h-8 bg-accent shadow-sm"></div>
               </div>
-              <div className="flex-1 grid grid-cols-3 gap-3">
-                  <div className="bg-white border border-gray-200 rounded shadow-sm relative overflow-hidden">
-                      <div className="absolute top-0 right-2 w-2 h-8 bg-accent shadow-sm"></div>
-                  </div>
-                  <div className="bg-white border border-gray-200 rounded shadow-sm"></div>
-                  <div className="bg-white border border-gray-200 rounded shadow-sm"></div>
-                  <div className="bg-white border border-gray-200 rounded shadow-sm"></div>
-                  <div className="bg-white border border-gray-200 rounded shadow-sm"></div>
-                  <div className="bg-white border border-dashed border-gray-300 rounded flex items-center justify-center text-gray-300">
-                      <span className="material-symbols-outlined">add</span>
-                  </div>
+              <div className="bg-white border border-gray-200 rounded shadow-sm"></div>
+              <div className="bg-white border border-gray-200 rounded shadow-sm"></div>
+              <div className="bg-white border border-gray-200 rounded shadow-sm"></div>
+              <div className="bg-white border border-gray-200 rounded shadow-sm"></div>
+              <div className="bg-white border border-dashed border-gray-300 rounded flex items-center justify-center text-gray-300">
+                <span className="material-symbols-outlined">add</span>
               </div>
-           </div>
-         );
+            </div>
+          </div>
+        );
       case 'notes':
-         return (
-           <div className="w-full h-full p-8 flex items-center justify-center">
-              <div className="w-3/4 aspect-[3/4] bg-[#fffdf5] border border-gray-200 shadow-md rounded-sm rotate-3 relative p-4">
-                 {/* Tape */}
-                 <div className="absolute -top-3 left-1/2 -translate-x-1/2 w-16 h-6 bg-yellow-100/50 rotate-1 shadow-sm backdrop-blur-[1px]"></div>
-                 {/* Text */}
-                 <div className="space-y-4 font-handwriting">
-                     <div className="w-full h-1.5 bg-gray-200 rounded-full"></div>
-                     <div className="w-full h-1.5 bg-gray-200 rounded-full"></div>
-                     <div className="w-2/3 h-1.5 bg-accent/30 rounded-full"></div> 
-                     <div className="w-full h-1.5 bg-gray-200 rounded-full"></div>
-                     {/* Handwriting annotation */}
-                     <div className="absolute bottom-8 right-4 text-primary font-wenkai text-xs rotate-[-5deg]">
-                         Note: Key Concept!
-                     </div>
-                 </div>
+        return (
+          <div className="w-full h-full p-8 flex items-center justify-center">
+            <div className="w-3/4 aspect-[3/4] bg-[#fffdf5] border border-gray-200 shadow-md rounded-sm rotate-3 relative p-4">
+              {/* Tape */}
+              <div className="absolute -top-3 left-1/2 -translate-x-1/2 w-16 h-6 bg-yellow-100/50 rotate-1 shadow-sm backdrop-blur-[1px]"></div>
+              {/* Text */}
+              <div className="space-y-4 font-handwriting">
+                <div className="w-full h-1.5 bg-gray-200 rounded-full"></div>
+                <div className="w-full h-1.5 bg-gray-200 rounded-full"></div>
+                <div className="w-2/3 h-1.5 bg-accent/30 rounded-full"></div>
+                <div className="w-full h-1.5 bg-gray-200 rounded-full"></div>
+                {/* Handwriting annotation */}
+                <div className="absolute bottom-8 right-4 text-primary font-wenkai text-xs rotate-[-5deg]">
+                  Note: Key Concept!
+                </div>
               </div>
-           </div>
-         );
+            </div>
+          </div>
+        );
       default:
         return null;
     }
@@ -219,11 +220,11 @@ const Landing: React.FC = () => {
       `}</style>
 
       <div className="fixed inset-0 pointer-events-none z-0 bg-paper-noise opacity-60 mix-blend-multiply"></div>
-      
+
       {/* Decorative Floating Symbols (Debris Layer) */}
       <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none select-none">
         {fragments.map((item, index) => (
-          <div 
+          <div
             key={index}
             className="absolute"
             style={{
@@ -231,24 +232,24 @@ const Landing: React.FC = () => {
               left: item.style.left,
               right: item.style.right,
               bottom: item.style.bottom,
-              transform: `rotate(${item.style.rotate})`, 
+              transform: `rotate(${item.style.rotate})`,
               width: item.style.width || 'auto',
               height: item.style.height || 'auto',
             }}
           >
-             <div 
-               className="text-primary font-serif-bold animate-watermark flex items-center justify-center"
-               style={{
-                 opacity: item.style.opacity, 
-                 fontSize: item.style.fontSize,
-                 width: '100%',
-                 height: '100%',
-                 animationDelay: `${index * 0.7}s`,
-                 filter: 'contrast(120%) brightness(95%)' 
-               }}
-             >
-                {item.content}
-             </div>
+            <div
+              className="text-primary font-serif-bold animate-watermark flex items-center justify-center"
+              style={{
+                opacity: item.style.opacity,
+                fontSize: item.style.fontSize,
+                width: '100%',
+                height: '100%',
+                animationDelay: `${index * 0.7}s`,
+                filter: 'contrast(120%) brightness(95%)'
+              }}
+            >
+              {item.content}
+            </div>
           </div>
         ))}
         {/* Additional noise overlay */}
@@ -302,12 +303,12 @@ const Landing: React.FC = () => {
           </div>
 
           {/* Added Scroll Indicator */}
-          <div 
+          <div
             onClick={() => scrollToSection('features')}
             className="absolute bottom-2 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 cursor-pointer group"
           >
-             <span className="font-wenkai text-primary text-sm tracking-widest opacity-80 group-hover:opacity-100 transition-opacity">了解更多</span>
-             <span className="material-symbols-outlined text-primary text-2xl animate-bounce">keyboard_arrow_down</span>
+            <span className="font-wenkai text-primary text-sm tracking-widest opacity-80 group-hover:opacity-100 transition-opacity">了解更多</span>
+            <span className="material-symbols-outlined text-primary text-2xl animate-bounce">keyboard_arrow_down</span>
           </div>
         </section>
 
@@ -337,9 +338,9 @@ const Landing: React.FC = () => {
                 </p>
               </div>
             </div>
-            
+
             <div className="group relative bg-gradient-to-b from-white to-[#fff9f5] backdrop-blur-sm border-t-[3px] border-t-primary border-x border-b border-primary/10 rounded-lg p-8 flex flex-col gap-4 shadow-[0_2px_15px_-3px_rgba(160,82,45,0.05)] hover:shadow-[0_8px_30px_-6px_rgba(160,82,45,0.1)] transition-all duration-300 overflow-hidden">
-               {/* Inner dashed line for texture */}
+              {/* Inner dashed line for texture */}
               <div className="absolute inset-2 border border-dashed border-primary/10 rounded-md pointer-events-none"></div>
 
               <div className="absolute top-0 left-1/2 -translate-x-1/2 w-16 h-1 bg-primary/20 rounded-b-sm"></div>
@@ -375,10 +376,10 @@ const Landing: React.FC = () => {
           <div className="mt-24 relative w-full group/slider">
             <div className="flex flex-col items-center">
               <h3 className="font-display text-3xl text-text-main mb-12 opacity-90">效果展示</h3>
-              
+
               {/* Carousel Container */}
-              <div 
-                className="w-full max-w-6xl mx-auto h-[480px] relative" 
+              <div
+                className="w-full max-w-6xl mx-auto h-[480px] relative"
                 onMouseEnter={() => setIsPaused(true)}
                 onMouseLeave={() => setIsPaused(false)}
               >
@@ -408,44 +409,43 @@ const Landing: React.FC = () => {
                     className="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing"
                   >
                     <div className="w-full h-full border-2 border-primary/10 rounded-[2rem] bg-[#fffbf5] backdrop-blur-sm p-4 md:p-8 flex flex-col md:flex-row items-center gap-8 md:gap-12 shadow-sm relative overflow-hidden">
-                        {/* Decorative corners for frame effect */}
-                        <div className="absolute top-0 left-0 w-16 h-16 border-t-4 border-l-4 border-primary/20 rounded-tl-2xl"></div>
-                        <div className="absolute bottom-0 right-0 w-16 h-16 border-b-4 border-r-4 border-primary/20 rounded-br-2xl"></div>
+                      {/* Decorative corners for frame effect */}
+                      <div className="absolute top-0 left-0 w-16 h-16 border-t-4 border-l-4 border-primary/20 rounded-tl-2xl"></div>
+                      <div className="absolute bottom-0 right-0 w-16 h-16 border-b-4 border-r-4 border-primary/20 rounded-br-2xl"></div>
 
-                        {/* LEFT: VISUAL PLACEHOLDER (55%) */}
-                        <div className="w-full md:w-[55%] h-full relative rounded-2xl overflow-hidden bg-[#fffaf0] border border-[#a0522d]/20 shadow-inner flex items-center justify-center">
-                             {/* Reusing existing visual logic */}
-                             {renderVisual(slides[slideIndex].visual)}
-                        </div>
+                      {/* LEFT: VISUAL PLACEHOLDER (55%) */}
+                      <div className="w-full md:w-[55%] h-full relative rounded-2xl overflow-hidden bg-[#fffaf0] border border-[#a0522d]/20 shadow-inner flex items-center justify-center">
+                        {/* Reusing existing visual logic */}
+                        {renderVisual(slides[slideIndex].visual)}
+                      </div>
 
-                        {/* RIGHT: TEXT CONTENT (45%) */}
-                        <div className="w-full md:w-[45%] flex flex-col items-start justify-center text-left space-y-6 pr-4 relative z-10">
-                          <h4 className="font-serif text-3xl text-[#2C2C2E] font-bold mb-4">
-                            {slides[slideIndex].title}
-                          </h4>
-                          {/* UPDATED: Changed from font-sans to font-display for body copy protagonist */}
-                          <p className="font-display text-lg text-[#a0522d]/80 leading-relaxed">
-                            {slides[slideIndex].description}
-                          </p>
-                        </div>
+                      {/* RIGHT: TEXT CONTENT (45%) */}
+                      <div className="w-full md:w-[45%] flex flex-col items-start justify-center text-left space-y-6 pr-4 relative z-10">
+                        <h4 className="font-serif text-3xl text-[#2C2C2E] font-bold mb-4">
+                          {slides[slideIndex].title}
+                        </h4>
+                        {/* UPDATED: Changed from font-sans to font-display for body copy protagonist */}
+                        <p className="font-display text-lg text-[#a0522d]/80 leading-relaxed">
+                          {slides[slideIndex].description}
+                        </p>
+                      </div>
                     </div>
                   </motion.div>
                 </AnimatePresence>
-                
+
                 {/* Bottom Indicators */}
                 <div className="absolute -bottom-16 left-1/2 -translate-x-1/2 flex gap-3 z-20">
                   {slides.map((_, idx) => (
                     <button
                       key={idx}
                       onClick={() => {
-                          const newDirection = idx > slideIndex ? 1 : -1;
-                          setPage([page + (idx - slideIndex), newDirection]);
+                        const newDirection = idx > slideIndex ? 1 : -1;
+                        setPage([page + (idx - slideIndex), newDirection]);
                       }}
-                      className={`h-1.5 rounded-full transition-all duration-300 ease-out ${
-                        slideIndex === idx 
-                          ? 'w-8 bg-primary' 
-                          : 'w-2 bg-primary/20 hover:bg-primary/40'
-                      }`}
+                      className={`h-1.5 rounded-full transition-all duration-300 ease-out ${slideIndex === idx
+                        ? 'w-8 bg-primary'
+                        : 'w-2 bg-primary/20 hover:bg-primary/40'
+                        }`}
                     />
                   ))}
                 </div>
@@ -462,113 +462,96 @@ const Landing: React.FC = () => {
 
         <section className="w-full max-w-[1200px] px-6 pb-24 scroll-mt-20" id="pricing">
           <div className="text-center mb-16">
-            <h3 className="font-display text-3xl md:text-4xl text-text-main mb-4">选择你的阅读方案</h3>
-            {/* UPDATED: Changed to polite '您' and applied WenKai font for emotional resonance */}
+            <h3 className="font-display text-3xl md:text-4xl text-text-main mb-4">选择您的订阅方案</h3>
             <p className="font-wenkai text-xl text-primary">感谢您的每一次订阅，让我们共创PaperViz</p>
           </div>
-          
-          {/* Single Display Window - Limited Time Free */}
-          <div className="relative w-full max-w-4xl mx-auto">
-            <div className="bg-white rounded-3xl border border-primary/20 p-2 shadow-[0_20px_50px_-12px_rgba(160,82,45,0.15)] relative overflow-hidden group">
-              {/* Outer border decoration wrapper */}
-              <div className="w-full h-full rounded-2xl border-2 border-dashed border-primary/10 p-6 md:p-14 relative overflow-hidden">
-                
-                {/* Decorative Background Elements */}
-                <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-transparent via-primary/40 to-transparent"></div>
-                <div className="absolute -right-20 -top-20 w-64 h-64 bg-primary/5 rounded-full blur-3xl"></div>
-                <div className="absolute -left-20 -bottom-20 w-64 h-64 bg-accent/5 rounded-full blur-3xl"></div>
 
-                {/* Content */}
-                <div className="relative z-10 flex flex-col items-center">
-                    
-                    {/* Badge */}
-                    <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#f2ede6] text-primary border border-primary/20 text-xs font-bold tracking-widest uppercase mb-6 shadow-sm font-sans">
-                        <span className="w-2 h-2 rounded-full bg-accent animate-pulse"></span>
-                        Beta Access
-                    </div>
-
-                    {/* Main Title & Price */}
-                    <h4 className="font-display text-4xl md:text-5xl text-text-main mb-6">Scholar Pro</h4>
-                    <div className="flex items-baseline gap-4 mb-8">
-                        <div className="relative">
-                            <span className="text-3xl text-text-main/30 font-display line-through decoration-accent/60 decoration-2 font-bold tracking-tight">$9.9</span>
-                            <span className="text-xl text-text-main/30 font-display line-through decoration-accent/60 decoration-2 font-bold">/mo</span>
-                        </div>
-                        <span className="text-7xl md:text-8xl font-display font-bold text-primary tracking-tight">Free</span>
-                    </div>
-                    
-                    <p className="font-display text-xl text-text-main/70 max-w-xl mx-auto leading-relaxed mb-16">
-                      Experiencing the future of research shouldn't have barriers. <br/>
-                      <span className="text-primary font-bold">Limited time offer</span> for early adopters.
-                    </p>
-
-                    {/* Features Grid - Updated Background */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-6 text-left mb-16 w-full max-w-2xl bg-[#fff9f5] p-10 rounded-2xl border border-primary/10 shadow-inner">
-                        {[
-                            "Unlimited Projects", "Advanced AI Insights", 
-                            "Team Workspaces", "Larger Storage", 
-                            "Export to LaTeX/BibTeX", "Priority Support"
-                        ].map((feature, idx) => (
-                            <div key={idx} className="flex items-center gap-3">
-                                <span className="material-symbols-outlined text-primary text-xl">check_circle</span>
-                                <span className="font-display text-text-main/80 text-lg">{feature}</span>
-                            </div>
-                        ))}
-                    </div>
-
-                    {/* "限时免费" Stamp Effect */}
-                    <div className="absolute top-12 right-12 md:right-24 rotate-12 opacity-90 pointer-events-none hidden md:block">
-                        <div className="w-28 h-28 rounded-full border-[3px] border-accent/40 p-1">
-                            <div className="w-full h-full rounded-full border-2 border-dashed border-accent flex items-center justify-center">
-                                <span className="font-display text-accent font-bold text-xl -rotate-6 tracking-widest">限时免费</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-              </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl mx-auto relative pt-8">
+            <div className="relative w-full">
+              <PricingCard
+                title="标准版 Standard"
+                description="适合低频轻度需求与体验"
+                buttonText="当前版本"
+                buttonVariant="outline"
+                features={[
+                  { text: '最多 10 个项目 / 50 篇论文' },
+                  { text: '500MB 专属云空间', subtext: '单文档最高 10MB' },
+                  { text: '5 篇/月 全文精翻额度', subtext: '单篇最高 30 页' },
+                  { text: '每月 25 万 Tokens AI 对话' }
+                ]}
+              />
+            </div>
+            <div className="relative w-full">
+              <PricingCard
+                title="专业版 Pro"
+                description="适合高频科研主力用户"
+                isPopular={true}
+                buttonText="敬请期待"
+                buttonVariant="disabled"
+                features={[
+                  { text: '项目数与论文数无限制' },
+                  { text: '1GB 专属云空间', subtext: '单文档最高 50MB' },
+                  { text: '25 篇/月 全文精翻额度', subtext: '单篇最高 30 页' },
+                  { text: '每月 150 万 Tokens AI 对话' }
+                ]}
+              />
+            </div>
+            <div className="relative w-full">
+              <PricingCard
+                title="科研版 Ultra"
+                description="为深度科研与重度需求打造"
+                buttonText="敬请期待"
+                buttonVariant="disabled"
+                features={[
+                  { text: '项目数与论文数无限制' },
+                  { text: '10GB 专属云空间', subtext: '单文档最高 100MB' },
+                  { text: '50 篇/月 全文精翻额度', subtext: '单篇最高 50 页' },
+                  { text: '每月 200 万 Tokens AI 对话' }
+                ]}
+              />
             </div>
           </div>
         </section>
 
         <section className="w-full bg-[#f2ede6] border-y border-primary/10 py-24 relative overflow-hidden" id="about">
           <div className="absolute inset-0 bg-wood-grain opacity-30 mix-blend-multiply pointer-events-none"></div>
-          
+
           <div className="max-w-[1000px] mx-auto px-6 relative z-10 flex justify-center">
             {/* Container with "花边" (Decorative border) */}
             <div className="relative w-full max-w-[800px] bg-[#fdfbf7]/80 backdrop-blur-sm border border-primary/10 p-10 md:p-16 shadow-[0_8px_30px_rgba(160,82,45,0.06)]">
-                
-                {/* Decorative Corner Elements - Enhanced caramel */}
-                {/* Top Left */}
-                <div className="absolute top-4 left-4 w-16 h-16 border-t-[3px] border-l-[3px] border-primary/30"></div>
-                {/* Top Right */}
-                <div className="absolute top-4 right-4 w-16 h-16 border-t-[3px] border-r-[3px] border-primary/30"></div>
-                {/* Bottom Left */}
-                <div className="absolute bottom-4 left-4 w-16 h-16 border-b-[3px] border-l-[3px] border-primary/30"></div>
-                {/* Bottom Right */}
-                <div className="absolute bottom-4 right-4 w-16 h-16 border-b-[3px] border-r-[3px] border-primary/30"></div>
 
-                {/* Inner Pattern/Border */}
-                <div className="absolute inset-6 border border-dashed border-primary/20 pointer-events-none"></div>
+              {/* Decorative Corner Elements - Enhanced caramel */}
+              {/* Top Left */}
+              <div className="absolute top-4 left-4 w-16 h-16 border-t-[3px] border-l-[3px] border-primary/30"></div>
+              {/* Top Right */}
+              <div className="absolute top-4 right-4 w-16 h-16 border-t-[3px] border-r-[3px] border-primary/30"></div>
+              {/* Bottom Left */}
+              <div className="absolute bottom-4 left-4 w-16 h-16 border-b-[3px] border-l-[3px] border-primary/30"></div>
+              {/* Bottom Right */}
+              <div className="absolute bottom-4 right-4 w-16 h-16 border-b-[3px] border-r-[3px] border-primary/30"></div>
 
-                <div className="text-center relative z-10 px-4 md:px-8">
-                    <div className="w-16 h-16 mx-auto mb-6 rounded-full bg-primary/5 flex items-center justify-center border border-primary/10">
-                       <span className="material-symbols-outlined text-4xl text-primary/60">psychology</span>
-                    </div>
-                    
-                    <h3 className="font-display text-3xl md:text-4xl text-text-main mb-10">关于PaperViz</h3>
-                    
-                    <div className="prose prose-lg prose-stone mx-auto">
-                      <p className="font-display text-lg md:text-xl text-text-main/70 leading-relaxed text-justify md:text-center">
-                        PaperViz不仅仅是一个工具，更是具有温度的电子书房。我们希望能为您营造静谧安心阅读体验的同时，将先进的人工智能技术转化为您手边一件又一件趁手的文具，为您排忧解难的同时又不喧宾夺主，恰到好处。
-                      </p>
-                      
-                      <div className="mt-10 pt-8 border-t border-primary/10">
-                          <p className="font-wenkai text-xl md:text-2xl font-bold text-primary">
-                            感谢您对Paperviz的支持，现在让我们一起开启阅读之旅吧！
-                          </p>
-                      </div>
-                    </div>
+              {/* Inner Pattern/Border */}
+              <div className="absolute inset-6 border border-dashed border-primary/20 pointer-events-none"></div>
+
+              <div className="text-center relative z-10 px-4 md:px-8">
+                <div className="w-16 h-16 mx-auto mb-6 rounded-full bg-primary/5 flex items-center justify-center border border-primary/10">
+                  <span className="material-symbols-outlined text-4xl text-primary/60">psychology</span>
                 </div>
+
+                <h3 className="font-display text-3xl md:text-4xl text-text-main mb-10">关于PaperViz</h3>
+
+                <div className="prose prose-lg prose-stone mx-auto">
+                  <p className="font-display text-lg md:text-xl text-text-main/70 leading-relaxed text-justify md:text-center">
+                    PaperViz不仅仅是一个工具，更是具有温度的电子书房。我们希望能为您营造静谧安心阅读体验的同时，将先进的人工智能技术转化为您手边一件又一件趁手的文具，为您排忧解难的同时又不喧宾夺主，恰到好处。
+                  </p>
+
+                  <div className="mt-10 pt-8 border-t border-primary/10">
+                    <p className="font-wenkai text-xl md:text-2xl font-bold text-primary">
+                      感谢您对Paperviz的支持，现在让我们一起开启阅读之旅吧！
+                    </p>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </section>

@@ -666,6 +666,65 @@ export async function uploadAvatar(file: File): Promise<{ avatar_url: string }> 
 }
 
 // ============================================
+// 用户额度(Quota)相关 API
+// ============================================
+
+/**
+ * 用户额度用量响应类型
+ */
+export interface QuotaUsageResponse {
+    storage: {
+        used: number;
+        usedFormatted: string;
+        total: number;
+        totalFormatted: string;
+        remaining: string;
+        percentage: number;
+        isUnlimited: boolean;
+    };
+    translate: {
+        papersUsed: number;
+        papersTotal: number;
+        papersRemaining: string;
+        pagesUsed: number;
+        pagesTotal: number;
+        pagesRemaining: string;
+        percentage: number;
+        isUnlimited: boolean;
+    };
+    chat: {
+        tokensUsed: number;
+        tokensUsedFormatted: string;
+        tokensTotal: number;
+        tokensTotalFormatted: string;
+        tokensRemaining: string;
+        percentage: number;
+        isUnlimited: boolean;
+        estimatedChats: string;
+        estimatedChatsRemaining: string;
+    };
+    cost: {
+        total: number;
+        ceil: number;
+        isOverCeil: boolean;
+        isAlert: boolean;
+        isUnlimited: boolean;
+    };
+    tier: {
+        code: string;
+        name: string;
+    };
+}
+
+/**
+ * 获取当前用户额度使用量
+ * 用于订阅管理界面展示存储空间、翻译页数、AI Tokens使用量
+ */
+export async function fetchQuotaUsage(): Promise<{ success: boolean; data: QuotaUsageResponse }> {
+    return apiRequest('/api/user/quota/usage');
+}
+
+// ============================================
 // AI 阅读助手 ETL 相关 API
 // ============================================
 

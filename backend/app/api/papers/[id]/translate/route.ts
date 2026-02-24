@@ -80,17 +80,24 @@ export async function POST(
         // 额度校验
         const quotaInfo = await getUserQuotaInfo(userId);
         const { config, remaining, isOverCostCeil } = quotaInfo;
-        
+
         if (isOverCostCeil) {
             return NextResponse.json(
-                { 
+                {
                     success: false,
                     code: 'OVER_COST_CEILING',
-                    message: '您的月度成本已达上限，高成本功能已暂停使用' 
+                    message: '您的月度成本已达上限，高成本功能已暂停使用'
                 },
                 { status: 402, headers: corsHeaders }
             );
         }
+
+        // 检查是否已有翻译记录
+        const { data: existing } = await supabase
+            .from('paper_translations')
+            .select('status, celery_task_id, translation_mode, progress_total')
+            .eq('paper_id', paperId)
+            .single();
 
         // 获取论文页从数（ paper_translations 或估算）
         let pageCount = 30; // 默认估算
@@ -101,7 +108,7 @@ export async function POST(
         // 额度校验：翻译论文篇数
         if (remaining.translatePapers <= 0) {
             return NextResponse.json(
-                { 
+                {
                     success: false,
                     code: 'OVER_QUOTA_TRANSLATE_PAPERS',
                     message: `您的翻译论文篇数已达上限（${config.translate_max_papers_monthly}篇/月），可升级付费版本获取更多额度`,
@@ -119,7 +126,7 @@ export async function POST(
         // 额度校验：单篇论文页数
         if (config.translate_max_pages_per_paper !== -1 && pageCount > config.translate_max_pages_per_paper) {
             return NextResponse.json(
-                { 
+                {
                     success: false,
                     code: 'OVER_QUOTA_TRANSLATE_PAGES_PER_PAPER',
                     message: `该论文页数（${pageCount}页）超过单篇限制（${config.translate_max_pages_per_paper}页）`,
@@ -137,7 +144,7 @@ export async function POST(
         // 额度校验：当月翻译总页数
         if (remaining.translatePages !== -1 && pageCount > remaining.translatePages) {
             return NextResponse.json(
-                { 
+                {
                     success: false,
                     code: 'OVER_QUOTA_TRANSLATE_PAGES',
                     message: `当月翻译页数额度不足，还剩 ${remaining.translatePages} 页`,
@@ -153,10 +160,10 @@ export async function POST(
         }
 
         // 额度校验：并发任务数
-        if (config.translate_max_concurrent_tasks !== -1 && 
+        if (config.translate_max_concurrent_tasks !== -1 &&
             quotaInfo.usage.translate_running_tasks >= config.translate_max_concurrent_tasks) {
             return NextResponse.json(
-                { 
+                {
                     success: false,
                     code: 'OVER_QUOTA_TRANSLATE_CONCURRENT',
                     message: `您已有 ${quotaInfo.usage.translate_running_tasks} 个翻译任务正在进行，达到并发上限`,
@@ -175,12 +182,7 @@ export async function POST(
         const queueName = getTranslationQueue(config.tier_code);
         console.log(`[translate] 用户 ${userId.substring(0, 8)} 使用队列: ${queueName}`);
 
-        // 检查是否已有翻译记录
-        const { data: existing } = await supabase
-            .from('paper_translations')
-            .select('status, celery_task_id, translation_mode')
-            .eq('paper_id', paperId)
-            .single();
+
 
         // 只有当状态完成且模式匹配时，才直接返回结果
         if (existing?.status === 'completed' && existing.translation_mode === mode) {
