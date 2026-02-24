@@ -52,6 +52,8 @@ export async function GET(request: NextRequest) {
         
         const { config, usage, remaining, isOverCostCeil, isOverCostAlert } = await getUserQuotaInfo(userId);
         
+        console.log('[quota/usage] 返回数据 - chat_tokens_used:', usage.chat_tokens_used, 'cost_total_monthly:', usage.cost_total_monthly);
+        
         // 构建前端展示所需的额度数据
         const responseData = {
             success: true,

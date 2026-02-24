@@ -180,6 +180,7 @@ export async function POST(request: NextRequest) {
                         // 记录最后一个chunk的usage（通常流式API只在最后返回usage）
                         if (chunk.usage) {
                             lastUsage = chunk.usage;
+                            console.log('[chat] 检测到 usage 数据:', JSON.stringify(chunk.usage));
                         }
 
                         if (content) {
@@ -190,9 +191,11 @@ export async function POST(request: NextRequest) {
                     }
 
                     // 流结束后更新用量统计（使用最后一个chunk的usage）
-                    const totalTokens = lastUsage?.total_tokens || 0;
-                    const inputTokens = lastUsage?.prompt_tokens || 0;
-                    const outputTokens = lastUsage?.completion_tokens || 0;
+                    // 阿里云 API 可能返回 prompt_tokens/completion_tokens 或 input_tokens/output_tokens
+                    const usageData = lastUsage || {};
+                    const totalTokens = usageData.total_tokens || 0;
+                    const inputTokens = usageData.prompt_tokens || usageData.input_tokens || 0;
+                    const outputTokens = usageData.completion_tokens || usageData.output_tokens || 0;
                     let newChatTokensUsed = Number(quotaInfo.usage.chat_tokens_used);
                     let newCostTotal = Number(quotaInfo.usage.cost_total_monthly);
 

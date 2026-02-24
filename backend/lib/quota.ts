@@ -110,8 +110,11 @@ export const TRANSLATION_COST_PER_PAGE = 0.0025;
 /** AI对话成本：Qwen-Flash 每百万tokens(元) */
 export const CHAT_COST_QWEN_FLASH_PER_MILLION = 0.35;
 
-/** AI对话成本：Qwen3.5-Plus 每百万tokens(元) */
-export const CHAT_COST_QWEN_PLUS_PER_MILLION = 1.4;
+/** AI对话成本：Qwen3.5-Plus 输入 每百万tokens(元) */
+export const CHAT_COST_QWEN_PLUS_INPUT_PER_MILLION = 4;
+
+/** AI对话成本：Qwen3.5-Plus 输出 每百万tokens(元) */
+export const CHAT_COST_QWEN_PLUS_OUTPUT_PER_MILLION = 8;
 
 /** OCR成本：单页(元) */
 export const OCR_COST_PER_PAGE = 0.001;
@@ -391,6 +394,8 @@ export async function updateUserUsage(
         console.error('[quota] 更新用量失败:', updateError);
         throw updateError;
     }
+
+    console.log('[quota] 用量更新成功:', JSON.stringify(updates));
 
     // 如果未找到对应记录（如为当月通过接口第一次进行操作），则手动插入
     if (!updateRes) {
@@ -836,12 +841,25 @@ export function calculateTranslationCost(pageCount: number): number {
 /**
  * 计算 AI 对话成本
  */
-export function calculateChatCost(tokenCount: number, model: string): number {
-    const costPerMillion = model.includes('plus') || model.includes('Plus')
-        ? CHAT_COST_QWEN_PLUS_PER_MILLION
-        : CHAT_COST_QWEN_FLASH_PER_MILLION;
-
-    return (tokenCount / 1000000) * costPerMillion;
+/**
+ * 计算AI对话成本
+ * @param inputTokens 输入token数量
+ * @param outputTokens 输出token数量
+ * @param model 模型名称
+ */
+export function calculateChatCost(inputTokens: number, outputTokens: number, model: string): number {
+    const isPlusModel = model.includes('plus') || model.includes('Plus');
+    
+    if (isPlusModel) {
+        // Qwen3.5-Plus: 输入和输出价格不同
+        const inputCost = (inputTokens / 1000000) * CHAT_COST_QWEN_PLUS_INPUT_PER_MILLION;
+        const outputCost = (outputTokens / 1000000) * CHAT_COST_QWEN_PLUS_OUTPUT_PER_MILLION;
+        return inputCost + outputCost;
+    } else {
+        // Qwen-Flash: 统一价格
+        const totalTokens = inputTokens + outputTokens;
+        return (totalTokens / 1000000) * CHAT_COST_QWEN_FLASH_PER_MILLION;
+    }
 }
 
 /**
