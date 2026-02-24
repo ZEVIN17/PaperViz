@@ -11,6 +11,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase';
 import { deleteFile } from '@/lib/r2';
+import { updateUserUsage, getUserUsage } from '@/lib/quota';
 
 // 清理任务配置
 const DAYS_BEFORE_CLEANUP = 7;
@@ -38,7 +39,7 @@ export async function POST(request: NextRequest) {
         // 查询需要清理的论文
         const { data: expiredPapers, error: fetchError } = await supabase
             .from('papers')
-            .select('id, file_url, user_id')
+            .select('id, file_url, user_id, file_size')
             .not('deleted_at', 'is', null)
             .lt('deleted_at', cutoffDate.toISOString());
 
@@ -64,6 +65,10 @@ export async function POST(request: NextRequest) {
         // 逐个清理论文
         for (const paper of expiredPapers) {
             try {
+                // 获取原文PDF和翻译PDF的文件大小
+                let originalFileSizeMB = Number(paper.file_size || 0) / (1024 * 1024);
+                let translatedFileSizeMB = 0;
+
                 // 1. 删除原文 PDF 的 R2 文件
                 if (paper.file_url) {
                     const fileUrl = paper.file_url;
@@ -78,7 +83,7 @@ export async function POST(request: NextRequest) {
                 try {
                     const { data: translation } = await supabase
                         .from('paper_translations')
-                        .select('translated_pdf_url, immersive_pdf_url')
+                        .select('translated_pdf_url, immersive_pdf_url, translated_file_size')
                         .eq('paper_id', paper.id)
                         .single();
 
@@ -95,6 +100,9 @@ export async function POST(request: NextRequest) {
                                 await deleteFile(key);
                             }
                         }
+                        
+                        // 获取翻译文件大小
+                        translatedFileSizeMB = Number(translation.translated_file_size || 0) / (1024 * 1024);
                     }
                 } catch (transErr) {
                     console.error(`删除论文 ${paper.id} 翻译 PDF 失败:`, transErr);
@@ -111,6 +119,23 @@ export async function POST(request: NextRequest) {
                     console.error(`删除论文 ${paper.id} 数据库记录失败:`, deleteError);
                     errors.push({ paperId: paper.id, error: deleteError.message });
                     continue;
+                }
+
+                // 4. 释放存储配额
+                try {
+                    const usage = await getUserUsage(paper.user_id);
+                    if (usage) {
+                        const totalFreedMB = originalFileSizeMB + translatedFileSizeMB;
+                        if (totalFreedMB > 0) {
+                            await updateUserUsage(paper.user_id, {
+                                storage_used_mb: Math.max(0, Number(usage.storage_used_mb) - totalFreedMB),
+                                paper_current_count: Math.max(0, usage.paper_current_count - 1)
+                            });
+                            console.log(`清理任务：释放用户 ${paper.user_id.substring(0, 8)} 存储配额 ${totalFreedMB.toFixed(2)} MB`);
+                        }
+                    }
+                } catch (quotaErr) {
+                    console.error(`释放用户 ${paper.user_id} 存储配额失败:`, quotaErr);
                 }
 
                 cleanedCount++;

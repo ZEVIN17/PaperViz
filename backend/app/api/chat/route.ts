@@ -168,20 +168,18 @@ export async function POST(request: NextRequest) {
             temperature: 0.7,
         });
 
-        // 用于累计实际使用的 tokens
-        let totalTokens = 0;
-
         // 创建可读流
         const encoder = new TextEncoder();
         const readableStream = new ReadableStream({
             async start(controller) {
                 try {
+                    let lastUsage = null;
                     for await (const chunk of stream) {
                         const content = chunk.choices[0]?.delta?.content || '';
 
-                        // 累计 token 使用量
+                        // 记录最后一个chunk的usage（通常流式API只在最后返回usage）
                         if (chunk.usage) {
-                            totalTokens = (chunk.usage.total_tokens || 0);
+                            lastUsage = chunk.usage;
                         }
 
                         if (content) {
@@ -191,13 +189,17 @@ export async function POST(request: NextRequest) {
                         }
                     }
 
-                    // 流结束后更新用量统计
+                    // 流结束后更新用量统计（使用最后一个chunk的usage）
+                    const totalTokens = lastUsage?.total_tokens || 0;
                     if (totalTokens > 0) {
                         const chatCost = calculateChatCost(totalTokens, actualModel);
                         await updateUserUsage(userId, {
                             chat_tokens_used: Number(quotaInfo.usage.chat_tokens_used) + totalTokens,
                             cost_total_monthly: Number(quotaInfo.usage.cost_total_monthly) + chatCost
                         });
+                        console.log(`[chat] 用户 ${userId.substring(0, 8)} 消耗 ${totalTokens} tokens，成本 ${chatCost.toFixed(4)} 元`);
+                    } else {
+                        console.warn(`[chat] 未能获取 token 使用量，可能导致计量不准`);
                     }
 
                     // 发送完成标记

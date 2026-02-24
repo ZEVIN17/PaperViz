@@ -49,13 +49,30 @@ export const BillingSettings: React.FC = () => {
 
     return (
         <div className="space-y-8 animate-fade-in-up w-full">
-            {/* 顶部：当前选择方案 */}
-            <div className="flex items-center gap-3 bg-primary/5 px-6 py-4 rounded-xl border border-primary/10 w-full mb-6">
-                <Icon name="workspace_premium" className="text-primary text-2xl" />
-                <span className="text-gray-500 font-medium font-sans">当前方案：</span>
-                <span className="text-xl font-bold text-primary font-display tracking-wide uppercase">
-                    {quotaUsage.tier.name}
-                </span>
+            {/* 顶部：当前方案卡片展示 */}
+            <div className="w-full mb-8">
+                <label className="block text-sm font-bold text-gray-700 mb-4 font-sans uppercase tracking-widest px-1">当前方案</label>
+                <PricingCard
+                    horizontal={true}
+                    compact={true}
+                    highlight={true}
+                    title={quotaUsage.tier.name}
+                    description=""
+                    buttonText="当前生效中"
+                    buttonVariant="outline"
+                    features={[
+                        { text: '基础学术图谱及笔记管理' },
+                        {
+                            text: `${quotaUsage.storage.totalFormatted} 专属云空间`
+                        },
+                        {
+                            text: `${quotaUsage.translate.isUnlimited ? '无限制' : quotaUsage.translate.papersTotal} 篇/月 全文精翻额度`
+                        },
+                        {
+                            text: `每月 ${quotaUsage.chat.isUnlimited ? '无限制' : quotaUsage.chat.tokensTotalFormatted} Tokens AI 对话`
+                        }
+                    ]}
+                />
             </div>
 
             {/* 中部：用量监控仪表盘 */}
@@ -98,6 +115,7 @@ export const BillingSettings: React.FC = () => {
                 <div className="flex flex-col gap-6 w-full">
                     <div className="w-full">
                         <PricingCard
+                            horizontal={true}
                             compact={false}
                             highlight={false}
                             title="专业版 Pro"
@@ -114,6 +132,7 @@ export const BillingSettings: React.FC = () => {
                     </div>
                     <div className="w-full">
                         <PricingCard
+                            horizontal={true}
                             compact={false}
                             highlight={false}
                             title="科研版 Ultra"
