@@ -106,7 +106,7 @@ export async function POST(
         }
 
         // 额度校验：翻译论文篇数
-        if (remaining.translatePapers <= 0) {
+        if (remaining.translatePapers !== -1 && remaining.translatePapers <= 0) {
             return NextResponse.json(
                 {
                     success: false,

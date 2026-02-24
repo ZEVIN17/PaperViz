@@ -56,7 +56,7 @@ export const BillingSettings: React.FC = () => {
                     horizontal={true}
                     compact={true}
                     highlight={true}
-                    title={quotaUsage.tier.name}
+                    title={quotaUsage.tier.name === '内部使用版' ? 'Ultimate' : quotaUsage.tier.name}
                     description=""
                     buttonText="当前生效中"
                     buttonVariant="outline"

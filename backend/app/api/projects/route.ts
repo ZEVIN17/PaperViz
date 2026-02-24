@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
             );
         }
         
-        if (remaining.projects <= 0) {
+        if (remaining.projects !== -1 && remaining.projects <= 0) {
             return NextResponse.json(
                 { 
                     success: false,

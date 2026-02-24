@@ -2,6 +2,7 @@ import requests
 import base64
 import logging
 import fitz  # PyMuPDF
+import time
 from typing import Dict, Any, List
 from services.r2_storage import download_pdf, upload_bytes
 from services.supabase_client import get_supabase_client
@@ -13,6 +14,11 @@ logger = logging.getLogger("python_service.etl")
 
 PADDLE_OCR_API_KEY = PADDLE_OCR_TOKEN
 PADDLE_OCR_URL = PADDLE_OCR_API_URL or "https://ob6bi8k0a2h0legc.aistudio-app.com/layout-parsing"
+
+# PaddleOCR 超时设置（秒）
+# 缩短超时时间以便更快降级到PyMuPDF，提升用户体验
+PADDLE_OCR_TIMEOUT = 120  # 2分钟超时
+PADDLE_OCR_CONNECT_TIMEOUT = 30  # 连接建立超时
 
 
 def clean_text_for_db(text: str) -> str:
@@ -86,9 +92,12 @@ def run_etl_pipeline(paper_id: str, user_id: str, file_url: str, task_id: str):
         # 1. 下载PDF
         file_bytes = download_pdf(file_url)
         logger.info(f"[ETL] Downloaded PDF for paper {paper_id}, size: {len(file_bytes)} bytes")
-        supabase.table("etl_tasks").update({"progress": 25}).eq("id", task_id).execute()
-        
+        supabase.table("etl_tasks").update({"progress": 20}).eq("id", task_id).execute()
+
         # 2. 尝试使用PaddleOCR-VL（主方案）
+        # 更新进度，告知用户正在调用AI解析
+        supabase.table("etl_tasks").update({"progress": 30, "status": "calling_ocr_api"}).eq("id", task_id).execute()
+        logger.info(f"[ETL] Starting OCR API call for paper {paper_id}")
         paddle_success = False
         try:
             logger.info(f"[ETL] Trying PaddleOCR-VL for paper {paper_id}")
@@ -99,7 +108,7 @@ def run_etl_pipeline(paper_id: str, user_id: str, file_url: str, task_id: str):
                 "fileType": 0,
                 "useDocOrientationClassify": False,
                 "useDocUnwarping": False,
-                "useChartRecognition": True,
+                "useChartRecognition": False,  # 技术方案建议关闭以提升速度
                 "visualize": False
             }
             headers = {
@@ -108,9 +117,19 @@ def run_etl_pipeline(paper_id: str, user_id: str, file_url: str, task_id: str):
             }
             
             supabase.table("etl_tasks").update({"progress": 40}).eq("id", task_id).execute()
-            
-            ocr_res = requests.post(PADDLE_OCR_URL, json=payload, headers=headers, timeout=300)
-            ocr_res.raise_for_status()
+
+            logger.info(f"[ETL] Calling PaddleOCR API for paper {paper_id}...")
+            start_time = time.time()
+
+            # 使用更短的超时时间，并添加连接超时
+            ocr_res = requests.post(
+                PADDLE_OCR_URL,
+                json=payload,
+                headers=headers,
+                timeout=(PADDLE_OCR_CONNECT_TIMEOUT, PADDLE_OCR_TIMEOUT)  # (connect timeout, read timeout)
+            )
+            elapsed = time.time() - start_time
+            logger.info(f"[ETL] PaddleOCR API response received in {elapsed:.2f}s for paper {paper_id}")
             
             result_data = ocr_res.json()
             if result_data.get("errorCode") != 0:
@@ -187,6 +206,12 @@ def run_etl_pipeline(paper_id: str, user_id: str, file_url: str, task_id: str):
             logger.info(f"[ETL] PaddleOCR-VL succeeded for paper {paper_id}")
             supabase.table("etl_tasks").update({"progress": 70}).eq("id", task_id).execute()
             
+        except requests.exceptions.Timeout:
+            logger.warning(f"[ETL] PaddleOCR-VL timeout for paper {paper_id} after {PADDLE_OCR_TIMEOUT}s, falling back to PyMuPDF")
+            paddle_success = False
+        except requests.exceptions.ConnectionError as e:
+            logger.warning(f"[ETL] PaddleOCR-VL connection error for paper {paper_id}: {str(e)[:100]}, falling back to PyMuPDF")
+            paddle_success = False
         except Exception as paddle_err:
             logger.warning(f"[ETL] PaddleOCR-VL failed for paper {paper_id}: {paddle_err}")
             paddle_success = False
@@ -194,7 +219,7 @@ def run_etl_pipeline(paper_id: str, user_id: str, file_url: str, task_id: str):
         # 3. 如果PaddleOCR失败，使用PyMuPDF保底方案
         if not paddle_success:
             logger.info(f"[ETL] Switching to PyMuPDF fallback for paper {paper_id}")
-            supabase.table("etl_tasks").update({"progress": 50}).eq("id", task_id).execute()
+            supabase.table("etl_tasks").update({"progress": 50, "status": "using_fallback"}).eq("id", task_id).execute()
             
             use_fallback = True
             # 注意：_extract_with_pymupdf 返回纯文本字符串

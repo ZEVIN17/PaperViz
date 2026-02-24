@@ -91,7 +91,7 @@ export async function POST(request: NextRequest) {
         }
 
         // 额度校验：论文数量
-        if (remaining.papers <= 0) {
+        if (remaining.papers !== -1 && remaining.papers <= 0) {
             return NextResponse.json(
                 { 
                     success: false,

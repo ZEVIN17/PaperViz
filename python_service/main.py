@@ -72,11 +72,11 @@ async def trigger_etl(req: ETLTriggerRequest):
         res = supabase.table("papers").select("file_url, parse_status").eq("id", req.paper_id).execute()
         if not res.data:
             raise HTTPException(status_code=404, detail="Paper not found")
-            
+
         paper = res.data[0]
         if paper.get("parse_status") in ["parsing", "parsed"]:
             return {"status": "already_processed_or_processing"}
-            
+
         task_id = str(uuid.uuid4())
         supabase.table("etl_tasks").insert({
             "id": task_id,
@@ -85,11 +85,17 @@ async def trigger_etl(req: ETLTriggerRequest):
             "status": "pending",
             "progress": 0
         }).execute()
-        
+
+        # 异步触发Celery任务
         process_paper_etl.delay(req.paper_id, req.user_id, paper["file_url"], task_id)
-        
-        supabase.table("papers").update({"parse_status": "parsing"}).eq("id", req.paper_id).execute()
-        
+
+        # 更新论文状态
+        supabase.table("papers").update({
+            "parse_status": "parsing",
+            "parse_progress": 0
+        }).eq("id", req.paper_id).execute()
+
+        logger.info(f"[ETL] Task {task_id} triggered for paper {req.paper_id}")
         return {"task_id": task_id, "status": "pending"}
     except Exception as e:
         logger.error(f"Failed to trigger ETL: {e}")

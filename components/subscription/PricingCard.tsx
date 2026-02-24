@@ -57,10 +57,16 @@ export const PricingCard: React.FC<PricingCardProps> = ({
                             {description}
                         </p>
                     )}
-                    <div className={`flex items-center gap-2 ${compact ? 'mt-1' : 'mt-2'}`}>
-                        <span className={`font-display font-bold text-primary tracking-tight ${compact ? 'text-lg' : 'text-xl'}`}>Beta</span>
-                        <span className="text-gray-400 font-sans text-xs">内测期</span>
-                    </div>
+                    {title === 'Ultimate' || title === '内部使用版' ? (
+                        <div className={`flex items-center gap-2 ${compact ? 'mt-1' : 'mt-2'}`}>
+                            <span className={`text-[#a0522d] opacity-90 ${compact ? 'text-xl' : 'text-2xl'}`} style={{ fontFamily: "'Snell Roundhand', 'Apple Chancery', 'Brush Script MT', 'Lucida Handwriting', cursive", fontStyle: 'italic' }}>Specially designed by Zevin</span>
+                        </div>
+                    ) : (
+                        <div className={`flex items-center gap-2 ${compact ? 'mt-1' : 'mt-2'}`}>
+                            <span className={`font-display font-bold text-[#a0522d] tracking-tight ${compact ? 'text-lg' : 'text-xl'}`}>Beta</span>
+                            <span className="text-[#a0522d]/80 font-sans text-xs">内测期</span>
+                        </div>
+                    )}
                 </div>
 
                 {/* Middle: Features */}
@@ -133,10 +139,16 @@ export const PricingCard: React.FC<PricingCardProps> = ({
                 <div className="relative z-10 flex flex-col items-center flex-1 w-full">
                     <h4 className={`font-display text-text-main ${compact ? 'mb-2 text-xl' : 'mb-3 text-2xl'} font-bold`}>{title}</h4>
 
-                    <div className={`flex items-end justify-center gap-1 ${compact ? 'mb-4' : 'mb-6'}`}>
-                        <span className={`font-display font-bold text-primary tracking-tight ${compact ? 'text-2xl' : 'text-4xl'}`}>Beta</span>
-                        <span className={`text-text-main/50 font-display mb-1 ${compact ? 'text-xs' : 'text-sm'}`}>内测期</span>
-                    </div>
+                    {title === 'Ultimate' || title === '内部使用版' ? (
+                        <div className={`flex items-end justify-center gap-1 ${compact ? 'mb-4' : 'mb-6'}`}>
+                            <span className={`text-[#a0522d] opacity-90 ${compact ? 'text-2xl' : 'text-3xl'}`} style={{ fontFamily: "'Snell Roundhand', 'Apple Chancery', 'Brush Script MT', 'Lucida Handwriting', cursive", fontStyle: 'italic' }}>Specially designed by Zevin</span>
+                        </div>
+                    ) : (
+                        <div className={`flex items-end justify-center gap-1 ${compact ? 'mb-4' : 'mb-6'}`}>
+                            <span className={`font-display font-bold text-[#a0522d] tracking-tight ${compact ? 'text-2xl' : 'text-4xl'}`}>Beta</span>
+                            <span className={`text-[#a0522d]/80 font-display mb-1 ${compact ? 'text-xs' : 'text-sm'}`}>内测中</span>
+                        </div>
+                    )}
 
                     <p className={`font-display text-text-main/70 text-center leading-relaxed ${compact ? 'mb-4 h-8 text-xs' : 'mb-8 h-10 text-sm'} flex items-center justify-center`}>
                         {description}

@@ -90,7 +90,7 @@ export const UsageGauge: React.FC<UsageGaugeProps> = ({
                         {title}明细
                     </div>
                     {isUnlimited ? (
-                        <div className="text-sm font-sans font-medium text-emerald-600">已解锁无限制容量</div>
+                        <div className={`text-sm font-sans font-medium ${colors.text}`}>已解锁无限制容量</div>
                     ) : (
                         <div className="flex flex-col gap-1 text-xs font-sans text-gray-600">
                             <div className="flex justify-between items-center text-left">
@@ -143,7 +143,7 @@ export const UsageGauge: React.FC<UsageGaugeProps> = ({
                     <path
                         d="M 20 100 A 80 80 0 0 1 180 100"
                         fill="none"
-                        stroke={isUnlimited ? '#10b981' : `url(#${colors.gradientId})`}
+                        stroke={isUnlimited ? colors.strokeStart : `url(#${colors.gradientId})`}
                         strokeWidth={strokeWidth}
                         strokeLinecap="round"
                         strokeDasharray={circumference}
@@ -156,7 +156,7 @@ export const UsageGauge: React.FC<UsageGaugeProps> = ({
                 <div className="absolute bottom-1 left-0 right-0 flex flex-col items-center justify-end">
                     <div className="flex items-baseline gap-1">
                         {isUnlimited ? (
-                            <span className="text-3xl font-display font-bold text-emerald-500">∞</span>
+                            <span className={`text-3xl font-display font-bold ${colors.text}`}>∞</span>
                         ) : (
                             <>
                                 <span className={`text-4xl font-display font-bold text-ink tracking-tight`}>

@@ -735,7 +735,7 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                 </div>
             </div>
 
-            <div className="flex-1 px-8 pb-52 overflow-y-auto flex flex-col gap-6 pt-6 scroll-smooth" id="chat-messages-container" onScroll={handleScroll}>
+            <div className="flex-1 px-8 pb-40 overflow-y-auto flex flex-col gap-6 pt-6 scroll-smooth min-h-0" id="chat-messages-container" onScroll={handleScroll}>
                 {messages.map((msg, idx) => (
                     <div key={idx} className={`${msg.role === 'user' ? 'max-w-[85%] 2xl:max-w-[80%] self-end' : 'w-[90%] 2xl:w-[85%] self-start'}`}>
                         {msg.role === 'user' ? (
@@ -807,8 +807,8 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                 <div ref={messagesEndRef} />
             </div>
 
-            {/* Input Area (Rounded Pill) */}
-            <div className="absolute bottom-0 left-0 w-full px-8 pb-6 pt-10 bg-gradient-to-t from-background-light via-background-light to-transparent z-20 pointer-events-none">
+            {/* Input Area (Rounded Pill) - 固定在底部 */}
+            <div className="absolute bottom-0 left-0 right-0 px-8 pb-6 pt-10 bg-gradient-to-t from-background-light via-background-light to-transparent z-20 pointer-events-none">
                 <div className="relative w-full max-w-4xl mx-auto pointer-events-auto">
                     <div className="bg-white rounded-full shadow-[0_2px_12px_rgba(0,0,0,0.08)] border border-[#a0522d]/10 px-3 py-2 flex items-center gap-3 w-full transition-all focus-within:shadow-[0_4px_20px_rgba(160,82,45,0.15)] focus-within:border-[#a0522d]/30">
                         {/* 模式选择 - Gemini 风格 */}

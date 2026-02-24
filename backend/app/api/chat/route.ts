@@ -191,13 +191,35 @@ export async function POST(request: NextRequest) {
 
                     // 流结束后更新用量统计（使用最后一个chunk的usage）
                     const totalTokens = lastUsage?.total_tokens || 0;
+                    const inputTokens = lastUsage?.prompt_tokens || 0;
+                    const outputTokens = lastUsage?.completion_tokens || 0;
+                    let newChatTokensUsed = Number(quotaInfo.usage.chat_tokens_used);
+                    let newCostTotal = Number(quotaInfo.usage.cost_total_monthly);
+
                     if (totalTokens > 0) {
-                        const chatCost = calculateChatCost(totalTokens, actualModel);
+                        // 分别计算输入和输出费用（qwen-plus输入输出价格不同）
+                        const chatCost = calculateChatCost(inputTokens, outputTokens, actualModel);
+                        newChatTokensUsed = Number(quotaInfo.usage.chat_tokens_used) + totalTokens;
+                        newCostTotal = Number(quotaInfo.usage.cost_total_monthly) + chatCost;
+
                         await updateUserUsage(userId, {
-                            chat_tokens_used: Number(quotaInfo.usage.chat_tokens_used) + totalTokens,
-                            cost_total_monthly: Number(quotaInfo.usage.cost_total_monthly) + chatCost
+                            chat_tokens_used: newChatTokensUsed,
+                            cost_total_monthly: newCostTotal
                         });
-                        console.log(`[chat] 用户 ${userId.substring(0, 8)} 消耗 ${totalTokens} tokens，成本 ${chatCost.toFixed(4)} 元`);
+                        console.log(`[chat] 用户 ${userId.substring(0, 8)} 消耗输入${inputTokens}+输出${outputTokens}=${totalTokens} tokens，成本 ${chatCost.toFixed(4)} 元`);
+
+                        // 发送用量信息给前端
+                        const usageData = {
+                            __usage: {
+                                totalTokens,
+                                inputTokens,
+                                outputTokens,
+                                chatTokensUsed: newChatTokensUsed,
+                                costTotal: newCostTotal,
+                                model: actualModel
+                            }
+                        };
+                        controller.enqueue(encoder.encode(`data: ${JSON.stringify(usageData)}\n\n`));
                     } else {
                         console.warn(`[chat] 未能获取 token 使用量，可能导致计量不准`);
                     }

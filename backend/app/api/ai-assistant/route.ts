@@ -3,6 +3,7 @@ import { callFastModel, callThinkingModel } from '../../../lib/llm';
 import { createSupabaseAdmin } from '../../../lib/supabase';
 import { rateLimit, getCache, setCache } from '../../../lib/redis-cache';
 import { getPromptTemplate } from '../../../lib/prompt-manager';
+import { getUserQuotaInfo, updateUserUsage, calculateChatCost } from '@/lib/quota';
 
 /**
  * 获取论文的完整内容（简化版，不做语义分块）
@@ -217,11 +218,19 @@ ${metadata ? `【论文信息】\n标题: ${metadata.title || '未知'}\n作者:
                 // 1. 先发送元数据事件
                 controller.enqueue(metaEncoder.encode(metadataEvent));
 
+                // 用于记录最后一个chunk的usage（云端API返回的真实数据）
+                let lastUsage: any = null;
+
                 try {
                     // 2. 逐块处理 OpenAI 流
                     for await (const chunk of stream) {
                         const delta = chunk.choices?.[0]?.delta;
                         if (!delta) continue;
+
+                        // 记录usage数据（通常流式API只在最后返回usage）
+                        if (chunk.usage) {
+                            lastUsage = chunk.usage;
+                        }
 
                         // 思考模式：reasoning_content 是思考过程，content 是最终回答
                         if ((delta as any).reasoning_content) {
@@ -240,7 +249,59 @@ ${metadata ? `【论文信息】\n标题: ${metadata.title || '未知'}\n作者:
                     // 3. 发送结束标记
                     controller.enqueue(metaEncoder.encode('data: [DONE]\n\n'));
 
-                    // 4. 保存会话消息
+                    // 4. 使用云端API返回的真实usage数据更新用量
+                    try {
+                        const quotaInfo = await getUserQuotaInfo(userId);
+
+                        // 优先使用云端API返回的真实usage数据
+                        const actualModel = isThinkingMode ? 'qwen3.5-plus' : 'qwen-flash';
+                        let totalTokens = 0;
+                        let inputTokens = 0;
+                        let outputTokens = 0;
+
+                        if (lastUsage) {
+                            // 使用云端API返回的真实数据
+                            totalTokens = lastUsage.total_tokens || 0;
+                            inputTokens = lastUsage.prompt_tokens || 0;
+                            outputTokens = lastUsage.completion_tokens || 0;
+                            console.log(`[AI Assistant] 云端返回usage: total=${totalTokens}, input=${inputTokens}, output=${outputTokens}`);
+                        } else {
+                            // 如果没有返回usage，回退到估算（仅作为后备）
+                            console.warn('[AI Assistant] 未获取到云端usage数据，使用估算值');
+                            const historyLength = formattedHistory.reduce((acc: number, m: { content: string }) => acc + m.content.length, 0);
+                            outputTokens = Math.ceil(fullResponse.length / 4);
+                            inputTokens = Math.ceil((systemPrompt.length + query.length + historyLength) / 4);
+                            totalTokens = inputTokens + outputTokens;
+                        }
+
+                        const chatCost = calculateChatCost(inputTokens, outputTokens, actualModel);
+                        const newChatTokensUsed = Number(quotaInfo.usage.chat_tokens_used) + totalTokens;
+                        const newCostTotal = Number(quotaInfo.usage.cost_total_monthly) + chatCost;
+
+                        await updateUserUsage(userId, {
+                            chat_tokens_used: newChatTokensUsed,
+                            cost_total_monthly: newCostTotal
+                        });
+
+                        console.log(`[AI Assistant] 用户 ${userId.substring(0, 8)} 消耗 ${outputTokens} 输出 tokens，成本 ${chatCost.toFixed(4)} 元`);
+
+                        // 发送用量信息给前端
+                        const usageData = {
+                            __usage: {
+                                totalTokens: outputTokens,
+                                inputTokens,
+                                outputTokens,
+                                chatTokensUsed: newChatTokensUsed,
+                                costTotal: newCostTotal,
+                                model: actualModel
+                            }
+                        };
+                        controller.enqueue(metaEncoder.encode(`data: ${JSON.stringify(usageData)}\n\n`));
+                    } catch (usageErr) {
+                        console.error('[AI Assistant] 更新用量失败:', usageErr);
+                    }
+
+                    // 5. 保存会话消息
                     if (sessionId && fullResponse) {
                         try {
                             const messagesToInsert = [
