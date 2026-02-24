@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import {
-    translatePaper, getTranslationStatus, cancelTranslation, chatWithPaper, triggerEtlParsing, getEtlStatus, fetchPaper, getAuthToken, API_BASE
+    translatePaper, getTranslationStatus, cancelTranslation, triggerEtlParsing, getEtlStatus, fetchPaper, getAuthToken, API_BASE
 } from '@/lib/api';
 import type { TranslationStatus, TranslationMode } from '@/lib/api';
 import { Icon } from '../Icon';

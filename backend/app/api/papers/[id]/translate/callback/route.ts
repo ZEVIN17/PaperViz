@@ -72,18 +72,18 @@ export async function POST(
 
         // 根据状态更新用量
         if (body.status === 'completed' && body.pagesTranslated) {
-            // 翻译成功：更新页数、减少运行任务数、计算成本
+            // 翻译成功：减少运行任务数、计算成本
+            // 注意：页数配额在提交翻译时已预扣，此处不再重复累加
             const translationCost = calculateTranslationCost(body.pagesTranslated);
             
             // 获取当前用量
             const { data: usage } = await supabase
                 .from('user_usage_monthly')
-                .select('translate_pages_used, translate_running_tasks, cost_total_monthly, storage_used_mb')
+                .select('translate_running_tasks, cost_total_monthly, storage_used_mb')
                 .eq('user_id', userId)
                 .single();
 
             if (usage) {
-                const newPagesUsed = (usage.translate_pages_used || 0) + body.pagesTranslated;
                 const newRunningTasks = Math.max(0, (usage.translate_running_tasks || 1) - 1);
                 const newCost = Number(usage.cost_total_monthly || 0) + translationCost;
                 
@@ -93,8 +93,8 @@ export async function POST(
                     : 0;
 
                 // 异步更新用量（不阻塞响应）
+                // 注意：translate_pages_used 在提交翻译时已预扣，此处只更新运行任务数和成本
                 await updateUserUsage(userId, {
-                    translate_pages_used: newPagesUsed,
                     translate_running_tasks: newRunningTasks,
                     cost_total_monthly: newCost,
                     // 翻译完成后，将翻译PDF的大小加入存储配额

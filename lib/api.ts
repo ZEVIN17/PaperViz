@@ -449,29 +449,6 @@ export async function cancelTranslation(
     });
 }
 
-/**
- * 与 AI 助手对话（流式响应）
- * 注意：返回原始 Response 对象供调用方处理流
- */
-export async function chatWithPaper(params: {
-    question: string;
-    paperId: string;
-    history?: { role: 'user' | 'assistant'; content: string }[];
-}): Promise<Response> {
-    const url = `${API_BASE}/api/chat`;
-    const token = await getAuthToken();
-    const chatHeaders: Record<string, string> = {
-        'Content-Type': 'application/json',
-    };
-    if (token) {
-        chatHeaders['Authorization'] = `Bearer ${token}`;
-    }
-    return fetch(url, {
-        method: 'POST',
-        headers: chatHeaders,
-        body: JSON.stringify(params),
-    });
-}
 // ============================================
 // 高亮标注相关 API
 // ============================================

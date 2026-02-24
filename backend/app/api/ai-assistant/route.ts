@@ -165,6 +165,18 @@ export async function POST(req: NextRequest) {
             console.warn('Failed to load system_prompt:', e);
         }
 
+        // 额度校验：AI对话Token
+        const quotaInfo = await getUserQuotaInfo(userId);
+        const { config, remaining, isOverCostCeil } = quotaInfo;
+
+        if (isOverCostCeil) {
+            return NextResponse.json({
+                success: false,
+                code: 'OVER_COST_CEILING',
+                message: '您的月度成本已达上限，高成本功能已暂停使用'
+            }, { status: 402 });
+        }
+
         // 获取历史消息（用于多轮对话）
         const history = body.history || [];
 
@@ -174,14 +186,38 @@ export async function POST(req: NextRequest) {
             content: h.content
         }));
 
+        // 预估Token数量（基于内容长度估算）
+        const historyLength = formattedHistory.reduce((acc: number, m: { content: string }) => acc + m.content.length, 0);
+        const estimatedTokens = Math.ceil((systemPrompt.length + query.length + paperContent.length + historyLength) / 4);
+        if (config.chat_max_tokens_monthly !== -1 && remaining.chatTokens !== -1 && estimatedTokens > remaining.chatTokens) {
+            return NextResponse.json({
+                success: false,
+                code: 'OVER_QUOTA_CHAT',
+                message: `Token额度不足，还剩约 ${remaining.chatTokens} Tokens`,
+                data: {
+                    currentTier: config.tier_code,
+                    usedQuota: Number(quotaInfo.usage.chat_tokens_used) + estimatedTokens,
+                    totalQuota: config.chat_max_tokens_monthly,
+                    upgradeUrl: '/pricing'
+                }
+            }, { status: 402 });
+        }
+
+        // 校验是否可以使用 Plus/Thinking 模型
+        const isThinkingMode = chatMode === 'thinking';
+        if (isThinkingMode && !config.chat_allow_plus_model) {
+            return NextResponse.json({
+                success: false,
+                code: 'MODEL_NOT_ALLOWED',
+                message: '您当前的套餐不支持深度思考模式（Plus），可升级付费版本获取更多功能'
+            }, { status: 402 });
+        }
+
         // 构建当前用户消息（包含问题 + 上下文）
         const userMessageContent = `用户问题：${query}
 
 参考论文内容：
 ${metadata ? `【论文信息】\n标题: ${metadata.title || '未知'}\n作者: ${metadata.authors || '未知'}\n年份: ${metadata.year || '未知'}\n\n` : ''}${statusCheck.fallback ? '[注意] 该论文采用了传统 PDF 解析方式，部分内容可能不完整。\n\n' : ''}${paperContent}`;
-
-        // 根据用户选择的模式选择模型
-        const isThinkingMode = chatMode === 'thinking';
 
         console.log(`[AI Chat] Mode: ${isThinkingMode ? 'thinking (qwen3.5-plus)' : 'fast (qwen-flash)'}, Paper: ${paperId}`);
 

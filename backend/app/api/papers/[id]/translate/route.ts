@@ -231,9 +231,10 @@ export async function POST(
 
             const pyResult = await pyResp.json();
 
-            // 更新用量统计：翻译论文篇数+1，运行任务数+1
+            // 更新用量统计：翻译论文篇数+1，页数+pageCount（预扣），运行任务数+1
             await updateUserUsage(userId, {
                 translate_papers_used: quotaInfo.usage.translate_papers_used + 1,
+                translate_pages_used: quotaInfo.usage.translate_pages_used + pageCount,
                 translate_running_tasks: quotaInfo.usage.translate_running_tasks + 1
             });
 
