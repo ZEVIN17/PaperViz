@@ -184,7 +184,7 @@ export async function getUserTier(userId: string): Promise<{
     let tierRecord = tierData;
 
     if (tierError || !tierData) {
-        console.log(`[getUserTier] 用户 ${userId} 无严格时间范围内的有效层级，尝试查询任何激活记录`);
+        console.log(`[getUserTier] 用户 ${userId.substring(0, 8)} 无严格时间范围内的有效层级 (now=${now}), 尝试查询任何激活记录`);
         const { data: fallbackData, error: fallbackError } = await supabase
             .from('user_tiers')
             .select('*')
@@ -196,15 +196,17 @@ export async function getUserTier(userId: string): Promise<{
         
         if (!fallbackError && fallbackData) {
             tierRecord = fallbackData;
-            console.log(`[getUserTier] 使用 fallback 记录: ${fallbackData.tier_code}, effective: ${fallbackData.effective_at}, expired: ${fallbackData.expired_at}`);
+            tierCode = fallbackData.tier_code as TierCode;
+            console.log(`[getUserTier] 使用 fallback 记录: tier_code=${tierCode}, effective_at=${fallbackData.effective_at}, expired_at=${fallbackData.expired_at}`);
+        } else {
+            console.log(`[getUserTier] 用户 ${userId.substring(0, 8)} 无任何激活的层级记录`);
         }
-    }
-
-    if (tierRecord) {
-        tierCode = tierRecord.tier_code as TierCode;
+    } else {
+        tierCode = tierData.tier_code as TierCode;
     }
 
     // 查询对应的额度配置
+    console.log(`[getUserTier] 用户 ${userId.substring(0, 8)} 查询配置: tier_code=${tierCode}`);
     const { data: configData, error: configError } = await supabase
         .from('quota_configs')
         .select('*')
@@ -213,6 +215,7 @@ export async function getUserTier(userId: string): Promise<{
 
     if (configError || !configData) {
         // 配置不存在，返回标准版默认配置
+        console.warn(`[getUserTier] 未找到 tier_code=${tierCode} 的配置，使用默认 standard 配置`);
         const defaultConfig: QuotaConfig = {
             id: '',
             tier_code: 'standard',
@@ -242,9 +245,24 @@ export async function getUserTier(userId: string): Promise<{
         };
     }
 
+    // 配置存在，进行一些安全检查和自动调整
+    const config = configData as QuotaConfig;
+
+    // 自动调整：pro用户的并发翻译任务数最少为2
+    // 解决历史配置中pro用户并发任务数过低的问题
+    if (tierCode === 'pro' && config.translate_max_concurrent_tasks < 2) {
+        console.log(`[getUserTier] 调整 pro 用户并发任务数: ${config.translate_max_concurrent_tasks} -> 2`);
+        config.translate_max_concurrent_tasks = 2;
+    }
+
+    // standard用户的并发任务数调整为2（最低要求）
+    if (tierCode === 'standard' && config.translate_max_concurrent_tasks < 2) {
+        config.translate_max_concurrent_tasks = 2;
+    }
+
     return {
         tier: tierData,
-        config: configData as QuotaConfig,
+        config,
     };
 }
 

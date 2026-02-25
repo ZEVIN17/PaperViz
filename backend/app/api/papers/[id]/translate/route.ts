@@ -81,7 +81,12 @@ export async function POST(
         const quotaInfo = await getUserQuotaInfo(userId);
         const { config, remaining, isOverCostCeil } = quotaInfo;
 
+        // 添加日志排查402错误
+        console.log(`[translate] 用户 ${userId.substring(0, 8)} 额度检查: tier=${config.tier_code}, isOverCostCeil=${isOverCostCeil}, cost=${quotaInfo.usage.cost_total_monthly}, costCeil=${config.cost_ceil_monthly}`);
+        console.log(`[translate] 翻译额度: translatePapers=${remaining.translatePapers}/${config.translate_max_papers_monthly}, translatePages=${remaining.translatePages}/${config.translate_max_pages_monthly}, running=${quotaInfo.usage.translate_running_tasks}/${config.translate_max_concurrent_tasks}`);
+
         if (isOverCostCeil) {
+            console.log(`[translate] 拦截原因: 成本达上限`);
             return NextResponse.json(
                 {
                     success: false,
@@ -99,7 +104,32 @@ export async function POST(
             .eq('paper_id', paperId)
             .single();
 
-        // 获取论文页从数（ paper_translations 或估算）
+        // ----------------------------------------------------
+        // 先检查是否已有翻译记录，如果有且有效，则直接返回（不需要校验翻译额度）
+        // ----------------------------------------------------
+        // 只有当状态完成且模式匹配时，才直接返回结果
+        if (existing?.status === 'completed' && existing.translation_mode === mode) {
+            return NextResponse.json({
+                success: true,
+                message: '翻译已完成',
+                status: 'completed',
+            }, { headers: corsHeaders });
+        }
+
+        // 如果正在进行中，且模式匹配，则返回进度
+        if (existing?.status && ['queued', 'downloading', 'translating', 'uploading'].includes(existing.status)) {
+            // 如果请求模式与正在进行的模式匹配，不扣费直接返回状态
+            if (existing.translation_mode === mode) {
+                return NextResponse.json({
+                    success: true,
+                    message: '翻译正在进行中',
+                    status: existing.status,
+                    task_id: existing.celery_task_id,
+                }, { headers: corsHeaders });
+            }
+        }
+
+        // 获取论文页数（ paper_translations 或估算）
         let pageCount = 30; // 默认估算
         if (existing?.progress_total) {
             pageCount = existing.progress_total;
@@ -107,6 +137,7 @@ export async function POST(
 
         // 额度校验：翻译论文篇数
         if (remaining.translatePapers !== -1 && remaining.translatePapers <= 0) {
+            console.log(`[translate] 拦截原因: 翻译论文篇数用尽 (used=${quotaInfo.usage.translate_papers_used}, max=${config.translate_max_papers_monthly})`);
             return NextResponse.json(
                 {
                     success: false,
@@ -125,6 +156,7 @@ export async function POST(
 
         // 额度校验：单篇论文页数
         if (config.translate_max_pages_per_paper !== -1 && pageCount > config.translate_max_pages_per_paper) {
+            console.log(`[translate] 拦截原因: 单篇论文页数超限 (pageCount=${pageCount}, max=${config.translate_max_pages_per_paper})`);
             return NextResponse.json(
                 {
                     success: false,
@@ -143,6 +175,7 @@ export async function POST(
 
         // 额度校验：当月翻译总页数
         if (remaining.translatePages !== -1 && pageCount > remaining.translatePages) {
+            console.log(`[translate] 拦截原因: 翻译页数不足 (pageCount=${pageCount}, remaining=${remaining.translatePages}, max=${config.translate_max_pages_monthly})`);
             return NextResponse.json(
                 {
                     success: false,
@@ -162,6 +195,7 @@ export async function POST(
         // 额度校验：并发任务数
         if (config.translate_max_concurrent_tasks !== -1 &&
             quotaInfo.usage.translate_running_tasks >= config.translate_max_concurrent_tasks) {
+            console.log(`[translate] 拦截原因: 并发任务满 (running=${quotaInfo.usage.translate_running_tasks}, max=${config.translate_max_concurrent_tasks})`);
             return NextResponse.json(
                 {
                     success: false,
@@ -181,32 +215,6 @@ export async function POST(
         // 获取用户层级对应的翻译队列
         const queueName = getTranslationQueue(config.tier_code);
         console.log(`[translate] 用户 ${userId.substring(0, 8)} 使用队列: ${queueName}`);
-
-
-
-        // 只有当状态完成且模式匹配时，才直接返回结果
-        if (existing?.status === 'completed' && existing.translation_mode === mode) {
-            return NextResponse.json({
-                success: true,
-                message: '翻译已完成',
-                status: 'completed',
-            }, { headers: corsHeaders });
-        }
-
-        // 如果正在进行中，且模式匹配，则返回进度
-        if (existing?.status && ['queued', 'downloading', 'translating', 'uploading'].includes(existing.status)) {
-            // 如果模式不匹配，但正在进行中... 这是一个棘手的情况。
-            // 简单起见，如果请求模式与正在进行的模式不同，我们可以报错或者取消旧的。
-            // 这里假设用户不会频繁切换模式，如果模式不同，允许覆盖（即继续往下执行，触发新任务）
-            if (existing.translation_mode === mode) {
-                return NextResponse.json({
-                    success: true,
-                    message: '翻译正在进行中',
-                    status: existing.status,
-                    task_id: existing.celery_task_id,
-                }, { headers: corsHeaders });
-            }
-        }
 
         // 调用 Python 翻译编排服务
         try {
