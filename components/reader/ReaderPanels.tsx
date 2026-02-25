@@ -1068,10 +1068,15 @@ interface BilingualPanelProps extends PanelProps {
     onPageChange?: (pageNumber: number) => void;
     syncedPage?: number;
     userId?: string;
+    paperData?: {
+        translated_pdf_url?: string | null;
+        immersive_pdf_url?: string | null;
+        translate_status?: string;
+    };
 }
 
 
-export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFullscreen, isFullscreen, onPageChange, syncedPage, userId }) => {
+export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFullscreen, isFullscreen, onPageChange, syncedPage, userId, paperData }) => {
     const { paperId } = useParams<{ paperId: string }>();
     const { showQuotaExhausted } = useQuotaModal();
     const [status, setStatus] = useState<TranslationStatus>('not_found');
@@ -1089,6 +1094,16 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
 
     const isTranslatingRef = useRef(false);
     const [isCancelling, setIsCancelling] = useState(false);
+    const [translatedPdfUrl, setTranslatedPdfUrl] = useState('');
+
+    // 从 paperData 初始化翻译 PDF URL，避免等待 API 轮询
+    useEffect(() => {
+        if (paperData?.translated_pdf_url) {
+            setTranslatedPdfUrl(paperData.translated_pdf_url);
+        } else if (paperData?.immersive_pdf_url) {
+            setTranslatedPdfUrl(paperData.immersive_pdf_url);
+        }
+    }, [paperData]);
 
     // Quote rotation logic moved to TypewriterText component
 
@@ -1181,7 +1196,7 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
 
     const startPolling = useCallback(() => {
         stopPolling();
-        pollTimerRef.current = setInterval(checkStatus, 3000);
+        pollTimerRef.current = setInterval(checkStatus, 1000); // 减少轮询间隔到1秒
     }, [checkStatus, stopPolling]);
 
     useEffect(() => {

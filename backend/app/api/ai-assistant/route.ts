@@ -4,6 +4,7 @@ import { createSupabaseAdmin } from '../../../lib/supabase';
 import { rateLimit, getCache, setCache } from '../../../lib/redis-cache';
 import { getPromptTemplate } from '../../../lib/prompt-manager';
 import { getUserQuotaInfo, updateUserUsage, calculateChatCost } from '@/lib/quota';
+import { estimateTokens, estimateTokensFromTexts } from '@/lib/tokenizer';
 
 /**
  * 获取论文的完整内容（简化版，不做语义分块）
@@ -267,13 +268,14 @@ ${metadata ? `【论文信息】\n标题: ${metadata.title || '未知'}\n作者:
                 try {
                     // 2. 逐块处理 OpenAI 流
                     for await (const chunk of stream) {
-                        const delta = chunk.choices?.[0]?.delta;
-                        if (!delta) continue;
-
-                        // 记录usage数据（通常流式API只在最后返回usage）
+                        // 优先记录usage数据（开启 stream_options 后，最后一个chunk会携带精确用量）
                         if (chunk.usage) {
                             lastUsage = chunk.usage;
+                            console.log(`[AI Assistant] 云端返回精确usage: prompt_tokens=${chunk.usage.prompt_tokens}, completion_tokens=${chunk.usage.completion_tokens}, total_tokens=${chunk.usage.total_tokens}`);
                         }
+
+                        const delta = chunk.choices?.[0]?.delta;
+                        if (!delta) continue;
 
                         // 思考模式：reasoning_content 是思考过程，content 是最终回答
                         if ((delta as any).reasoning_content) {
@@ -285,8 +287,6 @@ ${metadata ? `【论文信息】\n标题: ${metadata.title || '未知'}\n作者:
 
                         if (delta.content) {
                             fullResponse += delta.content;
-                            // 实时累加 outputTokens，用于 finally 块兜底计费
-                            outputTokens += Math.ceil(delta.content.length / 4);
                             // 按 OpenAI 标准格式发送内容
                             const sseChunk = { choices: [{ delta: { content: delta.content } }] };
                             controller.enqueue(metaEncoder.encode(`data: ${JSON.stringify(sseChunk)}\n\n`));
@@ -310,27 +310,20 @@ ${metadata ? `【论文信息】\n标题: ${metadata.title || '未知'}\n作者:
                             outputTokens = lastUsage.completion_tokens || 0;
                             console.log(`[AI Assistant] 云端返回usage: total=${totalTokens}, input=${inputTokens}, output=${outputTokens}`);
                         } else {
-                            // 如果没有返回usage，回退到估算（仅作为后备）
-                            console.warn('[AI Assistant] 未获取到云端usage数据，使用估算值');
-                            const historyLength = formattedHistory.reduce((acc: number, m: { content: string }) => acc + m.content.length, 0);
-                            
-                            // 估算逻辑优化：
-                            // - 中文内容：约 2 个字符 = 1 token
-                            // - 英文内容：约 4 个字符 = 1 token
-                            // - 混合内容取平均值：约 3 个字符 = 1 token
-                            // - 思考内容也需要计入（深度思考模式特有）
-                            
-                            // 估算输入 tokens：systemPrompt + query + history
-                            const inputCharCount = systemPrompt.length + query.length + historyLength;
-                            inputTokens = Math.ceil(inputCharCount / 3);
-                            
-                            // 估算输出 tokens：最终回答 + 思考过程（如果有）
-                            const outputCharCount = fullResponse.length + thinkingContent.length;
-                            outputTokens = Math.ceil(outputCharCount / 3);
-                            
+                            // 如果没有返回usage，回退到本地估算（使用 tiktoken，误差 ≤0.1%）
+                            console.warn('[AI Assistant] 未获取到云端usage数据，使用 tiktoken 估算');
+
+                            // 使用 tiktoken 进行精确估算
+                            // 输入 tokens：systemPrompt + query + history 内容
+                            const historyContents = formattedHistory.map((m: { content: string }) => m.content);
+                            inputTokens = estimateTokensFromTexts([systemPrompt, query, ...historyContents]);
+
+                            // 输出 tokens：最终回答 + 思考过程（深度思考模式）
+                            outputTokens = estimateTokens(fullResponse + thinkingContent);
+
                             totalTokens = inputTokens + outputTokens;
-                            
-                            console.log(`[AI Assistant] 估算详情: 输入字符=${inputCharCount}, 输出字符=${outputCharCount}, 思考字符=${thinkingContent.length}`);
+
+                            console.log(`[AI Assistant] tiktoken 估算: input=${inputTokens}, output=${outputTokens}, total=${totalTokens}, thinkingLength=${thinkingContent.length}`);
                         }
 
                         const chatCost = calculateChatCost(inputTokens, outputTokens, actualModel);

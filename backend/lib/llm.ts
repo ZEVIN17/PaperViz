@@ -68,6 +68,8 @@ export async function callFastModel(
             temperature,
             stream
         };
+        // 开启 stream_options 以在流式响应最后一个chunk中获取精确token用量
+        if (stream) req.stream_options = { include_usage: true };
         if (jsonOutput) req.response_format = { type: "json_object" };
 
         const response: any = await getOpenAI().chat.completions.create(req);
@@ -115,6 +117,8 @@ export async function callThinkingModel(
             stream,
             extra_body: { enable_thinking: true }
         };
+        // 开启 stream_options 以在流式响应最后一个chunk中获取精确token用量
+        if (stream) req.stream_options = { include_usage: true };
 
         const response: any = await getOpenAI().chat.completions.create(req);
         if (stream) return response;
