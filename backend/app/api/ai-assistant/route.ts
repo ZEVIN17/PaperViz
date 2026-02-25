@@ -249,6 +249,12 @@ ${metadata ? `【论文信息】\n标题: ${metadata.title || '未知'}\n作者:
 
         // 将 OpenAI SDK AsyncIterable 流转换为标准 ReadableStream (SSE 格式)
         let fullResponse = '';
+        // 在 try 外部声明 token 追踪变量，用于 finally 块兜底计费
+        let inputTokens = 0;
+        let outputTokens = 0;
+        let actualModel = isThinkingMode ? 'qwen3.5-plus' : 'qwen-flash';
+        let hasBilled = false; // 标记是否已经计费
+
         const readableStream = new ReadableStream({
             async start(controller) {
                 // 1. 先发送元数据事件
@@ -276,6 +282,8 @@ ${metadata ? `【论文信息】\n标题: ${metadata.title || '未知'}\n作者:
 
                         if (delta.content) {
                             fullResponse += delta.content;
+                            // 实时累加 outputTokens，用于 finally 块兜底计费
+                            outputTokens += Math.ceil(delta.content.length / 4);
                             // 按 OpenAI 标准格式发送内容
                             const sseChunk = { choices: [{ delta: { content: delta.content } }] };
                             controller.enqueue(metaEncoder.encode(`data: ${JSON.stringify(sseChunk)}\n\n`));
@@ -290,10 +298,7 @@ ${metadata ? `【论文信息】\n标题: ${metadata.title || '未知'}\n作者:
                         const quotaInfo = await getUserQuotaInfo(userId);
 
                         // 优先使用云端API返回的真实usage数据
-                        const actualModel = isThinkingMode ? 'qwen3.5-plus' : 'qwen-flash';
                         let totalTokens = 0;
-                        let inputTokens = 0;
-                        let outputTokens = 0;
 
                         if (lastUsage) {
                             // 使用云端API返回的真实数据
@@ -305,7 +310,8 @@ ${metadata ? `【论文信息】\n标题: ${metadata.title || '未知'}\n作者:
                             // 如果没有返回usage，回退到估算（仅作为后备）
                             console.warn('[AI Assistant] 未获取到云端usage数据，使用估算值');
                             const historyLength = formattedHistory.reduce((acc: number, m: { content: string }) => acc + m.content.length, 0);
-                            outputTokens = Math.ceil(fullResponse.length / 4);
+                            // 使用实时累加的 outputTokens，如果为空则估算
+                            outputTokens = outputTokens > 0 ? outputTokens : Math.ceil(fullResponse.length / 4);
                             inputTokens = Math.ceil((systemPrompt.length + query.length + historyLength) / 4);
                             totalTokens = inputTokens + outputTokens;
                         }
@@ -318,6 +324,9 @@ ${metadata ? `【论文信息】\n标题: ${metadata.title || '未知'}\n作者:
                             chat_tokens_used: newChatTokensUsed,
                             cost_total_monthly: newCostTotal
                         });
+
+                        // 标记已计费，避免 finally 块重复计费
+                        hasBilled = true;
 
                         console.log(`[AI Assistant] 用户 ${userId.substring(0, 8)} 消耗 ${outputTokens} 输出 tokens，成本 ${chatCost.toFixed(4)} 元`);
 
@@ -355,6 +364,24 @@ ${metadata ? `【论文信息】\n标题: ${metadata.title || '未知'}\n作者:
                 } catch (err) {
                     console.error('[AI Stream] Error during streaming:', err);
                 } finally {
+                    // 兜底计费逻辑：即使前端断开连接，也要在后台扣除费用
+                    // 只有在产生了输出且尚未计费的情况下才执行
+                    if (!hasBilled && outputTokens > 0) {
+                        try {
+                            const quotaInfo = await getUserQuotaInfo(userId);
+                            const totalTokens = inputTokens + outputTokens;
+                            const chatCost = calculateChatCost(inputTokens, outputTokens, actualModel);
+
+                            await updateUserUsage(userId, {
+                                chat_tokens_used: Number(quotaInfo.usage.chat_tokens_used) + totalTokens,
+                                cost_total_monthly: Number(quotaInfo.usage.cost_total_monthly) + chatCost
+                            });
+
+                            console.log(`[AI Assistant] 兜底计费：用户 ${userId.substring(0, 8)} 消耗 ${outputTokens} 输出 tokens，成本 ${chatCost.toFixed(4)} 元（前端可能已断开）`);
+                        } catch (fallbackErr) {
+                            console.error('[AI Assistant] 兜底计费失败:', fallbackErr);
+                        }
+                    }
                     controller.close();
                 }
             }

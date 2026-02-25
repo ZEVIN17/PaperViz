@@ -16,9 +16,9 @@ import { getUserQuotaInfo } from '@/lib/quota';
  */
 function formatStorageSize(mb: number): string {
     if (mb < 1024) {
-        return `${mb.toFixed(1)} MB`;
+        return `${mb.toFixed(0)} MB`;
     }
-    return `${(mb / 1024).toFixed(2)} GB`;
+    return `${(mb / 1024).toFixed(0)} GB`;
 }
 
 /**
@@ -26,8 +26,8 @@ function formatStorageSize(mb: number): string {
  */
 function formatTokens(tokens: number): string {
     if (tokens < 1000) return tokens.toString();
-    if (tokens < 1000000) return `${(tokens / 1000).toFixed(1)}K`;
-    return `${(tokens / 1000000).toFixed(1)}M`;
+    if (tokens < 1000000) return `${(tokens / 1000).toFixed(0)}K`;
+    return `${(tokens / 1000000).toFixed(0)}M`;
 }
 
 /**
@@ -42,18 +42,18 @@ function convertTokensToChatRounds(tokens: number): number {
 export async function GET(request: NextRequest) {
     try {
         const userId = request.headers.get('x-user-id');
-        
+
         if (!userId) {
             return NextResponse.json(
                 { success: false, error: '未授权访问' },
                 { status: 401 }
             );
         }
-        
+
         const { config, usage, remaining, isOverCostCeil, isOverCostAlert } = await getUserQuotaInfo(userId);
-        
+
         console.log('[quota/usage] 返回数据 - chat_tokens_used:', usage.chat_tokens_used, 'cost_total_monthly:', usage.cost_total_monthly);
-        
+
         // 构建前端展示所需的额度数据
         const responseData = {
             success: true,
@@ -63,14 +63,14 @@ export async function GET(request: NextRequest) {
                     used: Number(usage.storage_used_mb),
                     usedFormatted: formatStorageSize(Number(usage.storage_used_mb)),
                     total: config.storage_max_capacity_mb,
-                    totalFormatted: config.storage_max_capacity_mb === -1 
-                        ? '无限制' 
+                    totalFormatted: config.storage_max_capacity_mb === -1
+                        ? '无限制'
                         : formatStorageSize(config.storage_max_capacity_mb),
-                    remaining: remaining.storage === -1 
-                        ? '无限制' 
+                    remaining: remaining.storage === -1
+                        ? '无限制'
                         : formatStorageSize(remaining.storage),
-                    percentage: config.storage_max_capacity_mb === -1 
-                        ? 0 
+                    percentage: config.storage_max_capacity_mb === -1
+                        ? 0
                         : Math.round((Number(usage.storage_used_mb) / config.storage_max_capacity_mb) * 100),
                     isUnlimited: config.storage_max_capacity_mb === -1,
                 },
@@ -78,16 +78,16 @@ export async function GET(request: NextRequest) {
                 translate: {
                     papersUsed: usage.translate_papers_used,
                     papersTotal: config.translate_max_papers_monthly,
-                    papersRemaining: remaining.translatePapers === -1 
-                        ? '无限制' 
+                    papersRemaining: remaining.translatePapers === -1
+                        ? '无限制'
                         : remaining.translatePapers.toString(),
                     pagesUsed: usage.translate_pages_used,
                     pagesTotal: config.translate_max_pages_monthly,
-                    pagesRemaining: remaining.translatePages === -1 
-                        ? '无限制' 
+                    pagesRemaining: remaining.translatePages === -1
+                        ? '无限制'
                         : remaining.translatePages.toString(),
-                    percentage: config.translate_max_pages_monthly === -1 
-                        ? 0 
+                    percentage: config.translate_max_pages_monthly === -1
+                        ? 0
                         : Math.round((usage.translate_pages_used / config.translate_max_pages_monthly) * 100),
                     isUnlimited: config.translate_max_pages_monthly === -1,
                 },
@@ -96,22 +96,22 @@ export async function GET(request: NextRequest) {
                     tokensUsed: Number(usage.chat_tokens_used),
                     tokensUsedFormatted: formatTokens(Number(usage.chat_tokens_used)),
                     tokensTotal: config.chat_max_tokens_monthly,
-                    tokensTotalFormatted: config.chat_max_tokens_monthly === -1 
-                        ? '无限制' 
+                    tokensTotalFormatted: config.chat_max_tokens_monthly === -1
+                        ? '无限制'
                         : formatTokens(Number(config.chat_max_tokens_monthly)),
-                    tokensRemaining: remaining.chatTokens === -1 
-                        ? '无限制' 
+                    tokensRemaining: remaining.chatTokens === -1
+                        ? '无限制'
                         : formatTokens(remaining.chatTokens),
-                    percentage: config.chat_max_tokens_monthly === -1 
-                        ? 0 
+                    percentage: config.chat_max_tokens_monthly === -1
+                        ? 0
                         : Math.round((Number(usage.chat_tokens_used) / Number(config.chat_max_tokens_monthly)) * 100),
                     isUnlimited: config.chat_max_tokens_monthly === -1,
                     // 额外信息：约可对话轮数
-                    estimatedChats: config.chat_max_tokens_monthly === -1 
-                        ? '无限制' 
+                    estimatedChats: config.chat_max_tokens_monthly === -1
+                        ? '无限制'
                         : convertTokensToChatRounds(Number(usage.chat_tokens_used)).toString(),
-                    estimatedChatsRemaining: remaining.chatTokens === -1 
-                        ? '无限制' 
+                    estimatedChatsRemaining: remaining.chatTokens === -1
+                        ? '无限制'
                         : convertTokensToChatRounds(remaining.chatTokens).toString(),
                 },
                 // 成本状态
@@ -129,7 +129,7 @@ export async function GET(request: NextRequest) {
                 },
             },
         };
-        
+
         return NextResponse.json(responseData);
     } catch (error) {
         console.error('[api/user/quota/usage] 获取额度使用量失败:', error);

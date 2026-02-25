@@ -25,9 +25,10 @@ export async function POST(request: NextRequest) {
     try {
         // 验证回调密钥
         const authHeader = request.headers.get('Authorization');
-        if (CALLBACK_SECRET && authHeader !== `Bearer ${CALLBACK_SECRET}`) {
+        // Fail-Secure: 如果环境变量未配置或密钥不匹配，直接拒绝请求
+        if (!CALLBACK_SECRET || authHeader !== `Bearer ${CALLBACK_SECRET}`) {
             return NextResponse.json(
-                { error: '未授权的请求' },
+                { error: '未授权的请求或服务器配置错误' },
                 { status: 401 }
             );
         }

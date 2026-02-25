@@ -17,6 +17,7 @@ import { createR2Client, generateFileKey, deleteFile } from '@/lib/r2';
 import { PutObjectCommand } from '@aws-sdk/client-s3';
 import { getUserId } from '@/lib/auth';
 import { getUserQuotaInfo, updateUserUsage } from '@/lib/quota';
+import { fileTypeFromBuffer } from 'file-type';
 
 // 最大文件大小：50MB
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
@@ -132,6 +133,18 @@ export async function POST(request: NextRequest) {
         // 读取文件内容为 Buffer
         const fileBuffer = Buffer.from(await file.arrayBuffer());
 
+        // 文件魔数校验：防止攻击者篡改 Content-Type 上传恶意文件
+        const typeInfo = await fileTypeFromBuffer(fileBuffer);
+        if (!typeInfo || typeInfo.mime !== 'application/pdf') {
+            return NextResponse.json(
+                { error: '文件签名校验失败：仅支持真实的不可伪造的 PDF 文件' },
+                { status: 400 }
+            );
+        }
+
+        // 强制将文件扩展名改为 .pdf，防止通过修改后缀名绕过检测
+        const safeFileKey = fileKey + '.pdf';
+
         // 服务端上传到 R2
         const r2Client = createR2Client();
         const bucketName = process.env.R2_BUCKET_NAME;
@@ -139,15 +152,15 @@ export async function POST(request: NextRequest) {
 
         await r2Client.send(new PutObjectCommand({
             Bucket: bucketName,
-            Key: fileKey,
+            Key: safeFileKey,
             Body: fileBuffer,
             ContentType: 'application/pdf',
         }));
 
         // 构建公共访问 URL
         const publicUrl = publicUrlBase
-            ? `${publicUrlBase}/${fileKey}`
-            : `https://${bucketName}.${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com/${fileKey}`;
+            ? `${publicUrlBase}/${safeFileKey}`
+            : `https://${bucketName}.${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com/${safeFileKey}`;
 
         // 验证 projectId 是否为合法 UUID
         const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -172,8 +185,8 @@ export async function POST(request: NextRequest) {
             console.error('数据库错误:', dbError);
             // 回滚：删除已上传到 R2 的文件，避免孤儿文件
             try {
-                await deleteFile(fileKey);
-                console.log('回滚：已删除 R2 文件', fileKey);
+                await deleteFile(safeFileKey);
+                console.log('回滚：已删除 R2 文件', safeFileKey);
             } catch (rollbackErr) {
                 console.error('回滚删除 R2 文件失败:', rollbackErr);
             }

@@ -64,7 +64,6 @@ export const PricingCard: React.FC<PricingCardProps> = ({
                     ) : (
                         <div className={`flex items-center gap-2 ${compact ? 'mt-1' : 'mt-2'}`}>
                             <span className={`font-display font-bold text-[#a0522d] tracking-tight ${compact ? 'text-lg' : 'text-xl'}`}>Beta</span>
-                            <span className="text-[#a0522d]/80 font-sans text-xs">内测期</span>
                         </div>
                     )}
                 </div>
@@ -146,7 +145,6 @@ export const PricingCard: React.FC<PricingCardProps> = ({
                     ) : (
                         <div className={`flex items-end justify-center gap-1 ${compact ? 'mb-4' : 'mb-6'}`}>
                             <span className={`font-display font-bold text-[#a0522d] tracking-tight ${compact ? 'text-2xl' : 'text-4xl'}`}>Beta</span>
-                            <span className={`text-[#a0522d]/80 font-display mb-1 ${compact ? 'text-xs' : 'text-sm'}`}>内测中</span>
                         </div>
                     )}
 

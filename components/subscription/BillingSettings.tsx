@@ -35,14 +35,14 @@ export const BillingSettings: React.FC = () => {
         let isMounted = true;
         setLoading(true);
         fetchUsage();
-        
+
         // 每 30 秒自动刷新用量数据，确保及时反映 AI 对话等操作的消耗
         const intervalId = setInterval(() => {
             if (isMounted) {
                 fetchUsage();
             }
         }, 30000);
-        
+
         return () => {
             isMounted = false;
             clearInterval(intervalId);
@@ -76,7 +76,12 @@ export const BillingSettings: React.FC = () => {
                     horizontal={true}
                     compact={true}
                     highlight={true}
-                    title={quotaUsage.tier.name === '内部使用版' ? 'Ultimate' : quotaUsage.tier.name}
+                    title={
+                        quotaUsage.tier.name === '内部使用版' ? 'Ultimate' :
+                            quotaUsage.tier.name === '专业版' ? '专业版 Pro' :
+                                quotaUsage.tier.name === '科研版' ? '科研版 Ultra' :
+                                    quotaUsage.tier.name
+                    }
                     description=""
                     buttonText="当前生效中"
                     buttonVariant="outline"
@@ -99,7 +104,7 @@ export const BillingSettings: React.FC = () => {
             <div className="w-full mb-8">
                 <div className="flex justify-between items-center mb-4">
                     <label className="block text-sm font-bold text-gray-700 font-sans uppercase tracking-widest px-1">各项权益使用量</label>
-                    <button 
+                    <button
                         onClick={handleRefresh}
                         disabled={loading}
                         className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 transition-colors disabled:opacity-50"
@@ -139,46 +144,85 @@ export const BillingSettings: React.FC = () => {
                 </div>
             </div>
 
-            {/* 底部：剩余升级方案展示（垂直布局） */}
-            <div className="border-t border-gray-100 pt-8 w-full">
-                <label className="block text-sm font-bold text-gray-700 mb-4 font-sans uppercase tracking-widest px-1">探索更多科研能力</label>
-                <div className="flex flex-col gap-6 w-full">
-                    <div className="w-full">
-                        <PricingCard
-                            horizontal={true}
-                            compact={false}
-                            highlight={false}
-                            title="专业版 Pro"
-                            description="适合高频科研主力用户"
-                            buttonText="敬请期待"
-                            buttonVariant="disabled"
-                            features={[
-                                { text: '项目数与论文数无限制' },
-                                { text: '1GB 专属云空间', subtext: '单文档最高 50MB' },
-                                { text: '25 篇/月 全文精翻额度', subtext: '单篇最高 30 页' },
-                                { text: '每月 150 万 Tokens AI 对话' }
-                            ]}
-                        />
-                    </div>
-                    <div className="w-full">
-                        <PricingCard
-                            horizontal={true}
-                            compact={false}
-                            highlight={false}
-                            title="科研版 Ultra"
-                            description="为深度科研与重度需求打造"
-                            buttonText="敬请期待"
-                            buttonVariant="disabled"
-                            features={[
-                                { text: '项目数与论文数无限制' },
-                                { text: '10GB 专属云空间', subtext: '单文档最高 100MB' },
-                                { text: '50 篇/月 全文精翻额度', subtext: '单篇最高 50 页' },
-                                { text: '每月 200 万 Tokens AI 对话' }
-                            ]}
-                        />
+            {/* 底部：剩余升级方案展示及专属页面文案 */}
+            {quotaUsage.tier.code !== 'ultimate' && (
+                <div className="border-t border-gray-100 pt-8 w-full">
+                    <label className="block text-sm font-bold text-gray-700 mb-4 font-sans uppercase tracking-widest px-1">
+                        {quotaUsage.tier.code === 'ultra' ? '您的科研能力已达顶配' : '探索更多科研能力'}
+                    </label>
+                    <div className="flex flex-col gap-6 w-full">
+
+                        {/* 仅标准版显示 Pro */}
+                        {quotaUsage.tier.code === 'standard' && (
+                            <div className="w-full">
+                                <PricingCard
+                                    horizontal={true}
+                                    compact={false}
+                                    highlight={false}
+                                    title="专业版 Pro"
+                                    description="适合高频科研主力用户"
+                                    buttonText="敬请期待"
+                                    buttonVariant="disabled"
+                                    features={[
+                                        { text: '项目数与论文数无限制' },
+                                        { text: '1GB 专属云空间' },
+                                        { text: '25 篇/月 全文精翻额度' },
+                                        { text: '每月 150M Tokens AI 对话' }
+                                    ]}
+                                />
+                            </div>
+                        )}
+
+                        {/* 标准版和 Pro 版都显示 Ultra */}
+                        {(quotaUsage.tier.code === 'standard' || quotaUsage.tier.code === 'pro') && (
+                            <div className="w-full">
+                                <PricingCard
+                                    horizontal={true}
+                                    compact={false}
+                                    highlight={false}
+                                    title="科研版 Ultra"
+                                    description="为深度科研与重度需求打造"
+                                    buttonText="敬请期待"
+                                    buttonVariant="disabled"
+                                    features={[
+                                        { text: '项目数与论文数无限制' },
+                                        { text: '10GB 专属云空间' },
+                                        { text: '50 篇/月 全文精翻额度' },
+                                        { text: '每月 200M Tokens AI 对话' }
+                                    ]}
+                                />
+                            </div>
+                        )}
+
+                        {/* Ultra 版展示已满配置声明 */}
+                        {quotaUsage.tier.code === 'ultra' && (
+                            <div className="w-full p-8 text-center bg-gray-50/50 rounded-2xl border border-gray-100 text-gray-500 font-sans">
+                                感谢您的认同，您目前已经是系统内最高级别的 Ultra 方案！
+                            </div>
+                        )}
                     </div>
                 </div>
-            </div>
+            )}
+
+            {/* Ultimate 专属底部签语 */}
+            {quotaUsage.tier.code === 'ultimate' && (
+                <div className="border-t border-gray-100 pt-12 pb-6 w-full flex flex-col items-center justify-center gap-3">
+                    <span
+                        className="text-[#a0522d] text-2xl md:text-3xl opacity-90 text-center leading-relaxed"
+                        style={{ fontFamily: "'Snell Roundhand', 'Apple Chancery', 'Brush Script MT', 'Lucida Handwriting', cursive", fontStyle: 'italic' }}
+                    >
+                        感谢你的支持与陪伴，让我们未来越来越好！
+                    </span>
+                    <span
+                        className="text-[#a0522d] text-xl md:text-2xl mt-2"
+                        style={{ fontFamily: "'Snell Roundhand', 'Apple Chancery', 'Brush Script MT', 'Lucida Handwriting', cursive", fontStyle: 'italic' }}
+                    >
+                        ———— Zevin
+                    </span>
+                </div>
+            )}
         </div>
     );
 };
+
+export default BillingSettings;

@@ -116,9 +116,10 @@ export async function POST(
         // 验证回调密钥（与 OCR 回调相同的安全机制）
         const callbackSecret = process.env.OCR_CALLBACK_SECRET;
         const authHeader = request.headers.get('Authorization');
-        if (callbackSecret && authHeader !== `Bearer ${callbackSecret}`) {
+        // Fail-Secure: 如果环境变量未配置或密钥不匹配，直接拒绝请求
+        if (!callbackSecret || authHeader !== `Bearer ${callbackSecret}`) {
             return NextResponse.json(
-                { error: '未授权的请求' },
+                { error: '未授权的请求或服务器配置错误' },
                 { status: 401 }
             );
         }
