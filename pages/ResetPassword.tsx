@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { Logo } from '../components/Logo';
 import { supabase } from '../lib/supabase';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 
 const ResetPassword: React.FC = () => {
   const navigate = useNavigate();
@@ -12,6 +14,11 @@ const ResetPassword: React.FC = () => {
   const [success, setSuccess] = useState('');
   const [showPassword, setShowPassword] = useState(false);  // 显示/隐藏密码
   const [step, setStep] = useState<'email' | 'sent'>('email');  // 当前步骤
+
+  // Modal 状态
+  const [showModal, setShowModal] = useState(false);
+  const [modalContent, setModalContent] = useState('');
+  const [modalTitle, setModalTitle] = useState('');
 
   // 表单状态
   const [email, setEmail] = useState('');
@@ -55,6 +62,24 @@ const ResetPassword: React.FC = () => {
       setError(err.message || '发送失败，请重试');
     } finally {
       setLoading(false);
+    }
+  };
+
+  /**
+   * 打开协议弹窗
+   */
+  const openModal = async (e: React.MouseEvent, title: string, url: string) => {
+    e.preventDefault();
+    setModalTitle(title);
+    setModalContent('加载中...');
+    setShowModal(true);
+    try {
+      const res = await fetch(`${url}?t=${new Date().getTime()}`);
+      if (!res.ok) throw new Error('网络响应异常');
+      const text = await res.text();
+      setModalContent(text);
+    } catch (err) {
+      setModalContent('无法加载内容，请稍后重试。');
     }
   };
 
@@ -145,11 +170,33 @@ const ResetPassword: React.FC = () => {
 
       <footer className="relative z-10 py-6 text-center">
         <div className="flex justify-center gap-6 opacity-60 font-sans text-xs">
-          <a href="#" className="hover:underline">隐私政策</a>
+          <a href="#" onClick={(e) => openModal(e, '隐私政策', '/docs/隐私政策.md')} className="hover:underline">隐私政策</a>
           <span>•</span>
-          <a href="#" className="hover:underline">服务条款</a>
+          <a href="#" onClick={(e) => openModal(e, '【PaperViz】产品合规法律声明与开源知识产权公告', '/docs/PaperViz 产品合规法律声明与开源知识产权公告.md')} className="hover:underline">服务条款</a>
         </div>
       </footer>
+
+      {showModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-ink/40 backdrop-blur-sm">
+          <div className="bg-paper w-full max-w-4xl max-h-[85vh] rounded-[2rem] shadow-2xl flex flex-col overflow-hidden animate-fade-in border border-primary/20">
+            <div className="flex items-center justify-between px-8 py-5 border-b border-primary/10 bg-primary/5">
+              <h3 className="text-xl font-bold text-ink tracking-tight font-display">{modalTitle}</h3>
+              <button
+                type="button"
+                onClick={() => setShowModal(false)}
+                className="w-8 h-8 rounded-full bg-primary/5 hover:bg-primary/10 text-primary flex items-center justify-center transition-all duration-200"
+              >
+                <Icon name="close" className="text-xl" />
+              </button>
+            </div>
+            <div className="p-8 overflow-y-auto prose prose-sm md:prose-base max-w-none text-ink/80" style={{ maxWidth: '100%' }}>
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                {modalContent}
+              </ReactMarkdown>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

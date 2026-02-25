@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { Logo } from '../components/Logo';
 import { supabase } from '../lib/supabase';
-
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 /**
  * 教育邮箱验证函数
  * 只允许 .edu 或 .edu.cn 结尾的邮箱
@@ -21,6 +22,12 @@ const Register: React.FC = () => {
   const [success, setSuccess] = useState('');
   const [step, setStep] = useState<'register' | 'verify'>('register');
   const [showPassword, setShowPassword] = useState(false);  // 显示/隐藏密码
+
+  // Modal 状态
+  const [showModal, setShowModal] = useState(false);
+  const [modalContent, setModalContent] = useState('');
+  const [modalTitle, setModalTitle] = useState('');
+
 
   // 表单状态
   const [formData, setFormData] = useState({
@@ -144,6 +151,24 @@ const Register: React.FC = () => {
     }
   };
 
+  /**
+   * 打开协议弹窗
+   */
+  const openModal = async (e: React.MouseEvent, title: string, url: string) => {
+    e.preventDefault();
+    setModalTitle(title);
+    setModalContent('加载中...');
+    setShowModal(true);
+    try {
+      const res = await fetch(`${url}?t=${new Date().getTime()}`);
+      if (!res.ok) throw new Error('网络响应异常');
+      const text = await res.text();
+      setModalContent(text);
+    } catch (err) {
+      setModalContent('无法加载内容，请稍后重试。');
+    }
+  };
+
   return (
     <div className="min-h-screen bg-background-light flex flex-col font-display text-ink relative overflow-hidden transition-colors duration-300">
       <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
@@ -253,18 +278,16 @@ const Register: React.FC = () => {
               <label htmlFor="agreedToTerms" className="text-xs text-ink/70 leading-relaxed">
                 我已阅读并同意
                 <a
-                  href="/docs/用户注册法律声明与前置合规告知书.md"
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  href="#"
+                  onClick={(e) => openModal(e, '用户注册法律声明与前置合规告知书', '/docs/用户注册法律声明与前置合规告知书.md')}
                   className="text-primary hover:underline mx-1"
                 >
                   《用户注册法律声明与前置合规告知书》
                 </a>
                 和
                 <a
-                  href="/docs/隐私政策.md"
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  href="#"
+                  onClick={(e) => openModal(e, '隐私政策', '/docs/隐私政策.md')}
                   className="text-primary hover:underline mx-1"
                 >
                   《隐私政策》
@@ -276,7 +299,7 @@ const Register: React.FC = () => {
               <button
                 type="button"
                 onClick={handleSendCode}
-                disabled={loading || (countdown > 0 && success)}
+                disabled={loading || (countdown > 0 && Boolean(success))}
                 className="w-full py-3 px-6 rounded-lg bg-primary text-white font-medium hover:bg-primary-dark transition-colors shadow-tactile active:shadow-tactile-pressed active:translate-y-[1px] disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {loading ? '发送中...' : countdown > 0 ? `${countdown}s 后可重发` : '同意并发送验证邮件'}
@@ -309,11 +332,33 @@ const Register: React.FC = () => {
 
       <footer className="relative z-10 py-6 text-center">
         <div className="flex justify-center gap-6 opacity-60 font-sans text-xs">
-          <a href="#" className="hover:underline">隐私政策</a>
+          <a href="#" onClick={(e) => openModal(e, '隐私政策', '/docs/隐私政策.md')} className="hover:underline">隐私政策</a>
           <span>•</span>
-          <a href="#" className="hover:underline">服务条款</a>
+          <a href="#" onClick={(e) => openModal(e, '【PaperViz】产品合规法律声明与开源知识产权公告', '/docs/PaperViz 产品合规法律声明与开源知识产权公告.md')} className="hover:underline">服务条款</a>
         </div>
       </footer>
+
+      {showModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-ink/40 backdrop-blur-sm">
+          <div className="bg-paper w-full max-w-4xl max-h-[85vh] rounded-[2rem] shadow-2xl flex flex-col overflow-hidden animate-fade-in border border-primary/20">
+            <div className="flex items-center justify-between px-8 py-5 border-b border-primary/10 bg-primary/5">
+              <h3 className="text-xl font-bold text-ink tracking-tight font-display">{modalTitle}</h3>
+              <button
+                type="button"
+                onClick={() => setShowModal(false)}
+                className="w-8 h-8 rounded-full bg-primary/5 hover:bg-primary/10 text-primary flex items-center justify-center transition-all duration-200"
+              >
+                <Icon name="close" className="text-xl" />
+              </button>
+            </div>
+            <div className="p-8 overflow-y-auto prose prose-sm md:prose-base max-w-none text-ink/80" style={{ maxWidth: '100%' }}>
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                {modalContent}
+              </ReactMarkdown>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
