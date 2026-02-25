@@ -756,3 +756,96 @@ export async function getEtlStatus(taskId: string): Promise<{ status: string; pr
     return response.json();
 }
 
+
+// ============================================
+// 用户反馈相关 API
+// ============================================
+
+/**
+ * 反馈类型定义
+ */
+export type FeedbackType = 'bug_report' | 'feature_request' | 'experience' | 'other';
+
+/**
+ * 用户反馈数据结构
+ */
+export interface UserFeedback {
+    id: string;
+    feedback_type: FeedbackType;
+    title: string;
+    description: string;
+    images: string[];
+    status: 'pending' | 'reviewed' | 'resolved' | 'rejected';
+    admin_notes?: string;
+    created_at: string;
+    updated_at: string;
+}
+
+/**
+ * 提交用户反馈
+ * @param params 反馈参数
+ * @returns 提交结果
+ */
+export async function submitFeedback(params: {
+    feedbackType: FeedbackType;
+    title: string;
+    description: string;
+    images: File[];
+}): Promise<{ success: boolean; feedback: UserFeedback; message: string }> {
+    const formData = new FormData();
+    formData.append('feedback_type', params.feedbackType);
+    formData.append('title', params.title);
+    formData.append('description', params.description);
+    
+    // 添加图片
+    for (const image of params.images) {
+        formData.append('images', image);
+    }
+
+    // 获取 JWT Token 用于鉴权
+    const token = await getAuthToken();
+    const headers: Record<string, string> = {};
+    if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const response = await fetch(`${API_BASE}/api/feedback`, {
+        method: 'POST',
+        body: formData,
+        headers,
+    });
+
+    if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.error || '提交反馈失败');
+    }
+
+    return response.json();
+}
+
+/**
+ * 获取当前用户的反馈列表
+ * @returns 反馈列表
+ */
+export async function getUserFeedback(): Promise<{ feedback: UserFeedback[] }> {
+    const token = await getAuthToken();
+    const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+    };
+    if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const response = await fetch(`${API_BASE}/api/feedback`, {
+        method: 'GET',
+        headers,
+    });
+
+    if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.error || '获取反馈列表失败');
+    }
+
+    return response.json();
+}
+

@@ -4,6 +4,7 @@ import { Icon } from '../components/Icon';
 import { Logo } from '../components/Logo';
 import { PricingCard } from '../components/subscription/PricingCard';
 import { BillingSettings } from '../components/subscription/BillingSettings';
+import { FeedbackSettings } from '../components/FeedbackSettings';
 import { DashboardSkeleton, FolderCardSkeleton, PaperRowSkeleton } from '../components/Skeleton';
 import { Paper } from '../types';
 import { supabase } from '../lib/supabase';
@@ -1104,6 +1105,10 @@ const Dashboard: React.FC = () => {
                 );
             case 'billing':
                 return <BillingSettings />;
+            case 'feedback':
+                return (
+                    <FeedbackSettings />
+                );
             default:
                 return null;
         }
@@ -2478,6 +2483,7 @@ const Dashboard: React.FC = () => {
                                     { id: 'general', label: '通用设置', icon: 'settings' },
                                     { id: 'account', label: '账号与安全', icon: 'shield' },
                                     { id: 'billing', label: '订阅管理', icon: 'credit_card' },
+                                    { id: 'feedback', label: '用户反馈', icon: 'feedback' },
                                 ].map(item => (
                                     <button
                                         key={item.id}
@@ -2504,6 +2510,7 @@ const Dashboard: React.FC = () => {
                                     {activeSettingTab === 'general' && '通用设置'}
                                     {activeSettingTab === 'account' && '账号与安全'}
                                     {activeSettingTab === 'billing' && '订阅管理'}
+                                    {activeSettingTab === 'feedback' && '用户反馈'}
                                 </h2>
                                 <button onClick={() => setIsProfileOpen(false)} className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 hover:bg-gray-200 transition-colors">
                                     <Icon name="close" className="text-lg" />
