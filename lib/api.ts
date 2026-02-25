@@ -714,9 +714,13 @@ export async function triggerEtlParsing(params: {
     userId: string;
 }): Promise<{ task_id: string; status: string }> {
     const pythonServiceUrl = (import.meta as any).env.VITE_PYTHON_SERVICE_URL || 'http://localhost:8000';
+    const internalSecret = (import.meta as any).env.VITE_PYTHON_API_SECRET || '';
     const response = await fetch(`${pythonServiceUrl}/api/etl/trigger`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+            'Content-Type': 'application/json',
+            'X-Internal-Secret': internalSecret,
+        },
         body: JSON.stringify({
             paper_id: params.paperId,
             user_id: params.userId,
@@ -734,7 +738,12 @@ export async function triggerEtlParsing(params: {
  */
 export async function getEtlStatus(taskId: string): Promise<{ status: string; progress: number; error_msg?: string }> {
     const pythonServiceUrl = (import.meta as any).env.VITE_PYTHON_SERVICE_URL || 'http://localhost:8000';
-    const response = await fetch(`${pythonServiceUrl}/api/etl/status/${taskId}`);
+    const internalSecret = (import.meta as any).env.VITE_PYTHON_API_SECRET || '';
+    const response = await fetch(`${pythonServiceUrl}/api/etl/status/${taskId}`, {
+        headers: {
+            'X-Internal-Secret': internalSecret,
+        },
+    });
     if (!response.ok) {
         throw new Error('获取 ETL 状态失败');
     }

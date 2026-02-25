@@ -13,11 +13,13 @@ PaperViz Python Service v9.0
 import logging
 import os
 import uuid
+from typing import Optional
 
 import uvicorn
-from fastapi import FastAPI, Request, HTTPException
+from fastapi import FastAPI, Request, HTTPException, Security, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.security import APIKeyHeader
 from pydantic import BaseModel
 
 from services.supabase_client import get_supabase_client
@@ -44,6 +46,23 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# ── 内部服务鉴权配置 ─────────────────────────────────────
+INTERNAL_SECRET: str = os.getenv("PYTHON_API_SECRET", "")
+if not INTERNAL_SECRET:
+    logger.warning("WARNING: PYTHON_API_SECRET not set! Internal API will reject all requests.")
+    INTERNAL_SECRET = None  # 禁用内部 API 调用
+
+api_key_header = APIKeyHeader(name="X-Internal-Secret", auto_error=False)
+
+
+async def verify_internal_secret(api_key: Optional[str] = Security(api_key_header)) -> str:
+    """验证内部服务调用密钥。"""
+    if INTERNAL_SECRET is None:
+        raise HTTPException(status_code=503, detail="Internal API authentication not configured")
+    if api_key != INTERNAL_SECRET:
+        raise HTTPException(status_code=403, detail="Invalid internal secret")
+    return api_key
+
 
 # ── 健康检查 ──────────────────────────────────────────
 
@@ -64,7 +83,7 @@ class ETLTriggerRequest(BaseModel):
     paper_id: str
     user_id: str
 
-@app.post("/api/etl/trigger")
+@app.post("/api/etl/trigger", dependencies=[Depends(verify_internal_secret)])
 async def trigger_etl(req: ETLTriggerRequest):
     """触发论文 ETL 解析任务。"""
     supabase = get_supabase_client()
@@ -101,7 +120,7 @@ async def trigger_etl(req: ETLTriggerRequest):
         logger.error(f"Failed to trigger ETL: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.get("/api/etl/status/{task_id}")
+@app.get("/api/etl/status/{task_id}", dependencies=[Depends(verify_internal_secret)])
 async def get_etl_status(task_id: str):
     """查询 ETL 解析进度。"""
     supabase = get_supabase_client()
