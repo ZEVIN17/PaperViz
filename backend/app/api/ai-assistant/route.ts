@@ -254,6 +254,7 @@ ${metadata ? `【论文信息】\n标题: ${metadata.title || '未知'}\n作者:
         let outputTokens = 0;
         let actualModel = isThinkingMode ? 'qwen3.5-plus' : 'qwen-flash';
         let hasBilled = false; // 标记是否已经计费
+        let thinkingContent = ''; // 存储思考过程内容
 
         const readableStream = new ReadableStream({
             async start(controller) {
@@ -278,6 +279,8 @@ ${metadata ? `【论文信息】\n标题: ${metadata.title || '未知'}\n作者:
                         if ((delta as any).reasoning_content) {
                             const thinkChunk = { thinking: (delta as any).reasoning_content };
                             controller.enqueue(metaEncoder.encode(`data: ${JSON.stringify(thinkChunk)}\n\n`));
+                            // 累加思考内容长度
+                            thinkingContent += (delta as any).reasoning_content;
                         }
 
                         if (delta.content) {
@@ -310,10 +313,24 @@ ${metadata ? `【论文信息】\n标题: ${metadata.title || '未知'}\n作者:
                             // 如果没有返回usage，回退到估算（仅作为后备）
                             console.warn('[AI Assistant] 未获取到云端usage数据，使用估算值');
                             const historyLength = formattedHistory.reduce((acc: number, m: { content: string }) => acc + m.content.length, 0);
-                            // 使用实时累加的 outputTokens，如果为空则估算
-                            outputTokens = outputTokens > 0 ? outputTokens : Math.ceil(fullResponse.length / 4);
-                            inputTokens = Math.ceil((systemPrompt.length + query.length + historyLength) / 4);
+                            
+                            // 估算逻辑优化：
+                            // - 中文内容：约 2 个字符 = 1 token
+                            // - 英文内容：约 4 个字符 = 1 token
+                            // - 混合内容取平均值：约 3 个字符 = 1 token
+                            // - 思考内容也需要计入（深度思考模式特有）
+                            
+                            // 估算输入 tokens：systemPrompt + query + history
+                            const inputCharCount = systemPrompt.length + query.length + historyLength;
+                            inputTokens = Math.ceil(inputCharCount / 3);
+                            
+                            // 估算输出 tokens：最终回答 + 思考过程（如果有）
+                            const outputCharCount = fullResponse.length + thinkingContent.length;
+                            outputTokens = Math.ceil(outputCharCount / 3);
+                            
                             totalTokens = inputTokens + outputTokens;
+                            
+                            console.log(`[AI Assistant] 估算详情: 输入字符=${inputCharCount}, 输出字符=${outputCharCount}, 思考字符=${thinkingContent.length}`);
                         }
 
                         const chatCost = calculateChatCost(inputTokens, outputTokens, actualModel);
@@ -333,15 +350,18 @@ ${metadata ? `【论文信息】\n标题: ${metadata.title || '未知'}\n作者:
                         // 发送用量信息给前端
                         const usageData = {
                             __usage: {
-                                totalTokens: outputTokens,
+                                totalTokens: totalTokens,
                                 inputTokens,
                                 outputTokens,
+                                thinkingTokens: isThinkingMode ? Math.ceil(thinkingContent.length / 3) : 0,
                                 chatTokensUsed: newChatTokensUsed,
                                 costTotal: newCostTotal,
                                 model: actualModel
                             }
                         };
                         controller.enqueue(metaEncoder.encode(`data: ${JSON.stringify(usageData)}\n\n`));
+
+                        console.log(`[AI Assistant] 用户 ${userId.substring(0, 8)} 本次消耗: input=${inputTokens}, output=${outputTokens}, total=${totalTokens}, 成本=${chatCost.toFixed(4)} 元`);
                     } catch (usageErr) {
                         console.error('[AI Assistant] 更新用量失败:', usageErr);
                     }
