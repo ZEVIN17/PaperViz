@@ -206,19 +206,25 @@ export const BillingSettings: React.FC = () => {
 
             {/* Ultimate 专属底部签语 */}
             {quotaUsage.tier.code === 'ultimate' && (
-                <div className="border-t border-gray-100 pt-12 pb-6 w-full flex flex-col items-center justify-center gap-3">
+                <div className="border-t border-gray-100 pt-12 pb-6 w-full flex flex-col items-center justify-center gap-3 text-[#a0522d]">
                     <span
-                        className="text-[#a0522d] text-2xl md:text-3xl opacity-90 text-center leading-relaxed"
-                        style={{ fontFamily: "'Snell Roundhand', 'Apple Chancery', 'Brush Script MT', 'Lucida Handwriting', cursive", fontStyle: 'italic' }}
+                        className="text-lg md:text-xl opacity-90 text-center leading-relaxed font-serif tracking-wide"
                     >
-                        感谢你的支持与陪伴，让我们未来越来越好！
+                        追风赶月莫停留，平芜尽处是春山
                     </span>
                     <span
-                        className="text-[#a0522d] text-xl md:text-2xl mt-2"
-                        style={{ fontFamily: "'Snell Roundhand', 'Apple Chancery', 'Brush Script MT', 'Lucida Handwriting', cursive", fontStyle: 'italic' }}
+                        className="text-lg md:text-xl opacity-90 text-center leading-relaxed font-serif tracking-wide"
                     >
-                        ———— Zevin
+                        感谢你的支持与陪伴，让我们共赴未来！
                     </span>
+                    <div className="w-full flex justify-end mt-4 md:pr-12">
+                        <span
+                            className="text-xl md:text-2xl"
+                            style={{ fontFamily: "'Snell Roundhand', 'Apple Chancery', 'Brush Script MT', 'Lucida Handwriting', cursive", fontStyle: 'italic' }}
+                        >
+                            ———— Zevin
+                        </span>
+                    </div>
                 </div>
             )}
         </div>
