@@ -61,6 +61,9 @@ R2_ACCOUNT_ID = os.getenv("R2_ACCOUNT_ID", "")
 R2_ACCESS_KEY_ID = os.getenv("R2_ACCESS_KEY_ID", "")
 R2_SECRET_ACCESS_KEY = os.getenv("R2_SECRET_ACCESS_KEY", "")
 R2_BUCKET_NAME = os.getenv("R2_BUCKET_NAME", "paperviz")
+# SSRF 防护：允许下载的域名白名单（逗号分隔）
+# 例如: "r2.cloudflarestorage.com,your-bucket.s3.amazonaws.com"
+R2_ALLOWED_DOMAINS = os.getenv("R2_ALLOWED_DOMAINS", "")
 
 # ── PDFMathTranslate-next 2.0 (in-process via Python API) ─
 # 引擎类型: "qwenmt" (DashScope MT) 或 "openai" (OpenAI 兼容)
@@ -78,3 +81,7 @@ TRANSLATE_TASK_TIMEOUT = int(os.getenv("TRANSLATE_TASK_TIMEOUT", "1800"))
 # ── AI - 翻译功能（DashScope API）────────────────────────
 DASHSCOPE_API_KEY = os.getenv("DASHSCOPE_API_KEY", "")
 LLM_TRANSLATE_MODEL = os.getenv("LLM_TRANSLATE_MODEL", "qwen-flash")
+
+# ── 内部 API 鉴权 ────────────────────────────────────────
+# 用于微服务间安全通信的内部密钥，部署时必须在环境变量中设置
+INTERNAL_API_KEY = os.getenv("INTERNAL_API_KEY", "")

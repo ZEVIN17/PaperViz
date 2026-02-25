@@ -7,14 +7,24 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase';
 import { getUserId } from '@/lib/auth';
-import { createR2Client } from '@/lib/r2';
+import { createR2Client, deleteFile } from '@/lib/r2';
 import { PutObjectCommand } from '@aws-sdk/client-s3';
 import { randomUUID } from 'crypto';
+import { rateLimit } from '@/lib/redis-cache';
+import { fileTypeFromBuffer } from 'file-type';
+import xss from 'xss';
 
-// 允许的图片类型
-const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+// 允许的图片类型（基于 Magic Number 检测）
+const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+const ALLOWED_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
 const MAX_IMAGES = 5;
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024; // 5MB
+
+// 速率限制配置
+const RATE_LIMIT_WINDOW = 60; // 1分钟
+const RATE_LIMIT_MAX = 1; // 1分钟最多1次
+const RATE_LIMIT_DAILY_WINDOW = 86400; // 24小时
+const RATE_LIMIT_DAILY_MAX = 5; // 每天最多5次
 
 export async function GET(request: NextRequest) {
     const [userId, authError] = getUserId(request);
@@ -39,6 +49,32 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
     const [userId, authError] = getUserId(request);
     if (authError) return authError;
+
+    // 获取客户端 IP 用于限流
+    const clientIP = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() 
+        || request.headers.get('x-real-ip') 
+        || 'unknown';
+
+    // 速率限制检查：1分钟限制
+    const minuteKey = `feedback:minute:${userId}:${clientIP}`;
+    if (!await rateLimit(minuteKey, RATE_LIMIT_MAX, RATE_LIMIT_WINDOW)) {
+        return NextResponse.json(
+            { error: '提交过于频繁，请1分钟后再试' },
+            { status: 429 }
+        );
+    }
+
+    // 速率限制检查：每日限制
+    const dailyKey = `feedback:daily:${userId}:${clientIP}`;
+    if (!await rateLimit(dailyKey, RATE_LIMIT_DAILY_MAX, RATE_LIMIT_DAILY_WINDOW)) {
+        return NextResponse.json(
+            { error: '今日反馈次数已达上限（5次），请明天再提交' },
+            { status: 429 }
+        );
+    }
+
+    // 用于跟踪已上传的文件，以便在失败时回滚
+    const uploadedFileKeys: string[] = [];
 
     try {
         const formData = await request.formData();
@@ -65,6 +101,10 @@ export async function POST(request: NextRequest) {
             );
         }
 
+        // XSS 防护：对标题和描述进行 HTML 转义
+        const safeTitle = xss(title.trim(), { whiteList: {} });
+        const safeDescription = xss(description.trim(), { whiteList: {} });
+
         // 验证图片数量
         if (images.length > MAX_IMAGES) {
             return NextResponse.json(
@@ -80,10 +120,18 @@ export async function POST(request: NextRequest) {
         const publicUrlBase = process.env.R2_PUBLIC_URL;
 
         for (const image of images) {
-            // 验证图片类型
-            if (!ALLOWED_IMAGE_TYPES.includes(image.type)) {
+            // 读取文件内容用于 Magic Number 检测
+            const imageBuffer = Buffer.from(await image.arrayBuffer());
+            
+            // 检测真实文件类型（Magic Number）
+            const fileTypeResult = await fileTypeFromBuffer(imageBuffer);
+            const detectedMimeType = fileTypeResult?.mime || '';
+            const detectedExt = fileTypeResult?.ext || '';
+
+            // 验证真实文件类型
+            if (!ALLOWED_MIME_TYPES.includes(detectedMimeType) || !ALLOWED_EXTENSIONS.includes(detectedExt)) {
                 return NextResponse.json(
-                    { error: `不支持的图片类型: ${image.type}，仅支持 JPEG、PNG、GIF、WebP` },
+                    { error: `不支持的图片格式，仅支持 JPEG、PNG、GIF、WebP` },
                     { status: 400 }
                 );
             }
@@ -96,18 +144,19 @@ export async function POST(request: NextRequest) {
                 );
             }
 
-            // 生成唯一文件名
-            const ext = image.name.split('.').pop() || 'jpg';
-            const fileName = `feedback/${userId}/${randomUUID()}.${ext}`;
-            const imageBuffer = Buffer.from(await image.arrayBuffer());
+            // 生成唯一文件名（使用检测到的真实扩展名）
+            const fileName = `feedback/${userId}/${randomUUID()}.${detectedExt}`;
 
             // 上传到 R2
             await r2Client.send(new PutObjectCommand({
                 Bucket: bucketName,
                 Key: fileName,
                 Body: imageBuffer,
-                ContentType: image.type,
+                ContentType: detectedMimeType,
             }));
+
+            // 记录已上传的文件路径，用于回滚
+            uploadedFileKeys.push(fileName);
 
             // 构建公共访问 URL
             const imageUrl = publicUrlBase
@@ -124,8 +173,8 @@ export async function POST(request: NextRequest) {
             .insert({
                 user_id: userId,
                 feedback_type: feedbackType,
-                title: title.trim(),
-                description: description.trim(),
+                title: safeTitle,
+                description: safeDescription,
                 images: uploadedImages,
                 status: 'pending',
             })
@@ -134,7 +183,17 @@ export async function POST(request: NextRequest) {
 
         if (error) {
             console.error('保存反馈失败:', error);
-            // 注意：这里不删除已上传的图片，因为它们已经存储了
+            
+            // 回滚：删除已上传的图片
+            for (const fileKey of uploadedFileKeys) {
+                try {
+                    await deleteFile(fileKey);
+                    console.log(`回滚删除成功: ${fileKey}`);
+                } catch (deleteError) {
+                    console.error(`回滚删除失败: ${fileKey}`, deleteError);
+                }
+            }
+            
             return NextResponse.json(
                 { error: '提交反馈失败，请稍后重试' },
                 { status: 500 }
@@ -148,6 +207,17 @@ export async function POST(request: NextRequest) {
         });
     } catch (error) {
         console.error('处理反馈失败:', error);
+        
+        // 发生异常时回滚已上传的图片
+        for (const fileKey of uploadedFileKeys) {
+            try {
+                await deleteFile(fileKey);
+                console.log(`异常回滚删除成功: ${fileKey}`);
+            } catch (deleteError) {
+                console.error(`异常回滚删除失败: ${fileKey}`, deleteError);
+            }
+        }
+        
         return NextResponse.json(
             { error: '提交反馈失败，请稍后重试' },
             { status: 500 }

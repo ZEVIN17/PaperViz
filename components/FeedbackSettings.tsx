@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
 import { Icon } from '../components/Icon';
 import { submitFeedback, getUserFeedback, FeedbackType, UserFeedback } from '../lib/api';
 
@@ -12,6 +12,9 @@ const FEEDBACK_TYPES: { value: FeedbackType; label: string; icon: string; descri
 const MAX_IMAGES = 5;
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024; // 5MB
 
+// 防重复提交时间间隔（毫秒）
+const SUBMIT_COOLDOWN = 60000; // 1分钟冷却
+
 export const FeedbackSettings: React.FC = () => {
     const [feedbackType, setFeedbackType] = useState<FeedbackType>('bug_report');
     const [title, setTitle] = useState('');
@@ -24,6 +27,8 @@ export const FeedbackSettings: React.FC = () => {
     const [history, setHistory] = useState<UserFeedback[]>([]);
     const [isLoadingHistory, setIsLoadingHistory] = useState(true);
     const fileInputRef = useRef<HTMLInputElement>(null);
+    // 防重复提交：记录上次提交时间
+    const lastSubmitTimeRef = useRef<number>(0);
 
     // 加载历史反馈
     React.useEffect(() => {
@@ -87,6 +92,13 @@ export const FeedbackSettings: React.FC = () => {
     };
 
     const handleSubmit = async () => {
+        // 防重复提交检查
+        const now = Date.now();
+        if (now - lastSubmitTimeRef.current < SUBMIT_COOLDOWN) {
+            setError('提交过于频繁，请稍后再试');
+            return;
+        }
+
         if (!title.trim()) {
             setError('请输入反馈标题');
             return;
@@ -107,6 +119,9 @@ export const FeedbackSettings: React.FC = () => {
                 images,
             });
 
+            // 记录提交时间
+            lastSubmitTimeRef.current = now;
+
             setSubmitSuccess(true);
             setTitle('');
             setDescription('');
@@ -121,7 +136,12 @@ export const FeedbackSettings: React.FC = () => {
                 setSubmitSuccess(false);
             }, 3000);
         } catch (err: any) {
-            setError(err.message || '提交失败，请稍后重试');
+            // 如果是速率限制错误，显示具体信息
+            if (err.message?.includes('频繁') || err.message?.includes('上限')) {
+                setError(err.message);
+            } else {
+                setError(err.message || '提交失败，请稍后重试');
+            }
         } finally {
             setIsSubmitting(false);
         }
@@ -307,6 +327,17 @@ export const FeedbackSettings: React.FC = () => {
                         '提交反馈'
                     )}
                 </button>
+
+                {/* 隐私合规提示 */}
+                <div className="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+                    <div className="flex items-start gap-2">
+                        <Icon name="info" className="text-amber-500 text-lg mt-0.5 flex-shrink-0" />
+                        <p className="text-xs text-amber-700">
+                            <strong>安全提示：</strong>提交反馈即表示您同意平台仅将提交的内容用于应用排错。
+                            请<strong>勿上传包含身份证、人脸、银行卡等个人敏感隐私信息的截图</strong>，以免造成信息泄露风险。
+                        </p>
+                    </div>
+                </div>
             </div>
 
             {/* 历史反馈 */}

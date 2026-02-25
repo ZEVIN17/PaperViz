@@ -13,6 +13,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase';
 import { getUserId } from '@/lib/auth';
 import { getUserQuotaInfo, updateUserUsage, getTranslationQueue } from '@/lib/quota';
+import { env } from '@/lib/env';
+import { rateLimit } from '@/lib/redis-cache';
 
 const TRANSLATION_SERVICE_URL = process.env.TRANSLATION_SERVICE_URL || 'http://localhost:8001';
 
@@ -21,6 +23,17 @@ const corsHeaders = {
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
+
+/**
+ * 获取客户端 IP 地址
+ */
+function getClientIp(request: NextRequest): string {
+    const forwarded = request.headers.get('x-forwarded-for');
+    if (forwarded) {
+        return forwarded.split(',')[0].trim();
+    }
+    return request.ip || 'unknown';
+}
 
 /**
  * POST: 提交翻译任务
@@ -41,6 +54,42 @@ export async function POST(
         // 从 JWT 获取真实用户 ID
         const [userId, authError] = getUserId(request);
         if (authError) return authError;
+
+        // 获取客户端 IP 用于限流
+        const clientIp = getClientIp(request);
+
+        // 高风险修复：添加限流保护
+        // 1. 用户级别限流：每分钟最多 2 次翻译请求
+        const userRateLimitKey = `translate_user:${userId}`;
+        const isUserAllowed = await rateLimit(userRateLimitKey, 2, 60);
+        if (!isUserAllowed) {
+            console.warn(`[translate] 用户 ${userId.substring(0, 8)} 请求过于频繁，已被限流`);
+            return NextResponse.json(
+                {
+                    success: false,
+                    code: 'RATE_LIMIT_EXCEEDED',
+                    message: '您的请求过于频繁，请稍后再试'
+                },
+                { status: 429, headers: corsHeaders }
+            );
+        }
+
+        // 2. IP 级别限流：每分钟最多 5 次翻译请求（防止同一 IP 多个账号刷请求）
+        if (clientIp && clientIp !== 'unknown') {
+            const ipRateLimitKey = `translate_ip:${clientIp}`;
+            const isIpAllowed = await rateLimit(ipRateLimitKey, 5, 60);
+            if (!isIpAllowed) {
+                console.warn(`[translate] IP ${clientIp} 请求过于频繁，已被限流`);
+                return NextResponse.json(
+                    {
+                        success: false,
+                        code: 'RATE_LIMIT_EXCEEDED',
+                        message: '您的请求过于频繁，请稍后再试'
+                    },
+                    { status: 429, headers: corsHeaders }
+                );
+            }
+        }
 
         // 解析请求体（仅支持翻译为中文 mono，不再提供双语对照）
         let mode = 'mono';
@@ -217,10 +266,14 @@ export async function POST(
         console.log(`[translate] 用户 ${userId.substring(0, 8)} 使用队列: ${queueName}`);
 
         // 调用 Python 翻译编排服务
+        const internalApiKey = env.internalApiKey();
         try {
             const pyResp = await fetch(`${TRANSLATION_SERVICE_URL}/translate`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 
+                    'Content-Type': 'application/json',
+                    ...(internalApiKey && { 'X-Internal-Token': internalApiKey }),
+                },
                 body: JSON.stringify({
                     paper_id: paperId,
                     file_url: paper.file_url,

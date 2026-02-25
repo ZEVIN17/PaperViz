@@ -1,4 +1,4 @@
-import tiktoken from 'tiktoken';
+import { get_encoding, Tiktoken } from 'tiktoken';
 
 /**
  * 使用 tiktoken 进行本地 token 估算
@@ -6,15 +6,15 @@ import tiktoken from 'tiktoken';
  */
 
 // 缓存编码器，避免重复创建
-let encodingCache: tiktoken.Tiktoken | null = null;
+let encodingCache: Tiktoken | null = null;
 
 /**
  * 获取 tiktoken 编码器
  * 使用 cl100k_base 编码器，这是 OpenAI GPT-4/3.5 使用的编码
  */
-function getEncoder(): tiktoken.Tiktoken {
+function getEncoder(): Tiktoken {
     if (!encodingCache) {
-        encodingCache = new tiktoken.CL100K_BASE();
+        encodingCache = get_encoding("cl100k_base");
     }
     return encodingCache;
 }

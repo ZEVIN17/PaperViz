@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase';
 import { getUserId } from '@/lib/auth';
 import { updateUserUsage } from '@/lib/quota';
+import { env } from '@/lib/env';
 
 const TRANSLATION_SERVICE_URL = process.env.TRANSLATION_SERVICE_URL || 'http://localhost:8001';
 
@@ -49,9 +50,15 @@ export async function POST(
         }
 
         // 调用 Python 服务取消翻译
+        const internalApiKey = env.internalApiKey();
         const pyResp = await fetch(
             `${TRANSLATION_SERVICE_URL}/translate/cancel/${paperId}`,
-            { method: 'POST' }
+            { 
+                method: 'POST',
+                headers: {
+                    ...(internalApiKey && { 'X-Internal-Token': internalApiKey }),
+                },
+            }
         );
 
         if (!pyResp.ok) {

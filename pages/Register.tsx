@@ -30,6 +30,9 @@ const Register: React.FC = () => {
     verificationCode: ''
   });
 
+  // 用户协议勾选状态
+  const [agreedToTerms, setAgreedToTerms] = useState(false);
+
   // Countdown timer effect
   useEffect(() => {
     let timer: any;
@@ -54,6 +57,12 @@ const Register: React.FC = () => {
     // 1. 验证必填字段
     if (!formData.email || !formData.password || !formData.fullName) {
       setError('请填写所有必填字段');
+      return;
+    }
+
+    // 1.5 验证用户协议勾选
+    if (!agreedToTerms) {
+      setError('请先阅读并同意《用户服务协议》和《隐私政策》');
       return;
     }
 
@@ -230,6 +239,39 @@ const Register: React.FC = () => {
               <p className="text-xs text-ink/50">密码需包含大小写字母和数字，至少6位</p>
             </div>
 
+            {/* 用户协议勾选 */}
+            <div className="mt-4 flex flex-start gap-3">
+              <div className="flex-shrink-0 mt-0.5">
+                <input
+                  type="checkbox"
+                  id="agreedToTerms"
+                  checked={agreedToTerms}
+                  onChange={(e) => setAgreedToTerms(e.target.checked)}
+                  className="w-4 h-4 text-primary border-gray-300 rounded focus:ring-primary cursor-pointer"
+                />
+              </div>
+              <label htmlFor="agreedToTerms" className="text-xs text-ink/70 leading-relaxed">
+                我已阅读并同意
+                <a
+                  href="/docs/用户注册法律声明与前置合规告知书.md"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary hover:underline mx-1"
+                >
+                  《用户注册法律声明与前置合规告知书》
+                </a>
+                和
+                <a
+                  href="/docs/隐私政策.md"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary hover:underline mx-1"
+                >
+                  《隐私政策》
+                </a>
+              </label>
+            </div>
+
             <div className="mt-6 flex flex-col items-center gap-4 w-full font-sans">
               <button
                 type="button"
@@ -237,7 +279,7 @@ const Register: React.FC = () => {
                 disabled={loading || (countdown > 0 && success)}
                 className="w-full py-3 px-6 rounded-lg bg-primary text-white font-medium hover:bg-primary-dark transition-colors shadow-tactile active:shadow-tactile-pressed active:translate-y-[1px] disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {loading ? '发送中...' : countdown > 0 ? `${countdown}s 后可重发` : '发送验证邮件'}
+                {loading ? '发送中...' : countdown > 0 ? `${countdown}s 后可重发` : '同意并发送验证邮件'}
               </button>
 
               {success && countdown === 0 && (

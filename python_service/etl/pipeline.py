@@ -8,7 +8,7 @@ from services.r2_storage import download_pdf, upload_bytes
 from services.supabase_client import get_supabase_client
 from etl.chunker import chunk_markdown
 from etl.quality_check import run_quality_check
-from config import PADDLE_OCR_TOKEN, PADDLE_OCR_API_URL
+from config import PADDLE_OCR_TOKEN, PADDLE_OCR_API_URL, INTERNAL_API_KEY
 
 logger = logging.getLogger("python_service.etl")
 
@@ -36,6 +36,11 @@ def _extract_with_pdf_service(paper_id: str, file_url: str) -> tuple[str, int]:
     """
     logger.info(f"[PDF Service] Starting extraction for paper {paper_id}")
 
+    # 构建请求头
+    headers = {"Content-Type": "application/json"}
+    if INTERNAL_API_KEY:
+        headers["X-Internal-Token"] = INTERNAL_API_KEY
+
     try:
         response = requests.post(
             f"{PDF_SERVICE_URL}/extract",
@@ -44,6 +49,7 @@ def _extract_with_pdf_service(paper_id: str, file_url: str) -> tuple[str, int]:
                 "file_url": file_url,
                 "mode": "text"
             },
+            headers=headers,
             timeout=30  # 提交任务超时
         )
         response.raise_for_status()
@@ -60,6 +66,7 @@ def _extract_with_pdf_service(paper_id: str, file_url: str) -> tuple[str, int]:
         while elapsed < max_wait:
             status_response = requests.get(
                 f"{PDF_SERVICE_URL}/extract/status/{paper_id}",
+                headers=headers,
                 timeout=10
             )
             status_response.raise_for_status()

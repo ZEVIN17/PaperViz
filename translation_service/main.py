@@ -17,7 +17,7 @@ import logging
 import os
 
 import uvicorn
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from slowapi import Limiter
@@ -25,7 +25,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
 from celery_app import celery_app
-from config import PDF2ZH_ENGINE
+from config import INTERNAL_API_KEY, PDF2ZH_ENGINE
 from schemas.translate import (
     CancelResponse,
     TranslateRequest,
@@ -48,6 +48,35 @@ logger = logging.getLogger("translation_service.main")
 
 # ── 限流 ──────────────────────────────────────────────
 limiter = Limiter(key_func=get_remote_address)
+
+# ── 内部 API 鉴权 ─────────────────────────────────────
+def verify_internal_token(request: Request) -> bool:
+    """
+    验证内部 API 密钥。
+    
+    检查请求头 X-Internal-Token 是否与服务端配置的 INTERNAL_API_KEY 匹配。
+    如果未配置 INTERNAL_API_KEY，则跳过验证（仅用于开发环境）。
+    """
+    if not INTERNAL_API_KEY:
+        # 未配置密钥，跳过验证（仅开发环境使用）
+        logger.warning("INTERNAL_API_KEY 未配置，已跳过鉴权验证")
+        return True
+    
+    auth_header = request.headers.get("X-Internal-Token")
+    if not auth_header:
+        return False
+    
+    return auth_header == INTERNAL_API_KEY
+
+
+async def require_internal_auth(request: Request, response: Response):
+    """内部 API 认证依赖项，用于 FastAPI 路由保护。"""
+    if not verify_internal_token(request):
+        logger.warning(f"内部 API 鉴权失败: 缺少或无效的 X-Internal-Token 头")
+        raise HTTPException(
+            status_code=401,
+            detail="缺少有效的内部认证凭证"
+        )
 
 # ── FastAPI 应用 ─────────────────────────────────────
 app = FastAPI(
@@ -117,8 +146,11 @@ async def health():
 
 @app.post("/translate", response_model=TranslateResponse)
 @limiter.limit("5/minute")
-async def start_translation(req: TranslateRequest, request: Request):
+async def start_translation(req: TranslateRequest, request: Request, response: Response):
     """提交新翻译任务（或返回已有进度）。"""
+    # 内部 API 鉴权
+    await require_internal_auth(request, response)
+    
     logger.info(
         f"POST /translate — paper_id={req.paper_id}, mode={req.mode}"
     )
@@ -185,8 +217,11 @@ async def start_translation(req: TranslateRequest, request: Request):
     "/translate/status/{paper_id}",
     response_model=TranslationStatusResponse,
 )
-async def get_translate_status(paper_id: str):
+async def get_translate_status(paper_id: str, request: Request, response: Response):
     """查询当前翻译状态和进度。"""
+    # 内部 API 鉴权
+    await require_internal_auth(request, response)
+    
     record = get_translation(paper_id)
     if not record:
         return TranslationStatusResponse(
@@ -216,8 +251,11 @@ async def get_translate_status(paper_id: str):
     "/translate/cancel/{paper_id}",
     response_model=CancelResponse,
 )
-async def cancel_translation(paper_id: str):
+async def cancel_translation(paper_id: str, request: Request, response: Response):
     """取消进行中的翻译任务。"""
+    # 内部 API 鉴权
+    await require_internal_auth(request, response)
+    
     record = get_translation(paper_id)
     if not record:
         raise HTTPException(status_code=404, detail="翻译记录不存在")
@@ -242,8 +280,11 @@ async def cancel_translation(paper_id: str):
 # ── 兼容旧接口 ───────────────────────────────────────
 
 @app.post("/parse_pdf")
-async def parse_pdf_legacy(request: Request):
+async def parse_pdf_legacy(request: Request, response: Response):
     """保留的旧接口，向后兼容。"""
+    # 内部 API 鉴权
+    await require_internal_auth(request, response)
+    
     body = await request.json()
     req = TranslateRequest(
         paper_id=body.get("paper_id", ""),

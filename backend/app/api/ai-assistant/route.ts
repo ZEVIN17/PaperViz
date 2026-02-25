@@ -118,10 +118,25 @@ export async function POST(req: NextRequest) {
     try {
         const userId = req.headers.get('x-user-id') || 'anonymous';
 
-        // 速率限制
-        const isAllowed = await rateLimit(userId, 30, 60);
+        // 获取客户端 IP 用于限流
+        const forwarded = req.headers.get('x-forwarded-for');
+        const clientIp = forwarded ? forwarded.split(',')[0].trim() : (req.ip || 'unknown');
+
+        // 高风险修复：添加严格限流保护
+        // 1. 用户级别限流：每分钟最多 2 次 AI 论文解析请求
+        const isAllowed = await rateLimit(`ai_chat_user:${userId}`, 2, 60);
         if (!isAllowed) {
+            console.warn(`[ai-assistant] 用户 ${userId.substring(0, 8)} 请求过于频繁，已被限流`);
             return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
+        }
+
+        // 2. IP 级别限流：每分钟最多 5 次请求
+        if (clientIp && clientIp !== 'unknown') {
+            const isIpAllowed = await rateLimit(`ai_chat_ip:${clientIp}`, 5, 60);
+            if (!isIpAllowed) {
+                console.warn(`[ai-assistant] IP ${clientIp} 请求过于频繁，已被限流`);
+                return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
+            }
         }
 
         const body = await req.json();
@@ -133,6 +148,20 @@ export async function POST(req: NextRequest) {
 
         if (!paperId || !query) {
             return NextResponse.json({ error: 'Missing paperId or query' }, { status: 400 });
+        }
+
+        // 高风险修复：过滤空白或乱码文本，防止无效 Token 消耗
+        const trimmedQuery = query.trim();
+        if (trimmedQuery.length < 2) {
+            return NextResponse.json({ error: 'Query too short' }, { status: 400 });
+        }
+
+        // 检测乱码特征（非打印字符占比过高）
+        const printableChars = trimmedQuery.replace(/[^\x20-\x7E\u4e00-\u9fa5]/g, '').length;
+        const nonPrintableRatio = 1 - (printableChars / trimmedQuery.length);
+        if (nonPrintableRatio > 0.5) {
+            console.warn(`[ai-assistant] 检测到乱码输入，已拦截`);
+            return NextResponse.json({ error: 'Invalid query content' }, { status: 400 });
         }
 
         // 检查论文解析状态

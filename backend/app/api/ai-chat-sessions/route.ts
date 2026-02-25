@@ -50,10 +50,25 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        // 限流
-        const isAllowed = await rateLimit(userId, 30, 60);
+        // 获取客户端 IP 用于限流
+        const forwarded = req.headers.get('x-forwarded-for');
+        const clientIp = forwarded ? forwarded.split(',')[0].trim() : (req.ip || 'unknown');
+
+        // 高风险修复：添加严格限流保护
+        // 1. 用户级别限流：每分钟最多 2 次
+        const isAllowed = await rateLimit(`chat_session_user:${userId}`, 2, 60);
         if (!isAllowed) {
+            console.warn(`[ai-chat-sessions] 用户 ${userId.substring(0, 8)} 请求过于频繁，已被限流`);
             return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
+        }
+
+        // 2. IP 级别限流：每分钟最多 5 次
+        if (clientIp && clientIp !== 'unknown') {
+            const isIpAllowed = await rateLimit(`chat_session_ip:${clientIp}`, 5, 60);
+            if (!isIpAllowed) {
+                console.warn(`[ai-chat-sessions] IP ${clientIp} 请求过于频繁，已被限流`);
+                return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
+            }
         }
 
         const { paperId, initialQuery } = await req.json();
