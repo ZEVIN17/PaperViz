@@ -209,7 +209,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({
                 success: false,
                 code: 'MODEL_NOT_ALLOWED',
-                message: '您当前的套餐不支持深度思考模式（Plus），可升级付费版本获取更多功能'
+                message: '您当前的套餐不支持深度思考模式（Plus），可升级订阅方案获取更多功能'
             }, { status: 402 });
         }
 

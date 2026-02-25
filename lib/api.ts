@@ -51,12 +51,18 @@ async function apiRequest<T>(
         headers,
     });
 
+    const responseData = await response.json().catch(() => ({}));
+
     if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || `API 请求失败: ${response.status}`);
+        // 抛出包含完整错误信息的错误对象
+        const error = new Error(responseData.error || responseData.message || `API 请求失败: ${response.status}`);
+        (error as any).code = responseData.code;
+        (error as any).data = responseData.data;
+        (error as any).status = response.status;
+        throw error;
     }
 
-    return response.json();
+    return responseData;
 }
 
 // ============================================

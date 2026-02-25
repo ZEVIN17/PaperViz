@@ -231,7 +231,7 @@ export async function getUserTier(userId: string): Promise<{
             translate_max_concurrent_tasks: 1,
             chat_max_tokens_monthly: 25000000,
             chat_max_context_turns: 3,
-            chat_allow_plus_model: false,
+            chat_allow_plus_model: true,
             ocr_max_pages_monthly: 50,
             is_internal: false,
             cost_ceil_monthly: 1,
@@ -839,7 +839,7 @@ function createQuotaError(
     return {
         success: false,
         code,
-        message: `您的${quotaType}已用尽，当前层级为${tierNameMap[tierCode]}，可升级付费版本获取更多额度`,
+        message: `您的${quotaType}已用尽，当前层级为${tierNameMap[tierCode]}，可升级订阅方案获取更多额度`,
         data: {
             currentTier: tierCode,
             usedQuota: used,

@@ -4,9 +4,10 @@ import {
     translatePaper, getTranslationStatus, cancelTranslation, triggerEtlParsing, getEtlStatus, fetchPaper, getAuthToken, API_BASE
 } from '@/lib/api';
 import type { TranslationStatus, TranslationMode } from '@/lib/api';
+import { isQuotaError, getQuotaTypeFromError } from '@/lib/quotaError';
+import { useQuotaModal } from '@/contexts/QuotaModalContext';
 import { Icon } from '../Icon';
 import PDFViewer from './PDFViewer';
-import { addWatermarkToPdf } from '../../lib/pdfUtils';
 import { MarkdownRenderer } from '../MarkdownRenderer';
 // 面板组件通用属性
 interface PanelProps {
@@ -233,7 +234,7 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
     const messagesContainerRef = React.useRef<HTMLDivElement>(null);
     const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const isUserScrollingRef = useRef(false); // 检测用户是否正在手动滚动
-    
+
     // 防抖滚动函数 - 避免流式输出高频chunk更新导致的性能损耗
     const debouncedScrollToBottom = useCallback(() => {
         if (scrollTimeoutRef.current) {
@@ -242,7 +243,7 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
         scrollTimeoutRef.current = setTimeout(() => {
             const container = messagesContainerRef.current;
             if (!container) return;
-            
+
             // 只有在AI正在流式输出时才自动滚动
             // 如果用户正在手动滚动，不打断用户操作
             if (isChatLoading && !isUserScrollingRef.current) {
@@ -270,7 +271,7 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
         const target = e.target as HTMLDivElement;
         const { scrollHeight, scrollTop, clientHeight } = target;
         const distanceToBottom = scrollHeight - scrollTop - clientHeight;
-        
+
         // 检测用户是否手动向上滚动查看历史消息
         // 超过20px阈值认为用户在手动滚动
         isUserScrollingRef.current = distanceToBottom > 20;
@@ -279,7 +280,7 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
     // 监听消息变化，在AI流式输出时自动滚动
     useEffect(() => {
         if (view !== 'chat') return;
-        
+
         // AI流式输出过程中，每个chunk更新后触发滚动
         if (isChatLoading) {
             debouncedScrollToBottom();
@@ -294,7 +295,7 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
             if (container) {
                 const { scrollHeight, scrollTop, clientHeight } = container;
                 const distanceToBottom = scrollHeight - scrollTop - clientHeight;
-                
+
                 // 仅当用户已经在底部附近时才滚动，否则保持当前位置让用户查看历史
                 if (distanceToBottom <= 50) {
                     setTimeout(() => {
@@ -321,7 +322,7 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
 
         // 监听window resize
         window.addEventListener('resize', handleViewportChange);
-        
+
         // 监听visualViewport变化（移动端键盘弹出时触发）
         if (window.visualViewport) {
             window.visualViewport.addEventListener('resize', handleViewportChange);
@@ -339,7 +340,7 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
     // 避免异步内容加载完成后高度突变导致的滚动错位
     useEffect(() => {
         if (view !== 'chat') return;
-        
+
         const container = messagesContainerRef.current;
         if (!container) return;
 
@@ -357,7 +358,7 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                     break;
                 }
             }
-            
+
             if (shouldScroll && !isUserScrollingRef.current) {
                 // 延迟执行确保DOM完全渲染
                 setTimeout(() => {
@@ -556,7 +557,22 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                 })
             });
 
-            if (!response.ok || !response.body) throw new Error('Chat failed');
+            // 检查是否是错误响应
+            if (!response.ok) {
+                const errorData = await response.json().catch(() => ({}));
+                // 如果是额度不足错误，显示友好提示并弹出升级弹窗
+                if (response.status === 402 || errorData.code === 'MODEL_NOT_ALLOWED' || errorData.code?.startsWith('OVER_QUOTA')) {
+                    const errorMessage = errorData.message || '您的AI对话额度已使用完毕，详情请前往用户设置 → 订阅管理页面查询。';
+                    setMessages(prev => [...prev, { role: 'assistant', content: errorMessage }]);
+                    // 显示额度不足弹窗
+                    showQuotaExhausted('chat', errorMessage);
+                    setIsChatLoading(false);
+                    return;
+                }
+                throw new Error(errorData.message || 'Chat failed');
+            }
+
+            if (!response.body) throw new Error('Chat failed');
 
             const reader = response.body.getReader();
             const decoder = new TextDecoder();
@@ -891,7 +907,7 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
             </div>
 
             {/* 消息列表容器 - 独立滚动区域，flex: 1 占据剩余空间 */}
-            <div 
+            <div
                 ref={messagesContainerRef}
                 className="flex-1 overflow-y-auto px-6 py-4 flex flex-col gap-4 scroll-smooth min-h-0"
                 onScroll={handleScroll}
@@ -1057,8 +1073,8 @@ interface BilingualPanelProps extends PanelProps {
 
 export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFullscreen, isFullscreen, onPageChange, syncedPage, userId }) => {
     const { paperId } = useParams<{ paperId: string }>();
+    const { showQuotaExhausted } = useQuotaModal();
     const [status, setStatus] = useState<TranslationStatus>('not_found');
-    const [translatedPdfUrl, setTranslatedPdfUrl] = useState<string>('');
     const [progressPercent, setProgressPercent] = useState(0);
     const [progressCurrent, setProgressCurrent] = useState(0);
     const [progressTotal, setProgressTotal] = useState(0);
@@ -1092,7 +1108,7 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
     };
 
 
-    // Download with Watermark
+    // Download without Watermark
     const handleDownload = async (e: React.MouseEvent) => {
         if (!translatedPdfUrl) return;
         e.preventDefault(); // Prevent default link behavior
@@ -1101,14 +1117,9 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
             // 1. Fetch the PDF
             const response = await fetch(translatedPdfUrl);
             const blob = await response.blob();
-            const arrayBuffer = await blob.arrayBuffer();
 
-            // 2. Add Watermark
-            const watermarkedPdfBytes = await addWatermarkToPdf(arrayBuffer, 'PaperViz');
-
-            // 3. Create Blob and Download Link
-            const watermarkedBlob = new Blob([watermarkedPdfBytes as any], { type: 'application/pdf' });
-            const url = window.URL.createObjectURL(watermarkedBlob);
+            // 2. Create Blob and Download Link
+            const url = window.URL.createObjectURL(blob);
 
             const link = document.createElement('a');
             link.href = url;
@@ -1119,7 +1130,7 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
             window.URL.revokeObjectURL(url);
         } catch (err) {
             console.error('Download failed:', err);
-            // Fallback to original URL if watermark fails
+            // Fallback to original URL
             window.open(translatedPdfUrl, '_blank');
         }
     };
@@ -1189,12 +1200,39 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
         setProgressTotal(0);
         try {
             const res = await translatePaper(paperId, 'mono');
+            
+            // 如果返回 402 错误（额度不足），显示友好错误但继续轮询
+            // 让轮询继续检查状态，因为可能用户已升级或有其他变化
+            if (res.status === 402 || res.code === 'OVER_QUOTA_TRANSLATE_PAPERS' || res.code === 'OVER_QUOTA_TRANSLATE_CONCURRENT') {
+                setErrorMsg(res.message || '翻译额度不足');
+                // 保持 queued 状态并继续轮询，同时显示错误信息
+                setStatus('queued');
+                startPolling();
+                // 显示额度不足弹窗
+                showQuotaExhausted('translate', res.message);
+                return;
+            }
+            
             setStatus((res.status as TranslationStatus) || 'queued');
             startPolling();
         } catch (err: any) {
-            isTranslatingRef.current = false;
+            // 检查是否是额度不足错误
+            if (isQuotaError(err)) {
+                const quotaType = getQuotaTypeFromError(err);
+                setErrorMsg(err.message || '翻译额度不足');
+                setStatus('queued');
+                startPolling();
+                // 显示额度不足弹窗
+                showQuotaExhausted(quotaType || 'translate', err.message);
+                return;
+            }
+            
+            // 网络错误等也启动轮询，后台可能仍在处理
+            console.warn('翻译请求返回错误，启用轮询检查状态:', err.message);
+            // 保持 queued 状态但显示错误，让轮询继续检查
             setErrorMsg(err.message || '翻译服务不可用');
-            setStatus('failed');
+            setStatus('queued');
+            startPolling();
         }
     };
 
@@ -1371,9 +1409,17 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
                                 )}
                             </div>
                         </div>
-                        <h3 className="text-lg font-bold text-ink font-display mb-8">
+                        <h3 className="text-lg font-bold text-ink font-display mb-4">
                             {statusLabel[status] || '处理中...'}
                         </h3>
+
+                        {/* 显示错误信息 */}
+                        {errorMsg && (
+                            <p className="text-amber-600 font-sans text-sm leading-relaxed mb-4 px-4 max-w-md text-center bg-amber-50 py-2 rounded-lg">
+                                <Icon name="warning" className="text-sm align-text-bottom mr-1" />
+                                {errorMsg}
+                            </p>
+                        )}
 
                         {/* Encouraging Quotes with Typewriter and Fade Effect */}
                         <div className="h-20 flex items-center justify-center px-8 mb-4 min-h-[80px]">

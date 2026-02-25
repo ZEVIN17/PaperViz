@@ -186,7 +186,7 @@ const Dashboard: React.FC = () => {
 
 
 
-    // 处理 URL 参数（例如重置密码后跳转到账号与安全页面）
+    // 处理 URL 参数（例如重置密码后跳转到账号与安全页面，或订阅管理页面）
     const [searchParams] = useSearchParams();
     useEffect(() => {
         const tab = searchParams.get('tab');
@@ -197,6 +197,10 @@ const Dashboard: React.FC = () => {
             setPasswordError('');
             setPasswordSuccess('');
             setActiveSettingTab('account');
+            setIsProfileOpen(true);
+        } else if (tab === 'billing' || tab === 'subscription') {
+            // 打开设置弹窗并切换到订阅管理标签
+            setActiveSettingTab('billing');
             setIsProfileOpen(true);
         }
     }, [searchParams]);

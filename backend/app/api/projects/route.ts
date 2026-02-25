@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
                 { 
                     success: false,
                     code: 'OVER_QUOTA_PROJECT',
-                    message: `您的项目数量已达上限（${config.project_max_count}个），可升级付费版本获取更多额度`,
+                    message: `您的项目数量已达上限（${config.project_max_count}个），可升级订阅方案获取更多额度`,
                     data: {
                         currentTier: config.tier_code,
                         usedQuota: quotaInfo.usage.project_current_count,

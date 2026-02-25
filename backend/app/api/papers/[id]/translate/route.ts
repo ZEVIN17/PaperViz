@@ -142,7 +142,7 @@ export async function POST(
                 {
                     success: false,
                     code: 'OVER_QUOTA_TRANSLATE_PAPERS',
-                    message: `您的翻译论文篇数已达上限（${config.translate_max_papers_monthly}篇/月），可升级付费版本获取更多额度`,
+                    message: `您的翻译论文篇数已达上限（${config.translate_max_papers_monthly}篇/月），可升级订阅方案获取更多额度`,
                     data: {
                         currentTier: config.tier_code,
                         usedQuota: quotaInfo.usage.translate_papers_used,

@@ -97,7 +97,7 @@ export async function POST(request: NextRequest) {
                 { 
                     success: false,
                     code: 'OVER_QUOTA_PAPER',
-                    message: `您的论文数量已达上限（${config.paper_max_count}篇），可升级付费版本获取更多额度`,
+                    message: `您的论文数量已达上限（${config.paper_max_count}篇），可升级订阅方案获取更多额度`,
                     data: {
                         currentTier: config.tier_code,
                         usedQuota: quotaInfo.usage.paper_current_count,
@@ -115,7 +115,7 @@ export async function POST(request: NextRequest) {
                 { 
                     success: false,
                     code: 'OVER_QUOTA_STORAGE',
-                    message: `存储空间不足，还剩 ${remaining.storage}MB，可用升级付费版本获取更多存储`,
+                    message: `存储空间不足，还剩 ${remaining.storage}MB，可用升级订阅方案获取更多存储`,
                     data: {
                         currentTier: config.tier_code,
                         usedQuota: Math.round(Number(quotaInfo.usage.storage_used_mb) + fileSizeMB),
