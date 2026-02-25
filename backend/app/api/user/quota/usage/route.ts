@@ -23,11 +23,15 @@ function formatStorageSize(mb: number): string {
 
 /**
  * 格式化Token数量
+ * 使用 K (千), 万 (1万=10K), M (百万)
  */
 function formatTokens(tokens: number): string {
     if (tokens < 1000) return tokens.toString();
-    if (tokens < 1000000) return `${(tokens / 1000).toFixed(0)}K`;
-    return `${(tokens / 1000000).toFixed(0)}M`;
+    if (tokens < 10000) return `${(tokens / 1000).toFixed(0)}K`;
+    // 1万及以上，使用"万"单位
+    if (tokens < 1000000) return `${(tokens / 10000).toFixed(0)}万`;
+    // 100万及以上，使用"M"单位
+    return `${(tokens / 1000000).toFixed(1)}M`;
 }
 
 /**
