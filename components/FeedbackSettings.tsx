@@ -127,7 +127,7 @@ export const FeedbackSettings: React.FC = () => {
             setDescription('');
             setImages([]);
             setImagePreviewUrls([]);
-            
+
             // 重新加载历史
             await loadHistory();
 
@@ -199,11 +199,10 @@ export const FeedbackSettings: React.FC = () => {
                             <button
                                 key={type.value}
                                 onClick={() => setFeedbackType(type.value)}
-                                className={`flex items-start gap-3 p-3 rounded-lg border-2 transition-all text-left ${
-                                    feedbackType === type.value
-                                        ? 'border-primary bg-primary/5'
-                                        : 'border-gray-200 hover:border-gray-300'
-                                }`}
+                                className={`flex items-start gap-3 p-3 rounded-lg border-2 text-left transition-all duration-300 ${feedbackType === type.value
+                                    ? 'border-primary bg-primary/[0.04] shadow-[0_8px_16px_-6px_rgba(160,82,45,0.3)] ring-1 ring-primary/30 transform -translate-y-[2px] relative z-10'
+                                    : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50 hover:shadow-sm'
+                                    }`}
                             >
                                 <Icon name={type.icon} className={`text-xl mt-0.5 ${feedbackType === type.value ? 'text-primary' : 'text-gray-400'}`} />
                                 <div>
@@ -251,7 +250,7 @@ export const FeedbackSettings: React.FC = () => {
                         截图/图片附件
                         <span className="font-normal text-gray-400 ml-2">(可选，最多 {MAX_IMAGES} 张)</span>
                     </label>
-                    
+
                     {/* 已上传的图片预览 */}
                     {imagePreviewUrls.length > 0 && (
                         <div className="flex flex-wrap gap-3 mb-3">
@@ -312,11 +311,10 @@ export const FeedbackSettings: React.FC = () => {
                 <button
                     onClick={handleSubmit}
                     disabled={isSubmitting || !title.trim() || !description.trim()}
-                    className={`w-full py-3 rounded-lg font-bold text-white transition-all ${
-                        isSubmitting || !title.trim() || !description.trim()
-                            ? 'bg-gray-300 cursor-not-allowed'
-                            : 'bg-primary hover:bg-primary-dark shadow-md hover:shadow-lg'
-                    }`}
+                    className={`w-full py-3 rounded-lg font-bold text-white transition-all ${isSubmitting || !title.trim() || !description.trim()
+                        ? 'bg-gray-300 cursor-not-allowed'
+                        : 'bg-primary hover:bg-primary-dark shadow-md hover:shadow-lg'
+                        }`}
                 >
                     {isSubmitting ? (
                         <span className="flex items-center justify-center gap-2">
@@ -332,9 +330,9 @@ export const FeedbackSettings: React.FC = () => {
                 <div className="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-lg">
                     <div className="flex items-start gap-2">
                         <Icon name="info" className="text-amber-500 text-lg mt-0.5 flex-shrink-0" />
-                        <p className="text-xs text-amber-700">
-                            <strong>安全提示：</strong>提交反馈即表示您同意平台仅将提交的内容用于应用排错。
-                            请<strong>勿上传包含身份证、人脸、银行卡等个人敏感隐私信息的截图</strong>，以免造成信息泄露风险。
+                        <p className="text-xs text-amber-700 font-bold">
+                            安全提示：提交反馈即表示您同意平台仅将提交的内容用于应用排错。
+                            请勿上传包含身份证、人脸、银行卡等个人敏感隐私信息的截图，以免造成信息泄露风险。
                         </p>
                     </div>
                 </div>
@@ -343,7 +341,7 @@ export const FeedbackSettings: React.FC = () => {
             {/* 历史反馈 */}
             <div className="bg-white rounded-xl border border-gray-200 p-6">
                 <h3 className="text-lg font-bold text-ink mb-4">我的反馈记录</h3>
-                
+
                 {isLoadingHistory ? (
                     <div className="flex items-center justify-center py-8">
                         <Icon name="loader" className="animate-spin text-primary text-2xl" />
@@ -388,9 +386,13 @@ export const FeedbackSettings: React.FC = () => {
                                     </div>
                                 )}
                                 {item.admin_notes && (
-                                    <div className="mt-3 p-2 bg-blue-50 border border-blue-100 rounded text-sm text-blue-700">
-                                        <span className="font-medium">管理员回复：</span>
-                                        {item.admin_notes}
+                                    <div className="mt-4 p-3.5 bg-[#a0522d]/[0.05] border-l-4 border-[#a0522d] rounded-r-lg">
+                                        <div className="font-bold text-sm text-[#a0522d] mb-1">
+                                            管理员回复：
+                                        </div>
+                                        <div className="text-sm text-gray-700 leading-relaxed">
+                                            {item.admin_notes}
+                                        </div>
                                     </div>
                                 )}
                             </div>

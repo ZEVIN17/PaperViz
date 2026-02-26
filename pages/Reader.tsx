@@ -861,7 +861,7 @@ const Reader: React.FC = () => {
                             <div className="flex-1 p-3 flex flex-col gap-1 font-sans">
                                 {[
                                     { id: 'general', label: '通用设置', icon: 'settings' },
-                                    { id: 'account', label: '账号与安全', icon: 'shield' },
+                                    { id: 'account', label: '账号安全', icon: 'shield' },
                                     { id: 'billing', label: '订阅管理', icon: 'credit_card' },
                                     { id: 'feedback', label: '用户反馈', icon: 'feedback' },
                                 ].map(item => (
@@ -888,7 +888,7 @@ const Reader: React.FC = () => {
                             <div className="px-8 py-5 border-b border-gray-100 flex justify-between items-center">
                                 <h2 className="text-xl font-bold text-ink font-display">
                                     {activeSettingTab === 'general' && '通用设置'}
-                                    {activeSettingTab === 'account' && '账号与安全'}
+                                    {activeSettingTab === 'account' && '账号安全'}
                                     {activeSettingTab === 'billing' && '订阅管理'}
                                     {activeSettingTab === 'feedback' && '用户反馈'}
                                 </h2>

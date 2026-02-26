@@ -859,6 +859,12 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                         ))}
                     </div>
                 </div>
+                {/* 底部免责声明 */}
+                <div className="shrink-0 py-3 text-center bg-background-light z-20 relative">
+                    <span className="text-[11px] text-gray-400 font-sans">
+                        本功能区内容均由 AI 生成，仅供学术参考阅读，不构成实质性学术指导依据。
+                    </span>
+                </div>
             </div>
         );
     }
@@ -1052,6 +1058,12 @@ export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullsc
                             <Icon name="arrow_upward" className="text-[20px]" />
                         </button>
                     </div>
+                    {/* 底部免责声明 */}
+                    <div className="mt-2 text-center">
+                        <span className="text-[11px] text-gray-400 font-sans">
+                            本功能区内容均由 AI 生成，仅供学术参考阅读，不构成实质性学术指导依据。
+                        </span>
+                    </div>
                 </div>
             </div>
         </div>
@@ -1215,7 +1227,7 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
         setProgressTotal(0);
         try {
             const res = await translatePaper(paperId, 'mono');
-            
+
             // 如果返回 402 错误（额度不足），显示友好错误但继续轮询
             // 让轮询继续检查状态，因为可能用户已升级或有其他变化
             if (res.status === 402 || res.code === 'OVER_QUOTA_TRANSLATE_PAPERS' || res.code === 'OVER_QUOTA_TRANSLATE_CONCURRENT') {
@@ -1227,7 +1239,7 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
                 showQuotaExhausted('translate', res.message);
                 return;
             }
-            
+
             setStatus((res.status as TranslationStatus) || 'queued');
             startPolling();
         } catch (err: any) {
@@ -1241,7 +1253,7 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
                 showQuotaExhausted(quotaType || 'translate', err.message);
                 return;
             }
-            
+
             // 网络错误等也启动轮询，后台可能仍在处理
             console.warn('翻译请求返回错误，启用轮询检查状态:', err.message);
             // 保持 queued 状态但显示错误，让轮询继续检查

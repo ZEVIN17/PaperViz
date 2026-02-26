@@ -12,26 +12,51 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getUserQuotaInfo } from '@/lib/quota';
 
 /**
- * 格式化存储大小为人类可读格式
+ * 格式化存储总容量为人类可读格式
+ * 使用 M (兆) 或 G
  */
-function formatStorageSize(mb: number): string {
+function formatStorageTotal(mb: number): string {
+    if (mb < 0) return '无限制';
     if (mb < 1024) {
-        return `${mb.toFixed(0)} MB`;
+        return `${mb}M`;
     }
-    return `${(mb / 1024).toFixed(0)} GB`;
+    return `${(mb / 1024).toFixed(0)}G`;
 }
 
 /**
- * 格式化Token数量
- * 使用 K (千), 万 (1万=10K), M (百万)
+ * 格式化存储已使用量
+ * 较少时用 K，较多时用 M 或 G
  */
-function formatTokens(tokens: number): string {
+function formatStorageUsed(mb: number): string {
+    if (mb < 1) return '0';
+    if (mb < 1024) {
+        return `${Math.round(mb)}M`;
+    }
+    if (mb < 1024 * 1024) {
+        return `${(mb / 1024).toFixed(1)}G`;
+    }
+    return `${(mb / 1024 / 1024).toFixed(1)}T`;
+}
+
+/**
+ * 格式化Token数量（用于已使用量）
+ * 较少时用 K，较多时用 M
+ */
+function formatTokensUsed(tokens: number): string {
+    if (tokens <= 0) return '0';
     if (tokens < 1000) return tokens.toString();
-    if (tokens < 10000) return `${(tokens / 1000).toFixed(0)}K`;
-    // 1万及以上，使用"万"单位
-    if (tokens < 1000000) return `${(tokens / 10000).toFixed(0)}万`;
-    // 100万及以上，使用"M"单位
-    return `${(tokens / 1000000).toFixed(1)}M`;
+    if (tokens < 1000000) return `${Math.round(tokens / 1000)}K`;
+    return `${(tokens / 1000000).toFixed(1)}M`.replace('.0M', 'M');
+}
+
+/**
+ * 格式化Token限额（用于显示总量）
+ * 使用 M (百万)
+ */
+function formatTokensTotal(tokens: number): string {
+    if (tokens < 0) return '无限制';
+    if (tokens < 1000000) return `${Math.round(tokens / 1000)}K`;
+    return `${Math.round(tokens / 1000000)}M`;
 }
 
 /**
@@ -65,14 +90,14 @@ export async function GET(request: NextRequest) {
                 // 存储空间
                 storage: {
                     used: Number(usage.storage_used_mb),
-                    usedFormatted: formatStorageSize(Number(usage.storage_used_mb)),
+                    usedFormatted: formatStorageUsed(Number(usage.storage_used_mb)),
                     total: config.storage_max_capacity_mb,
                     totalFormatted: config.storage_max_capacity_mb === -1
                         ? '无限制'
-                        : formatStorageSize(config.storage_max_capacity_mb),
+                        : formatStorageTotal(config.storage_max_capacity_mb),
                     remaining: remaining.storage === -1
                         ? '无限制'
-                        : formatStorageSize(remaining.storage),
+                        : formatStorageUsed(remaining.storage),
                     percentage: config.storage_max_capacity_mb === -1
                         ? 0
                         : Math.round((Number(usage.storage_used_mb) / config.storage_max_capacity_mb) * 100),
@@ -98,14 +123,14 @@ export async function GET(request: NextRequest) {
                 // AI对话 Tokens
                 chat: {
                     tokensUsed: Number(usage.chat_tokens_used),
-                    tokensUsedFormatted: formatTokens(Number(usage.chat_tokens_used)),
+                    tokensUsedFormatted: formatTokensUsed(Number(usage.chat_tokens_used)),
                     tokensTotal: config.chat_max_tokens_monthly,
                     tokensTotalFormatted: config.chat_max_tokens_monthly === -1
                         ? '无限制'
-                        : formatTokens(Number(config.chat_max_tokens_monthly)),
+                        : formatTokensTotal(Number(config.chat_max_tokens_monthly)),
                     tokensRemaining: remaining.chatTokens === -1
                         ? '无限制'
-                        : formatTokens(remaining.chatTokens),
+                        : formatTokensUsed(remaining.chatTokens),
                     percentage: config.chat_max_tokens_monthly === -1
                         ? 0
                         : Math.round((Number(usage.chat_tokens_used) / Number(config.chat_max_tokens_monthly)) * 100),

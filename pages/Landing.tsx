@@ -500,9 +500,9 @@ const Landing: React.FC = () => {
                 buttonVariant="outline"
                 features={[
                   { text: '最多 10 个项目 / 50 篇论文' },
-                  { text: '500MB 专属云空间', subtext: '单文档最高 10MB' },
-                  { text: '5 篇/月 全文精翻额度', subtext: '单篇最高 30 页' },
-                  { text: '每月 25 万 Tokens AI 对话' }
+                  { text: '500M 专属云空间', subtext: '单文档最高 10MB' },
+                  { text: '10 篇/月 全文精翻额度', subtext: '单篇最高 30 页' },
+                  { text: '每月 50 万 Tokens AI 对话' }
                 ]}
               />
             </div>
@@ -515,9 +515,9 @@ const Landing: React.FC = () => {
                 buttonVariant="disabled"
                 features={[
                   { text: '项目数与论文数无限制' },
-                  { text: '1GB 专属云空间', subtext: '单文档最高 50MB' },
+                  { text: '1G 专属云空间', subtext: '单文档最高 50MB' },
                   { text: '25 篇/月 全文精翻额度', subtext: '单篇最高 30 页' },
-                  { text: '每月 150 万 Tokens AI 对话' }
+                  { text: '每月 500 万 Tokens AI 对话' }
                 ]}
               />
             </div>
@@ -529,9 +529,9 @@ const Landing: React.FC = () => {
                 buttonVariant="disabled"
                 features={[
                   { text: '项目数与论文数无限制' },
-                  { text: '10GB 专属云空间', subtext: '单文档最高 100MB' },
+                  { text: '10G 专属云空间', subtext: '单文档最高 100MB' },
                   { text: '50 篇/月 全文精翻额度', subtext: '单篇最高 50 页' },
-                  { text: '每月 200 万 Tokens AI 对话' }
+                  { text: '每月 1000 万 Tokens AI 对话' }
                 ]}
               />
             </div>

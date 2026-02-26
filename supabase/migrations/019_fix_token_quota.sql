@@ -1,35 +1,34 @@
 -- ============================================
 -- PaperViz Token 限额修正 - Migration 019
--- 修复 Ultra 版本 token 限额显示问题
 -- 正确配额：
--- Standard: 25万 (250,000) Token/月
--- Pro: 150万 (1,500,000) Token/月
--- Ultra: 200万 (2,000,000) Token/月
+-- Standard: 50万 (500,000) Token/月
+-- Pro: 500万 (5,000,000) Token/月
+-- Ultra: 1000万 (10,000,000) Token/月
 -- ============================================
 
--- 更新 standard 版本的 token 限额 (25万)
+-- 更新 standard 版本的 token 限额 (50万)
 UPDATE quota_configs 
 SET 
-    chat_max_tokens_monthly = 250000,
+    chat_max_tokens_monthly = 500000,
     translate_max_pages_monthly = 150,
-    translate_max_papers_monthly = 5,
+    translate_max_papers_monthly = 10,
     updated_at = NOW()
 WHERE tier_code = 'standard';
 
--- 更新 pro 版本的 token 限额 (150万)
+-- 更新 pro 版本的 token 限额 (500万)
 UPDATE quota_configs 
 SET 
-    chat_max_tokens_monthly = 1500000,
+    chat_max_tokens_monthly = 5000000,
     translate_max_pages_monthly = 750,
     translate_max_papers_monthly = 25,
     storage_max_capacity_mb = 1024,
     updated_at = NOW()
 WHERE tier_code = 'pro';
 
--- 更新 ultra 版本的 token 限额 (200万)
+-- 更新 ultra 版本的 token 限额 (1000万)
 UPDATE quota_configs 
 SET 
-    chat_max_tokens_monthly = 2000000,
+    chat_max_tokens_monthly = 10000000,
     translate_max_pages_monthly = 2500,
     translate_max_papers_monthly = 50,
     storage_max_capacity_mb = 10240,

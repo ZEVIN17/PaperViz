@@ -167,7 +167,7 @@ export const BillingSettings: React.FC = () => {
                                         { text: '项目数与论文数无限制' },
                                         { text: '1GB 专属云空间' },
                                         { text: '25 篇/月 全文精翻额度' },
-                                        { text: '每月 150万 Tokens AI 对话' }
+                                        { text: '每月 500万 Tokens AI 对话' }
                                     ]}
                                 />
                             </div>
@@ -188,7 +188,7 @@ export const BillingSettings: React.FC = () => {
                                         { text: '项目数与论文数无限制' },
                                         { text: '10GB 专属云空间' },
                                         { text: '50 篇/月 全文精翻额度' },
-                                        { text: '每月 200万 Tokens AI 对话' }
+                                        { text: '每月 1000万 Tokens AI 对话' }
                                     ]}
                                 />
                             </div>

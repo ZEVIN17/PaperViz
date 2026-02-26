@@ -70,3 +70,6 @@ R2_PUBLIC_URL = os.getenv("R2_PUBLIC_URL", "")
 PADDLE_OCR_API_URL = os.getenv("PADDLE_OCR_API_URL", "")
 PADDLE_OCR_TOKEN = os.getenv("PADDLE_OCR_TOKEN", "")
 
+# ── 内部 API 鉴权 ────────────────────────────────────────
+# 用于微服务间安全通信的内部密钥
+INTERNAL_API_KEY = os.getenv("INTERNAL_API_KEY", "")
