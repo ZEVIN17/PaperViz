@@ -29,21 +29,19 @@ interface ChatSession {
 const INITIAL_CHATS: ChatSession[] = [];
 
 const TRANSLATION_QUOTES = [
-    "你走过的每一页论文，都在悄悄构建你的学术脉络",
-    "别急，你正在一点点靠近你想要的答案",
+    "你走过的每一页论文，都在悄悄构建你的学术脉络。",
+    "别急，你正在一点点靠近你想要的答案。",
     "每一个读懂的术语，都是你学术成长的刻度。",
     "先完成再完美，读懂一页，就胜过焦虑一页。",
-    "暂时的困惑，是触达新知前的必经微光",
-    "翻译在排队，你也可以趁机给大脑放个短假。",
+    "暂时的困惑，是触达新知前的必经微光。",
+    "翻译在赶路，你只需安心等待。",
     "你不是孤军奋战，所有科研人都曾与这些文字较劲。",
-    "你和论文的相遇，需要一点时间",
-    "读不懂不是你的错，是未知本就需要一点时间被看见。",
-    "此刻的停滞，是为了下一秒更精准的理解。",
-    "科研没有快进键，慢下来，才读得懂时间的重量。",
-    "不必追赶别人的节奏，你的进度，就是最好的节奏",
-    "翻译在赶路，你只管安心等待",
-    "翻译加载中，思绪也可以放个假",
-    "等风来，也等翻译，更等自己更进一步！"
+    "你和论文的相遇，需要一点时间。",
+    "读不懂也别着急，未知本就需要一点时间被看见。",
+    "此刻的等待，是为了下一秒更精准的理解。",
+    "不必追赶别人的节奏，你的进度，就是最好的节奏。",
+    "翻译加载中，思绪也可以放个假。",
+    "等风来，也等翻译，更等自己再进一步！"
 ];
 
 const TypewriterText: React.FC<{ quotes: string[] }> = ({ quotes }) => {
@@ -99,7 +97,7 @@ const TypewriterText: React.FC<{ quotes: string[] }> = ({ quotes }) => {
 
     return (
         <p
-            className="text-xl text-primary/80 font-handwriting text-center max-w-sm leading-relaxed transition-opacity duration-1000 ease-in-out"
+            className="text-xl text-primary/80 font-handwriting text-center whitespace-nowrap overflow-hidden transition-opacity duration-1000 ease-in-out px-4"
             style={{ opacity }}
         >
             {text}
