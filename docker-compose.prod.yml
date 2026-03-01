@@ -5,6 +5,7 @@
 # ============================================
 
 services:
+  # ─── 1. Next.js 后端 API 服务 ─────────────────────────
   backend:
     env_file:
       - .env.production
@@ -13,20 +14,153 @@ services:
       - APP_ENV=production
       - PYTHON_SERVICE_URL=http://python-service:8000
       - TRANSLATION_SERVICE_URL=http://translation-service:8000
+      - PDF_SERVICE_URL=http://pdf-service:8000
+    depends_on:
+      translation-service:
+        condition: service_healthy
+      pdf-service:
+        condition: service_healthy
+    restart: unless-stopped
 
+  # ─── 2. Python 通用后端服务 ─────────────────────────
   python-service:
+    build:
+      context: ./python_service
+      dockerfile: Dockerfile
+    container_name: paperviz-python-service
     env_file:
       - .env.production
     environment:
       - APP_ENV=production
       - PYTHON_API_SECRET=${PYTHON_API_SECRET}
+      - PDF_SERVICE_URL=http://pdf-service:8000
     ports:
       - "8000:8000"
+    depends_on:
+      pdf-service:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - paperviz-network
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 128M
 
-  translation-service:
+  # ─── 2.5 Python Celery Worker 服务 ───────────────────
+  python-celery:
+    build:
+      context: ./python_service
+      dockerfile: Dockerfile
+    container_name: paperviz-python-celery
+    command: [ "celery", "-A", "celery_app", "worker", "--loglevel=info" ]
     env_file:
       - .env.production
     environment:
       - APP_ENV=production
       - CELERY_BROKER_URL=redis://redis:6379/0
       - CELERY_RESULT_BACKEND=redis://redis:6379/1
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - paperviz-network
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+        reservations:
+          memory: 256M
+
+  # ─── 3. 翻译服务（AGPL-3.0 隔离）────────────────────
+  translation-service:
+    build:
+      context: ./translation_service
+      dockerfile: Dockerfile
+    container_name: paperviz-translation-service
+    ports:
+      - "8001:8000"
+    env_file:
+      - .env.production
+    environment:
+      - APP_ENV=production
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/1
+    volumes:
+      - pdf2zh-work:/tmp/pdf2zh_next
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - paperviz-network
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+        reservations:
+          memory: 1G
+
+  # ─── 3.5 PDF 提取服务（AGPL-3.0 隔离）──────────────
+  pdf-service:
+    build:
+      context: ./pdf_service
+      dockerfile: Dockerfile
+    container_name: paperviz-pdf-service
+    ports:
+      - "8002:8000"
+    env_file:
+      - .env.production
+    environment:
+      - APP_ENV=production
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/1
+    volumes:
+      - pdf-extract-work:/tmp/pdf_extract
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - paperviz-network
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 512M
+
+  # ─── 4. Redis (Celery Broker + Result Backend) ───────
+  redis:
+    image: redis:7.0-alpine
+    container_name: paperviz-redis
+    volumes:
+      - redis-data:/data
+    command: >
+      redis-server --appendonly yes --maxmemory 128mb --maxmemory-policy allkeys-lru
+    restart: unless-stopped
+    networks:
+      - paperviz-network
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+# ─── Volumes ───────────────────────────────────────────
+volumes:
+  redis-data:
+    driver: local
+  pdf2zh-work:
+    driver: local
+  pdf-extract-work:
+    driver: local
+
+# ─── Networks ──────────────────────────────────────────
+networks:
+  paperviz-network:
+    driver: bridge

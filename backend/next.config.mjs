@@ -1,5 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+    // Docker 独立模式部署
+    output: 'standalone',
+
     // 启用 App Router
     experimental: {
         serverActions: {

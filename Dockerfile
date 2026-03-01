@@ -15,7 +15,7 @@ RUN apk add --no-cache libc6-compat
 COPY backend/package.json backend/package-lock.json* ./
 
 # 安装依赖
-RUN npm ci --only=production
+RUN npm ci
 
 # ============================================
 # 阶段2: 构建
@@ -27,9 +27,14 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY backend/ .
 
-# 构建应用
+# 设置环境变量并构建前端（Vite）
 ENV NEXT_TELEMETRY_DISABLED 1
+
+# 先构建根目录的前端
 RUN npm run build
+
+# 构建 Next.js 后端
+RUN cd backend && npm run build
 
 # ============================================
 # 阶段3: 生产运行
@@ -44,10 +49,13 @@ ENV NEXT_TELEMETRY_DISABLED 1
 RUN addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 nextjs
 
-# 复制构建产物
-COPY --from=builder /app/public ./public
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+# 复制前端构建产物
+COPY --from=builder /app/dist ./dist
+
+# 复制后端构建产物
+COPY --from=builder /app/backend/public ./backend/public
+COPY --from=builder /app/backend/.next/standalone ./backend/standalone
+COPY --from=builder /app/backend/.next/static ./backend/.next/static
 
 # 切换到非 root 用户
 USER nextjs
@@ -58,5 +66,5 @@ EXPOSE 3001
 ENV PORT 3001
 ENV HOSTNAME "0.0.0.0"
 
-# 启动命令
-CMD ["node", "server.js"]
+# 启动命令（启动后端 API）
+CMD ["node", "backend/standalone/server.js"]
