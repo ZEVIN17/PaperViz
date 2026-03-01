@@ -20,6 +20,8 @@ services:
     environment:
       - APP_ENV=production
       - PYTHON_API_SECRET=${PYTHON_API_SECRET}
+    ports:
+      - "8000:8000"
 
   translation-service:
     env_file:

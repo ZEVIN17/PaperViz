@@ -3,7 +3,7 @@ const nextConfig = {
     // 启用 App Router
     experimental: {
         serverActions: {
-            allowedOrigins: ['localhost:3000', 'localhost:3001'],
+            allowedOrigins: process.env.ALLOWED_ORIGINS ? process.env.ALLOWED_ORIGINS.split(',') : ['localhost:3000', 'localhost:3001'],
         },
     },
 

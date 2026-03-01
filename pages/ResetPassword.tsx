@@ -50,7 +50,7 @@ const ResetPassword: React.FC = () => {
 
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: 'http://localhost:3000/auth/update-password',
+        redirectTo: window.location.origin + '/auth/update-password',
       });
 
       if (error) throw error;
