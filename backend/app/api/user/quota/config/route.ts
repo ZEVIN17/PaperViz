@@ -101,7 +101,7 @@ export async function GET(request: NextRequest) {
                     {
                         key: 'translate',
                         name: '每月翻译',
-                        standard: '5篇/750页',
+                        standard: '5篇/150页',
                         pro: '25篇/750页',
                         ultra: '50篇/2500页',
                         ultimate: '无限制',
@@ -149,7 +149,7 @@ export async function GET(request: NextRequest) {
                     {
                         key: 'costCeiling',
                         name: '月度成本封顶',
-                        standard: '1元',
+                        standard: '2元',
                         pro: '10元',
                         ultra: '30元',
                         ultimate: '无限制',

@@ -501,7 +501,7 @@ const Landing: React.FC = () => {
                 features={[
                   { text: '最多 10 个项目 / 50 篇论文' },
                   { text: '500M 专属云空间', subtext: '单文档最高 10MB' },
-                  { text: '10 篇/月 全文精翻额度', subtext: '单篇最高 30 页' },
+                  { text: '5 篇/月 全文精翻额度', subtext: '单篇最高 30 页' },
                   { text: '每月 50 万 Tokens AI 对话' }
                 ]}
               />

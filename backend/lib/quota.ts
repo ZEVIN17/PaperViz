@@ -227,7 +227,7 @@ export async function getUserTier(userId: string): Promise<{
             single_file_max_size_mb: 10,
             translate_max_papers_monthly: 5,
             translate_max_pages_per_paper: 30,
-            translate_max_pages_monthly: 750,
+            translate_max_pages_monthly: 150,
             translate_max_concurrent_tasks: 1,
             chat_max_tokens_monthly: 25000000,
             chat_max_context_turns: 3,
