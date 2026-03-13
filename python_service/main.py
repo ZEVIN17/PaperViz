@@ -135,6 +135,46 @@ async def get_etl_status(task_id: str):
 
 # ── 入口点 ────────────────────────────────────────────
 
+import httpx
+
+TRANSLATION_SERVICE_URL = os.getenv("TRANSLATION_SERVICE_URL", "http://localhost:8001")
+INTERNAL_API_KEY = os.getenv("INTERNAL_API_KEY", "")
+
+
+@app.post("/parse_pdf")
+async def parse_pdf_proxy(request: Request):
+    """代理路由：将 parse_pdf 请求转发到翻译服务。"""
+    try:
+        body = await request.json()
+        
+        async with httpx.AsyncClient() as client:
+            response = await client.post(
+                f"{TRANSLATION_SERVICE_URL}/parse_pdf",
+                json=body,
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Internal-Token": INTERNAL_API_KEY,
+                },
+                timeout=30.0,
+            )
+            
+        if response.status_code != 200:
+            logger.error(f"parse_pdf proxy failed: {response.status_code} - {response.text}")
+            return JSONResponse(
+                status_code=response.status_code,
+                content=response.json() if response.text else {"error": "Translation service error"}
+            )
+            
+        return JSONResponse(content=response.json())
+        
+    except httpx.RequestError as e:
+        logger.error(f"parse_pdf proxy connection error: {e}")
+        raise HTTPException(status_code=502, detail="Cannot connect to translation service")
+    except Exception as e:
+        logger.error(f"parse_pdf proxy error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 if __name__ == "__main__":
     port = int(os.getenv("PORT", "8000"))
     logger.info(f"PaperViz Python Service v9.0 starting on :{port}")

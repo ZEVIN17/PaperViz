@@ -22,15 +22,44 @@ function isPublicPath(pathname: string, method: string): boolean {
 /**
  * CORS 配置
  */
-const ALLOWED_ORIGIN = process.env.NEXT_PUBLIC_APP_URL || 'https://paperviz.top';
+function buildCorsHeaders(requestOrigin: string | null) {
+  // 开发环境允许 localhost:3000 和 localhost:3001
+  const devOrigins = ['localhost:3000', 'localhost:3001'];
+  const prodOrigins = ['paperviz.top', 'https://paperviz.top'];
+  const allowedOrigins = process.env.ALLOWED_ORIGINS 
+    ? process.env.ALLOWED_ORIGINS.split(',')
+    : [...devOrigins, ...prodOrigins];
 
-function buildCorsHeaders() {
+  // 验证请求的 origin 是否在允许列表中
+  let corsOrigin: string;
+  
+  if (requestOrigin) {
+    // 标准化请求 origin：移除 http:// 或 https://
+    const normalizedRequestOrigin = requestOrigin.replace(/^https?:\/\//, '');
+    
+    // 检查是否匹配允许的 origin
+    const isAllowed = allowedOrigins.some(o => {
+      const normalizedAllowed = o.replace(/^https?:\/\//, '');
+      return normalizedAllowed === normalizedRequestOrigin || normalizedAllowed === requestOrigin.replace(/^https?:\/\//, '');
+    });
+    
+    if (isAllowed) {
+      // 如果允许，直接返回请求的 origin（带协议）
+      corsOrigin = requestOrigin;
+    } else {
+      corsOrigin = allowedOrigins[0];
+    }
+  } else {
+    corsOrigin = allowedOrigins[0];
+  }
+
   return {
-    'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
+    'Access-Control-Allow-Origin': corsOrigin,
     'Access-Control-Allow-Methods': 'GET,DELETE,PATCH,POST,PUT,OPTIONS',
     'Access-Control-Allow-Headers':
       'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, x-user-id, x-force-thinking',
     'Access-Control-Max-Age': '600',
+    'Access-Control-Allow-Credentials': 'true',
   } as const;
 }
 
@@ -185,7 +214,7 @@ async function verifyJwt(token: string, options: { supabaseUrl: string; jwtSecre
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
-  const corsHeaders = buildCorsHeaders();
+  const corsHeaders = buildCorsHeaders(req.headers.get('origin'));
 
   if (!pathname.startsWith('/api/')) {
     return NextResponse.next();
