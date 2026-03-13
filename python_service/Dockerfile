@@ -13,15 +13,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Python 依赖
+# Python 依赖 - 使用国内镜像源
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt -i https://mirrors.aliyun.com/pypi/simple/ --timeout 600 || \
+    pip install --no-cache-dir -r requirements.txt --timeout 600
 
 # 应用代码
-COPY config.py main.py ./
+COPY config.py main.py celery_app.py exceptions.py ./
 COPY schemas/ ./schemas/
 COPY services/ ./services/
 COPY tasks/ ./tasks/
+COPY etl/ ./etl/
+
+# 设置 PYTHONPATH
+ENV PYTHONPATH=/app
 
 # 非 root 用户
 RUN useradd -m -u 1001 appuser && \

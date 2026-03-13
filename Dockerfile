@@ -1,48 +1,14 @@
 # ============================================
-# PaperViz 生产环境 Dockerfile (多阶段构建)
+# PaperViz 生产环境 Dockerfile
 #
 # 使用说明：
-# 1. 先在服务器上运行 npm run build 生成 .next/standalone/
+# 1. 先在本地运行 npm run build 生成 .next/standalone/ (已在 backend 目录完成)
 # 2. 构建镜像：docker build -t paperviz:latest .
 # 3. 运行容器：docker run -d -p 3001:3001 --env-file .env.production paperviz:latest
-#
-# 构建参数：
-# --build-arg NODE_ENV=production
 # ============================================
 
 # ============================================
-# 阶段 1: 构建依赖
-# ============================================
-FROM node:20-alpine AS deps
-
-WORKDIR /app
-
-# 复制 package.json
-COPY backend/package*.json ./
-
-# 使用 npm ci 替代 npm install，确保依赖版本确定性
-RUN npm ci --production=false
-
-# ============================================
-# 阶段 2: 构建应用
-# ============================================
-FROM node:20-alpine AS builder
-
-WORKDIR /app
-
-# 从上一阶段复制 node_modules
-COPY --from=deps /app/node_modules ./node_modules
-COPY backend/package*.json ./
-
-# 设置构建环境变量
-ARG NODE_ENV=production
-ENV NODE_ENV=$NODE_ENV
-
-# 构建 Next.js 应用
-RUN npm run build
-
-# ============================================
-# 阶段 3: 运行应用
+# 阶段 1: 运行应用
 # ============================================
 FROM node:20-alpine AS runner
 
@@ -52,14 +18,22 @@ WORKDIR /app
 RUN addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 nextjs
 
-# 从构建阶段复制产物
-COPY --from=builder /app/.next/standalone ./
-COPY --from=builder /app/.next/static ./.next/static
-COPY --from=builder /app/public ./public
-COPY --from=builder /app/dist ./dist
+# 复制 package.json
+COPY backend/package*.json ./
+
+# 复制 Next.js standalone 构建产物
+COPY backend/.next/standalone ./
+
+# 复制 Next.js 静态资源
+COPY backend/.next/static ./.next/static
+
+# 复制前端静态文件（dist 目录）
+COPY dist/ ./dist/
+
+# 注意：public 目录已包含在 Next.js standalone 构建中，无需单独复制
 
 # 创建静态文件目录软链接 (Next.js 需要)
-RUN mkdir -p .next/cache
+RUN mkdir -p .next/cache || true
 
 # 设置环境变量
 ENV NODE_ENV=production
@@ -68,8 +42,7 @@ ENV PORT=3001
 ENV HOSTNAME=0.0.0.0
 
 # 更改文件所有权
-RUN chown nextjs:nodejs . && \
-    chown -R nextjs:nodejs .next
+RUN chown -R nextjs:nodejs ./
 
 # 切换到非 root 用户
 USER nextjs

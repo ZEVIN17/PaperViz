@@ -9,9 +9,15 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-# Python 依赖
+# 系统依赖
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Python 依赖 - 使用国内镜像源
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt -i https://mirrors.aliyun.com/pypi/simple/ --timeout 600 || \
+    pip install --no-cache-dir -r requirements.txt --timeout 600
 
 # 应用代码
 COPY config.py celery_app.py exceptions.py main.py ./

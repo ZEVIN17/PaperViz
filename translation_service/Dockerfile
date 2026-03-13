@@ -16,9 +16,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
-# Python 依赖
+# Python 依赖 - 使用国内镜像源并增加超时时间
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt -i https://mirrors.aliyun.com/pypi/simple/ --timeout 1000 || \
+    pip install --no-cache-dir -r requirements.txt --timeout 1000
 
 # 应用代码
 COPY config.py celery_app.py exceptions.py main.py ./
