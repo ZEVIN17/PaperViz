@@ -1,47 +1,89 @@
 # ============================================
-# PaperViz 生产环境 Docker Compose 覆盖
+# PaperViz 生产环境 Docker Compose
 # 使用: docker-compose -f docker-compose.yml -f docker-compose.prod.yml up -d
-# 严格绑定 .env.production，禁止混用测试配置
+# 或直接: docker-compose -f docker-compose.prod.yml up -d
 # ============================================
 
 services:
   # ─── 1. Next.js 后端 API 服务 ─────────────────────────
   backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: paperviz-backend
+    ports:
+      - "3001:3001"
     env_file:
       - .env.production
     environment:
+      # 生产环境强制设置
       - NODE_ENV=production
       - APP_ENV=production
+      # 强制禁用代理，确保直连外网
+      - HTTP_PROXY=
+      - HTTPS_PROXY=
+      - NO_PROXY=
+      # Docker 内部服务地址
       - PYTHON_SERVICE_URL=http://python-service:8000
       - TRANSLATION_SERVICE_URL=http://translation-service:8000
       - PDF_SERVICE_URL=http://pdf-service:8000
+      # Redis (Docker 内部网络)
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/1
     depends_on:
       translation-service:
         condition: service_healthy
       pdf-service:
         condition: service_healthy
     restart: unless-stopped
+    networks:
+      - paperviz-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3001/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
 
-  # ─── 2. Python 通用后端服务 ─────────────────────────
+  # ─── 2. Python 通用后端服务 (ETL/AI对话) ─────────────────────────
   python-service:
     build:
       context: ./python_service
       dockerfile: Dockerfile
     container_name: paperviz-python-service
+    ports:
+      - "8000:8000"
     env_file:
       - .env.production
     environment:
+      # 生产环境强制设置
       - APP_ENV=production
+      - NODE_ENV=production
+      # 强制禁用代理，确保直连外网
+      - HTTP_PROXY=
+      - HTTPS_PROXY=
+      - NO_PROXY=
+      # 内部 API 鉴权
       - PYTHON_API_SECRET=${PYTHON_API_SECRET}
+      # Docker 内部服务地址
       - PDF_SERVICE_URL=http://pdf-service:8000
-    ports:
-      - "8000:8000"
+      - TRANSLATION_SERVICE_URL=http://translation-service:8000
+      # Redis (Docker 内部网络)
+      - REDIS_URL=redis://redis:6379/1
     depends_on:
+      redis:
+        condition: service_healthy
       pdf-service:
         condition: service_healthy
     restart: unless-stopped
     networks:
       - paperviz-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8000/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     deploy:
       resources:
         limits:
@@ -49,19 +91,27 @@ services:
         reservations:
           memory: 128M
 
-  # ─── 2.5 Python Celery Worker 服务 ───────────────────
+  # ─── 2.5 Python Celery Worker (处理 ETL/翻译异步任务) ─────────────
   python-celery:
     build:
       context: ./python_service
       dockerfile: Dockerfile
     container_name: paperviz-python-celery
-    command: [ "celery", "-A", "celery_app", "worker", "--loglevel=info" ]
+    command: ["celery", "-A", "celery_app", "worker", "--loglevel=info", "-Q", "etl_queue"]
     env_file:
       - .env.production
     environment:
+      # 生产环境强制设置
       - APP_ENV=production
+      - NODE_ENV=production
+      # 强制禁用代理
+      - HTTP_PROXY=
+      - HTTPS_PROXY=
+      - NO_PROXY=
+      # Redis (Docker 内部网络)
       - CELERY_BROKER_URL=redis://redis:6379/0
       - CELERY_RESULT_BACKEND=redis://redis:6379/1
+      - REDIS_URL=redis://redis:6379/1
     depends_on:
       redis:
         condition: service_healthy
@@ -75,7 +125,7 @@ services:
         reservations:
           memory: 256M
 
-  # ─── 3. 翻译服务（AGPL-3.0 隔离）────────────────────
+  # ─── 3. 翻译服务 (AGPL-3.0，含 pdf2zh-next) ─────────────────────
   translation-service:
     build:
       context: ./translation_service
@@ -86,7 +136,14 @@ services:
     env_file:
       - .env.production
     environment:
+      # 生产环境强制设置
       - APP_ENV=production
+      - NODE_ENV=production
+      # 强制禁用代理
+      - HTTP_PROXY=
+      - HTTPS_PROXY=
+      - NO_PROXY=
+      # Redis (Docker 内部网络)
       - CELERY_BROKER_URL=redis://redis:6379/0
       - CELERY_RESULT_BACKEND=redis://redis:6379/1
     volumes:
@@ -97,6 +154,12 @@ services:
     restart: unless-stopped
     networks:
       - paperviz-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8000/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     deploy:
       resources:
         limits:
@@ -104,7 +167,7 @@ services:
         reservations:
           memory: 1G
 
-  # ─── 3.5 PDF 提取服务（AGPL-3.0 隔离）──────────────
+  # ─── 3.5 PDF 提取服务 (AGPL-3.0，含 PyMuPDF) ─────────────────────
   pdf-service:
     build:
       context: ./pdf_service
@@ -115,7 +178,14 @@ services:
     env_file:
       - .env.production
     environment:
+      # 生产环境强制设置
       - APP_ENV=production
+      - NODE_ENV=production
+      # 强制禁用代理
+      - HTTP_PROXY=
+      - HTTPS_PROXY=
+      - NO_PROXY=
+      # Redis (Docker 内部网络)
       - CELERY_BROKER_URL=redis://redis:6379/0
       - CELERY_RESULT_BACKEND=redis://redis:6379/1
     volumes:
@@ -126,6 +196,12 @@ services:
     restart: unless-stopped
     networks:
       - paperviz-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8000/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     deploy:
       resources:
         limits:
@@ -133,25 +209,33 @@ services:
         reservations:
           memory: 512M
 
-  # ─── 4. Redis (Celery Broker + Result Backend) ───────
+  # ─── 4. Redis (Celery Broker + Result Backend) ─────────────────────
   redis:
     image: redis:7.0-alpine
     container_name: paperviz-redis
+    # 生产环境移除公网端口暴露
+    ports: []
     volumes:
       - redis-data:/data
     command: >
-      redis-server --appendonly yes --maxmemory 128mb --maxmemory-policy allkeys-lru
+      redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
     restart: unless-stopped
     networks:
       - paperviz-network
     healthcheck:
-      test: [ "CMD", "redis-cli", "ping" ]
+      test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 5s
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 128M
 
-# ─── Volumes ───────────────────────────────────────────
+# ─── Volumes ───────────────────────────────────────────────
 volumes:
   redis-data:
     driver: local
@@ -160,7 +244,7 @@ volumes:
   pdf-extract-work:
     driver: local
 
-# ─── Networks ──────────────────────────────────────────
+# ─── Networks ──────────────────────────────────────────────
 networks:
   paperviz-network:
     driver: bridge
