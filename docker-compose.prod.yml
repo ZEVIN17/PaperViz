@@ -170,9 +170,9 @@ services:
     deploy:
       resources:
         limits:
-          memory: 1G
+          memory: 4G
         reservations:
-          memory: 512M
+          memory: 1G
 
   # ─── 3.5 PDF 提取服务 (AGPL-3.0，含 PyMuPDF) ─────────────────────
   pdf-service:

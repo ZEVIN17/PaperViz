@@ -60,38 +60,25 @@ def upsert_translation(paper_id: str, data: dict) -> None:
     data = _map_status(data)
 
     with httpx.Client(timeout=15.0) as client:
-        resp = client.get(
+        # 首先尝试 PATCH（更新现有记录）
+        resp = client.patch(
             f"{SUPABASE_URL}/rest/v1/paper_translations"
-            f"?paper_id=eq.{paper_id}&select=id",
-            headers=_headers(),
+            f"?paper_id=eq.{paper_id}",
+            headers={
+                **_headers(),
+                "Prefer": "return=minimal",
+            },
+            json=data,
         )
-        exists = resp.status_code == 200 and resp.json()
 
-        if exists:
-            resp = client.patch(
-                f"{SUPABASE_URL}/rest/v1/paper_translations"
-                f"?paper_id=eq.{paper_id}",
-                headers=_headers(),
-                json=data,
-            )
-        else:
-            data.setdefault("status", "pending")
-            data.setdefault("progress_percent", 0)
-            data.setdefault("progress_current", 0)
-            data.setdefault("progress_total", 0)
-            data.setdefault("retry_count", 0)
-            data.setdefault("total_paragraphs", 0)
-            data.setdefault("translated_count", 0)
-            resp = client.post(
-                f"{SUPABASE_URL}/rest/v1/paper_translations",
-                headers=_headers(),
-                json=data,
-            )
+        if resp.status_code == 200 and resp.text == "":
+            # PATCH 成功（记录存在且更新了）
+            return
 
-        if resp.status_code not in (200, 201, 204):
-            logger.error(
-                f"[{paper_id}] Supabase upsert failed: "
-                f"{resp.status_code} {resp.text[:300]}"
+        if resp.status_code not in (200, 204, 404):
+            logger.warning(
+                f"[{paper_id}] Supabase PATCH unexpected: "
+                f"{resp.status_code} {resp.text[:200]}"
             )
 
 
