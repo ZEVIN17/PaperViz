@@ -18,4 +18,4 @@ celery -A celery_app worker \
 sleep 3
 
 # 启动 FastAPI（前台运行）
-uvicorn main:app --host 0.0.0.0 --port 8000
+uvicorn main:app --host 0.0.0.0 --port 8002

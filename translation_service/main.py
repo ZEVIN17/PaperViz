@@ -10,7 +10,7 @@ FastAPI Web 层接收翻译请求、校验参数、分发 Celery 异步任务，
 实际翻译工作由 pdf2zh_next 2.0 Python API 在 Celery Worker 进程内执行。
 
 启动:
-    uvicorn main:app --host 0.0.0.0 --port 8000
+    uvicorn main:app --host 0.0.0.0 --port 8001
 """
 
 import logging
@@ -196,6 +196,7 @@ async def start_translation(req: TranslateRequest, request: Request, response: R
             "paper_id": req.paper_id,
             "file_url": req.file_url,
             "mode": req.mode,
+            "user_id": req.user_id,
         },
         queue=req.queue,  # 根据用户层级分发到对应队列
     )
@@ -310,6 +311,7 @@ async def parse_pdf_legacy(request: Request, response: Response):
             "paper_id": paper_id,
             "file_url": file_url,
             "mode": "mono",
+            "user_id": body.get("user_id", ""),
         },
         queue="free_queue",
     )
@@ -327,7 +329,7 @@ async def parse_pdf_legacy(request: Request, response: Response):
 # ── 入口点 ────────────────────────────────────────────
 
 if __name__ == "__main__":
-    port = int(os.getenv("PORT", "8000"))
+    port = int(os.getenv("PORT", "8001"))
     logger.info(f"Translation Service v1.0 starting on :{port}")
     logger.info(f"  pdf2zh engine : {PDF2ZH_ENGINE}")
     uvicorn.run(app, host="0.0.0.0", port=port)

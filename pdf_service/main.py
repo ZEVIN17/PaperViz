@@ -10,7 +10,7 @@ FastAPI Web 层接收提取请求、校验参数、分发 Celery 异步任务，
 实际 PDF 文本提取由 PyMuPDF (fitz) 在 Celery Worker 进程内执行。
 
 启动:
-    uvicorn main:app --host 0.0.0.0 --port 8000
+    uvicorn main:app --host 0.0.0.0 --port 8002
 """
 
 import logging
@@ -270,6 +270,6 @@ async def cancel_extraction(paper_id: str, request: Request, response: Response)
 # ── 入口点 ───────────────────────────────────────────
 
 if __name__ == "__main__":
-    port = int(os.getenv("PORT", "8000"))
+    port = int(os.getenv("PORT", "8002"))
     logger.info(f"PDF Service v1.0 starting on :{port}")
     uvicorn.run(app, host="0.0.0.0", port=port)

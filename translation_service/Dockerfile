@@ -35,10 +35,10 @@ RUN useradd -m -u 1001 appuser && \
     chown -R appuser:appuser /app /tmp/pdf2zh_next
 USER appuser
 
-EXPOSE 8000
+EXPOSE 8001
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
-    CMD curl -sf http://localhost:8000/health || exit 1
+    CMD curl -sf http://localhost:8001/health || exit 1
 
 # 默认: 同时启动 FastAPI 和 Celery Worker
 COPY start.sh .

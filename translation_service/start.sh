@@ -53,14 +53,15 @@ echo "启动检查通过 ✓"
 echo ""
 
 # ── 启动服务 ──────────────────────────────────────────
-echo "Starting Celery worker …"
+echo "Starting Celery worker (free_queue, pro_queue, ultra_queue) …"
 celery -A celery_app worker \
     --loglevel=info \
-    --concurrency=2 &
+    --concurrency=2 \
+    -Q free_queue,pro_queue,ultra_queue &
 CELERY_PID=$!
 
 echo "Starting FastAPI server …"
-uvicorn main:app --host 0.0.0.0 --port 8000 &
+uvicorn main:app --host 0.0.0.0 --port 8001 &
 UVICORN_PID=$!
 
 # 等待任一进程退出（兼容 macOS bash 3.x 和 Linux）

@@ -19,6 +19,7 @@ import { rateLimit } from '@/lib/redis-cache';
 const TRANSLATION_SERVICE_URL = process.env.TRANSLATION_SERVICE_URL || 'http://localhost:8001';
 
 const corsHeaders = {
+    'Access-Control-Allow-Origin': 'https://paperviz.top',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
@@ -278,6 +279,7 @@ export async function POST(
                     file_url: paper.file_url,
                     mode: mode,
                     queue: queueName,  // 传递队列名称
+                    user_id: userId,  // 传递用户ID，用于任务完成后递减并发计数
                 }),
             });
 
@@ -362,9 +364,10 @@ export async function GET(
 
         if (error || !data) {
             return NextResponse.json({
+                success: false,
                 status: 'not_found',
                 paper_id: paperId,
-            }, { headers: corsHeaders });
+            }, { status: 404, headers: corsHeaders });
         }
 
         const result: Record<string, unknown> = {

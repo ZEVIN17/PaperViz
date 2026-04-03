@@ -15,6 +15,7 @@ class TranslateRequest(BaseModel):
     mode: Literal["mono", "dual"] = "dual"
     engine: str = "pdf2zh"
     queue: Literal["free_queue", "pro_queue", "ultra_queue"] = "free_queue"  # 队列选择
+    user_id: str = ""  # 用户 ID，用于任务完成后递减并发计数器
 
     @field_validator("paper_id")
     @classmethod

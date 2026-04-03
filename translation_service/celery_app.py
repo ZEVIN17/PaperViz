@@ -23,13 +23,11 @@ celery_app = Celery(
 # free_queue: 标准版 - 最低优先级
 # pro_queue: 专业版 - 中等优先级
 # ultra_queue: 科研版/内部版 - 最高优先级
+# 定义队列路由
+# 任务实际路由由 submit 时通过 queue 参数指定（见 main.py）
+# 这里只设置默认值，避免硬编码 free_queue 导致所有请求都被降级
 celery_app.conf.update(
-    # 队列配置
-    task_routes={
-        'tasks.translate_paper': {
-            'queue': 'free_queue',  # 默认队列
-        },
-    },
+    # 队列配置 — 默认队列（非强制路由）
     task_default_queue='free_queue',
     task_default_exchange='translation',
     task_default_routing_key='translation',

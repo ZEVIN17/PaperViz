@@ -37,7 +37,7 @@ from exceptions import (
 )
 from services.pdf2zh_next_config import WORK_DIR, build_settings
 from services.r2_storage import download_pdf, upload_pdf
-from services.supabase_client import upsert_translation, mark_failed
+from services.supabase_client import upsert_translation, mark_failed, decrement_running_task
 
 logger = logging.getLogger("translation_service.tasks.translate")
 
@@ -170,6 +170,7 @@ def translate_paper_task(
     paper_id: str,
     file_url: str,
     mode: str = "dual",
+    user_id: str = "",
 ) -> dict:
     """
     使用 pdf2zh_next 2.0 Python API 的主翻译流水线。
@@ -182,6 +183,8 @@ def translate_paper_task(
         指向原始 PDF 的 R2 key 或完整 URL。
     mode : str
         ``"mono"``（仅中文）或 ``"dual"``（中英双语对照）。
+    user_id : str
+        用户 ID，用于任务完成后递减并发计数器。
     """
     attempt = self.request.retries + 1
     logger.info(
@@ -292,6 +295,7 @@ def translate_paper_task(
             f"[{paper_id}] Translation completed "
             f"({page_count} pages, mode={mode}, size={translated_file_size} bytes)"
         )
+        decrement_running_task(paper_id)
         return {
             "paper_id": paper_id,
             "status": "completed",
@@ -304,11 +308,13 @@ def translate_paper_task(
     except FileValidationError as e:
         logger.error(f"[{paper_id}] Validation failed: {e}")
         mark_failed(paper_id, str(e))
+        decrement_running_task(paper_id)
         raise Reject(str(e), requeue=False)
 
     except SoftTimeLimitExceeded:
         logger.error(f"[{paper_id}] Task timed out (>30 min)")
         mark_failed(paper_id, "翻译超时 (超过 30 分钟)")
+        decrement_running_task(paper_id)
         raise
 
     except (TranslationError, StorageError) as e:
@@ -320,6 +326,7 @@ def translate_paper_task(
                 paper_id,
                 f"翻译失败 (已重试 {self.max_retries} 次): {e}",
             )
+            decrement_running_task(paper_id)
             raise
         upsert_translation(paper_id, {
             "retry_count": self.request.retries + 1,
@@ -331,6 +338,7 @@ def translate_paper_task(
         logger.error(f"[{paper_id}] Unexpected error: {e}", exc_info=True)
         if self.request.retries >= self.max_retries:
             mark_failed(paper_id, f"未知错误: {e}")
+            decrement_running_task(paper_id)
             raise
         raise self.retry(exc=e)
 
