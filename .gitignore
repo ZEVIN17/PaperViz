@@ -62,8 +62,3 @@ out/
 
 # Redis Persistence
 *.rdb
-
-# Local DSH/Mimir research caches and generated plugin archives
-.research/
-packages/dsh-client-ui-paperviz/.research/
-packages/dsh-client-ui-paperviz/*.tgz

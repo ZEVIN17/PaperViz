@@ -1,7 +1,0 @@
-# Self-activation layer for `dsh plugin --profile web add dsh-client-ui-paperviz`.
-# The host half is intentionally a no-op: DSH's client-modules row discovers
-# this active bundle and loads the package's declared `dsh.client` artifact.
-
-- insert:
-    - id: paperviz-native
-      name: dsh-client-ui-paperviz
