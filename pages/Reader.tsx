@@ -529,7 +529,6 @@ const Reader: React.FC = () => {
                     syncedPage={syncedPage}
                     onPageChange={handleRightPageChange}
                     userId={currentUserId || undefined}
-                    paperData={paperData}
                 />
             );
             case ReaderMode.VISION: return <VisionPanel onMinimize={handleMinimize} onFullscreen={handleFullscreen} isFullscreen={isRightPanelFullscreen} />;

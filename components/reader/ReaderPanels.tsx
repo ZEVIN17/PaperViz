@@ -108,6 +108,7 @@ const TypewriterText: React.FC<{ quotes: string[] }> = ({ quotes }) => {
 
 export const StudyAssistantPanel: React.FC<PanelProps> = ({ onMinimize, onFullscreen, isFullscreen, userId }) => {
     const { paperId } = useParams<{ paperId: string }>();
+    const { showQuotaExhausted } = useQuotaModal();
     const [view, setView] = useState<'list' | 'chat'>('list');
     const [chats, setChats] = useState<ChatSession[]>([]);
     const [activeChatId, setActiveChatId] = useState<string | null>(null);
@@ -1078,15 +1079,10 @@ interface BilingualPanelProps extends PanelProps {
     onPageChange?: (pageNumber: number) => void;
     syncedPage?: number;
     userId?: string;
-    paperData?: {
-        translated_pdf_url?: string | null;
-        immersive_pdf_url?: string | null;
-        translate_status?: string;
-    };
 }
 
 
-export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFullscreen, isFullscreen, onPageChange, syncedPage, userId, paperData }) => {
+export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFullscreen, isFullscreen, onPageChange, syncedPage, userId }) => {
     const { paperId } = useParams<{ paperId: string }>();
     const { showQuotaExhausted } = useQuotaModal();
     const [status, setStatus] = useState<TranslationStatus>('not_found');
@@ -1105,15 +1101,6 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
     const isTranslatingRef = useRef(false);
     const [isCancelling, setIsCancelling] = useState(false);
     const [translatedPdfUrl, setTranslatedPdfUrl] = useState('');
-
-    // 从 paperData 初始化翻译 PDF URL，避免等待 API 轮询
-    useEffect(() => {
-        if (paperData?.translated_pdf_url) {
-            setTranslatedPdfUrl(paperData.translated_pdf_url);
-        } else if (paperData?.immersive_pdf_url) {
-            setTranslatedPdfUrl(paperData.immersive_pdf_url);
-        }
-    }, [paperData]);
 
     // Quote rotation logic moved to TypewriterText component
 
@@ -1226,19 +1213,7 @@ export const BilingualPanel: React.FC<BilingualPanelProps> = ({ onMinimize, onFu
         try {
             const res = await translatePaper(paperId, 'mono');
 
-            // 如果返回 402 错误（额度不足），显示友好错误但继续轮询
-            // 让轮询继续检查状态，因为可能用户已升级或有其他变化
-            if (res.status === 402 || res.code === 'OVER_QUOTA_TRANSLATE_PAPERS' || res.code === 'OVER_QUOTA_TRANSLATE_CONCURRENT') {
-                setErrorMsg(res.message || '翻译额度不足');
-                // 保持 queued 状态并继续轮询，同时显示错误信息
-                setStatus('queued');
-                startPolling();
-                // 显示额度不足弹窗
-                showQuotaExhausted('translate', res.message);
-                return;
-            }
-
-            setStatus((res.status as TranslationStatus) || 'queued');
+            setStatus(res.status || 'queued');
             startPolling();
         } catch (err: any) {
             // 检查是否是额度不足错误
