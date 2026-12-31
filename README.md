@@ -11,7 +11,7 @@
 
 <p align="center">
   <strong>A beautifully simple, open-source reader for research papers.</strong><br>
-  Drop in a PDF and start reading. No account or plugins needed.
+  Set up notes and references in one click, then drop in a PDF.
 </p>
 
 <p align="center">
@@ -26,59 +26,158 @@
   <a href="https://zevin17.github.io/PaperViz/en.html"><img width="720" src="media/press/PaperViz-Hero-16x9.webp" alt="Explore PaperViz on the website. BERT’s Figure 1 appears in the paper and in a note with a link to page 3."></a>
 </p>
 
-## Your paper on the left, your tools on the right
+<p align="center">
+  <a href="#get-started">Get started</a> · <a href="#reading-tools">Reading tools</a> · <a href="#compare-papers">Compare papers</a> · <a href="#integrations">Integrations</a> · <a href="#installation-and-data">Installation</a>
+</p>
 
-Choose **Skip setup** to go straight to your desk. No PDF handy? Open the [built-in guide](sample/PaperViz-Guide-en.pdf) and try looking up a word, highlighting a line or writing a note.
+## Get started
 
-Warm paper tones frame a simple two-pane layout. Drag the divider to give a figure or a note more room. Click the active tool again to put the paper back in full view.
+Choose **Get started** the first time you open PaperViz. Try **Study** for warm paper tones or **Darkroom** for late nights. Pick a type size and a home for your library.
 
-### Translate a word or a whole paper
+<p align="center">
+  <a href="evidence/vzero/showcase/en-space.png"><img width="620" src="media/press/tour-en-setup.webp" alt="Reading preferences with Study, Darkroom and System themes, type size and local library settings."></a>
+</p>
 
-Select a word and choose **Translate** to look it up in the offline English–Chinese dictionary. Connect a translation service to try one paragraph or [read the full translation alongside the original](docs/TRANSLATION.md). Keep reading while it translates, then export a bilingual PDF.
+Already use Obsidian and Zotero? Under **Organize your research**, review your vault and collection. Choose **Confirm automatic setup** to connect the tools you selected in one click. AI providers ask for permission separately.
 
-### Write notes that link back to the source
+<p align="center">
+  <img width="620" src="media/press/tour-en-auto.webp" alt="The setup assistant explains what will change before you confirm automatic setup.">
+</p>
 
-Select a sentence and choose **Quote**. Write your thought beneath it in **Notes**. You can add passages from other papers to the same note. Each page number takes you back to the paper it came from.
+### A desk that remembers your place
 
-### Check a figure or table without losing your place
+Create a collection for each research topic and drop in a PDF. No account or plugins needed. No paper handy? Open the [built-in guide](sample/PaperViz-Guide-en.pdf) to try highlighting, looking up a word and quoting a passage.
 
-Select a reference such as “Table 5” and choose **Open in Vision**. **Figures & evidence** shows the table, caption and relevant passages beside the paragraph you’re reading.
+<p align="center">
+  <a href="evidence/vzero/showcase/en-desk.png"><picture>
+    <source media="(max-width: 680px)" srcset="media/press/tour-en-desk-small.webp">
+    <img width="720" src="media/press/tour-en-desk.webp" alt="Papers grouped into collections on the desk. BERT is ready to reopen at page 8, next to Recap.">
+  </picture></a>
+</p>
 
-For tables with selectable numbers, try **Check values**. Select 84.4 and 83.9 in the MNLI-m column of BERT’s Table 5. The scores differ by **0.5 percentage points**. Quote the result to keep the table, calculation and page link together.
+Stopped on page 8 of BERT yesterday? Click the title to return to that spot. **Recap** brings back recent notes and chats, including the question you left half-written.
 
-<picture>
-  <source media="(max-width: 680px)" srcset="media/press/readme-en-evidence-small.webp">
-  <img src="media/press/readme-en-evidence.webp" alt="Two views of BERT Table 5. Scores of 84.4 and 83.9 are selected in the same column. A note links the 0.5-point gap to page 8.">
-</picture>
+## Reading tools
 
-### Ask AI about a passage or a detail in a figure
+Open the [BERT paper](https://aclanthology.org/N19-1423.pdf). Keep the paper on the left and switch tools on the right. Drag the divider to give a figure more room or click the active tool again to hide the sidebar.
 
-“Why did the QNLI score drop more when the authors removed next sentence prediction?”
+### Notes · Write your question under the figure
 
-Select a passage or, with a model that supports images, draw a box around a few rows of the table. Review what you’re sending in **Ask AI**. Follow the page links in the answer to check the source before choosing **Keep in notes**.
+Figure 1 on page 3 shows BERT’s two pretraining tasks. In **Figures & evidence**, choose **Quote in notes** to save the diagram, caption and page link together. Jot down a question underneath. *Which tasks would suffer most if we dropped next sentence prediction?*
 
-[Try the comparison with BERT](docs/BERT.md#english)
+<p align="center">
+  <a href="evidence/vzero/showcase/en-note.png"><picture>
+    <source media="(max-width: 680px)" srcset="media/press/tour-en-notes-small.webp">
+    <img width="720" src="media/press/tour-en-notes.webp" alt="BERT’s Figure 1 on page 3 beside a note containing the diagram, its caption, a page link and a reader’s question.">
+  </picture></a>
+</p>
 
-## Pick up where you left off
+When you reach the results, click **p. 3** in the note to revisit the diagram. To keep a sentence alongside it, select the text and choose **Quote**.
 
-Group papers into collections on your desk. Click the last paper’s title to return to your reading position, or open **Recap** for recent notes and chats. Reopen a chat and the question you left half-written is still there.
+### Translate · Look up a word or read side by side
 
-<picture>
-  <source media="(max-width: 680px)" srcset="media/press/readme-en-desk-small.webp">
-  <img src="media/press/readme-en-desk.webp" alt="On the desk, BERT is ready to reopen at page 8. Recap sits beside it.">
-</picture>
+Select *bidirectional* on page 8 and choose **Translate**. The English–Chinese dictionary shows 双向 next to the sentence you’re reading. It works offline.
 
-Remember a phrase you wrote? Type it in the desk search box and choose **Find notes**. To compare what different papers say, press **⌘K** on Mac or **Ctrl+K** on Windows to search across papers and save the passages together in a note.
+<p align="center">
+  <a href="evidence/vzero/showcase/en-translate.png"><img width="650" src="media/press/tour-en-word.webp" alt="The paper highlights “bidirectional” on the left. The offline dictionary shows its pronunciation and Chinese meaning, 双向, on the right."></a>
+</p>
 
-## Keep using your favorite tools
+Connect a translation service to try a paragraph or translate the whole paper. Keep reading while it works, then compare pages side by side or [export a bilingual PDF](docs/TRANSLATION.md).
 
-- **Zotero** · [Import a PDF copy](docs/connect/README.md#bring-in-a-zotero-attachment) from an existing collection. Creating a collection and adding a reference require separate permissions.
-- **Obsidian** · Export one note as Markdown or PDF, or preview [automatic sync to your vault](docs/connect/README.md#take-a-note-into-obsidian) before enabling it for the entire library, including archived notes.
-- **Codex and Claude Code** · Connect an existing client, a local model or a compatible API. You can [choose separate services](docs/connect/README.md#pick-a-service) for translation and chat.
+<details>
+<summary>See how the figures, captions and tables line up</summary>
+
+<p align="center">
+  <img width="720" src="media/press/tour-en-parallel.webp" alt="Page 3 of the practice paper and its Chinese translation, with a diagram, caption and table in both panes.">
+</p>
+
+This example uses the PaperViz practice paper and its companion translation. Check numbers and units against the original, especially in formulas and dense tables.
+
+</details>
+
+### Figures & evidence · Check Table 5 without losing your place
+
+Select “Table 5” in the text and choose **Open in Vision**. The table, caption and related passages appear on the right. Your paragraph stays in view on the left.
+
+<p align="center">
+  <a href="evidence/vzero/showcase/en-vision.png"><picture>
+    <source media="(max-width: 680px)" srcset="media/press/tour-en-table-small.webp">
+    <img width="720" src="media/press/tour-en-table.webp" alt="Two details from Table 5. The selected MNLI-m scores are 84.4 and 83.9. Check values shows 84.4 − 83.9 = 0.5.">
+  </picture></a>
+</p>
+
+Choose **Check values** and select **84.4** and **83.9** in the MNLI-m column. The two accuracy scores differ by **0.5 percentage points**. Quote the calculation in your note. Now **p. 8** takes you to Table 5 and **p. 3** takes you back to Figure 1.
+
+### Ask AI · Bring the table into the conversation
+
+> SQuAD F1 fell from 88.5 to 77.8. Can we attribute all 10.7 points to removing next sentence prediction?
+
+Select the caption to start a question. If your model accepts images, you can also draw a box around the rows you want to discuss. Check the attachments before sending.
+
+<p align="center">
+  <a href="evidence/vzero/showcase/en-chat.png"><picture>
+    <source media="(max-width: 680px)" srcset="media/press/tour-en-chat-small.webp">
+    <img width="720" src="media/press/tour-en-chat.webp" alt="A draft question in Ask AI includes the caption and an image from Table 5 and asks which rows to compare.">
+  </picture></a>
+</p>
+
+<details>
+<summary>Check it yourself. Which two rows would you compare?</summary>
+
+**The first two.** SQuAD F1 falls from 88.5 for BERT BASE to 87.9 for No NSP, a **0.6-point** gap. The third row also switches from bidirectional to left-to-right training. That second change means the 10.7-point gap can’t be attributed to removing next sentence prediction alone.
+
+[Walk through Figure 1 and Table 5](docs/BERT.md#english)
+
+</details>
+
+Follow page links in the answer to check the original. Choose **Keep in notes** for the parts you want to save.
+
+## Compare papers
+
+One paper says *strengthens*. Another says *weakens*. Press <kbd>⌘K</kbd> on Mac or <kbd>Ctrl+K</kbd> on Windows to search both for the same term. Press <kbd>Shift</kbd> + <kbd>Enter</kbd> to keep each passage and read them side by side.
+
+<p align="center">
+  <img width="720" src="media/press/tour-en-compare.webp" alt="A sample search for “anchor” in Compare passages. One excerpt says “strengthens” and the other says “weakens”.">
+</p>
+
+Choose **Save as note** and write your take under the two quotes. You can reopen it from **All notes** in either paper. Each page link goes back to its own source.
+
+## Integrations
+
+### Zotero · Read papers from your collection
+
+Allow local access in Zotero and leave it running. Choose **Zotero** on your desk, search by title or author, then confirm the attachment to [import a PDF copy](docs/connect/README.md#bring-in-a-zotero-attachment). Creating a collection and adding a reference require separate permissions.
+
+<p align="center">
+  <img width="720" src="media/press/tour-en-zotero.webp" alt="The Zotero button on the desk and the control for checking the Zotero personal library during setup.">
+</p>
+
+### Obsidian · Keep writing in your vault
+
+[Preview the sync scope](docs/connect/README.md#take-a-note-into-obsidian) before turning on automatic sync. PaperViz keeps one Markdown file per paper up to date with your reading position and notes. Add your own writing under **My reflections**.
+
+<p align="center">
+  <img width="620" src="media/press/tour-en-sync.webp" alt="Obsidian settings showing the sync preview control and a successfully synced practice paper.">
+</p>
+
+Automatic sync covers the whole library, including archived notes. For a single note, export Markdown or PDF.
+
+### Codex, Claude Code and local models
+
+Connect a client you already use, a local model or a compatible API. You could translate with a local model and ask Codex about a table. [Choose a provider for each task](docs/connect/README.md#pick-a-service).
+
+<p align="center">
+  <a href="evidence/vzero/showcase/en-agent.png"><img width="620" src="media/press/tour-en-agent.webp" alt="The assistant picker lists Codex, Claude Code, local models and API options. Codex is detected and awaits permission."></a>
+</p>
 
 ## Installation and data
 
-[PaperViz V0.0](https://github.com/ZEVIN17/PaperViz/releases/tag/v0.0.0) runs on Apple silicon Macs and Windows x64. Open the DMG and drag PaperViz to Applications, or run the Windows installer. The Mac build has an ad hoc signature and no Apple notarization. The Windows installer is unsigned. Keep system protections enabled.
+| [PaperViz V0.0](https://github.com/ZEVIN17/PaperViz/releases/tag/v0.0.0) | Installation | Signing status |
+| --- | --- | --- |
+| Mac (Apple silicon) | Open the DMG and drag PaperViz to Applications | Ad hoc signature, no Apple notarization |
+| Windows x64 | Run the EXE and follow the prompts | Unsigned |
+
+Keep system protections enabled if your computer blocks the installer.
 
 - **On this computer.** PaperViz stores PDF copies, reading positions, annotations and notes locally. Search, highlights and OCR work offline. PaperViz doesn’t separately encrypt the library or backups. [Back up before upgrading](docs/MIGRATION.md).
 - **AI chat and full-paper translation** require a provider. A local client may forward excerpts, images and questions to a remote provider and incur charges. [Privacy and data locations](PRIVACY.md#english).

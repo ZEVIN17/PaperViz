@@ -11,7 +11,7 @@
 
 <p align="center">
   <strong>一款轻松上手、精美好用的开源论文阅读器。</strong><br>
-  把 PDF 拖到书桌上就能读，无需注册，也不用装插件。
+  跟着向导一键配置笔记和文献，拖入 PDF 就能读。
 </p>
 
 <p align="center">
@@ -26,59 +26,158 @@
   <a href="https://zevin17.github.io/PaperViz/"><img width="720" src="media/press/PaperViz-Hero-16x9-zh-CN.webp" alt="前往 PaperViz 官网。左侧是 BERT 第 3 页的图 1，右侧便笺里保留着原图、题注和页码。"></a>
 </p>
 
-## 左边读原文，右边随手查、随手记
+<p align="center">
+  <a href="#轻松上手">轻松上手</a> · <a href="#阅读工具">阅读工具</a> · <a href="#跨篇对读">跨篇对读</a> · <a href="#连接常用工具">工具连接</a> · <a href="#安装与数据">安装与数据</a>
+</p>
 
-第一次打开 PaperViz，可以直接选 **跳过设置**。手边没有 PDF？翻开[内置指南](sample/PaperViz-Guide-zh.pdf)，就能试试划词、标注和写便笺。
+## 轻松上手
 
-柔和的纸色衬着原文，常用工具收在右侧。拖动分栏线，给图表或笔记多留一点空间。想专心读原文，再点一下当前工具就能收起侧栏。
+第一次打开 PaperViz，点 **开始设置**，选好字号和书库位置。喜欢暖色纸张，选「经典书房」。习惯晚上读论文，试试「数字暗房」。
 
-### 双语透镜 · 离线查词，双语对读
+<p align="center">
+  <a href="evidence/vzero/showcase/zh-space.png"><img width="620" src="media/press/tour-zh-setup.webp" alt="阅读空间设置中的经典书房、数字暗房和跟随系统三种外观，以及字号和本地书库选项。"></a>
+</p>
 
-选中一个英文单词，点 **翻译** 就能查本机词典。接入翻译服务后，可以先试译一段，再[对照阅读整篇论文](docs/TRANSLATION.zh-CN.md)。等待译文时照常读原文，完成后还能导出双语 PDF。
+常用 Obsidian 和 Zotero？在 **整理你的科研资料** 里核对笔记库和文献集合，点 **确认并自动配置**，一键连接勾选的工具。AI 服务单独授权。
 
-### 灵感便笺 · 把想法写在引文下面
+<p align="center">
+  <img width="620" src="media/press/tour-zh-auto.webp" alt="设置助手会先说明自动配置的范围，确认后才写入文件或创建集合。">
+</p>
 
-选中一句话，点 **引用**，原句和页码就进了便笺。读到另一篇论文时，也能把相关段落放进同一份便笺。点各自的页码，就能回到对应的原文。
+### 从书桌开始读，明天接着看
 
-### 论文视界 · 看图表，不用来回翻页
+按研究方向建几个课题夹，把 PDF 拖进去就能读。无需注册，也不用装插件。手边还没有论文？翻开[内置指南](sample/PaperViz-Guide-zh.pdf)，试试高亮、划词和引用。
 
-选中正文里的「Table 5」，点 **在视界中查看**。原表、题注和相关段落在右侧展开，左边还停在刚才读的那一行。
+<p align="center">
+  <a href="evidence/vzero/showcase/zh-desk.png"><picture>
+    <source media="(max-width: 680px)" srcset="media/press/tour-zh-desk-small.webp">
+    <img width="720" src="media/press/tour-zh-desk.webp" alt="书桌按课题整理论文。BERT 停在第 8 页，旁边是研究回顾入口。">
+  </picture></a>
+</p>
 
-表中可选的数字还能直接比较。在 BERT 的表 5 里，点 **核算**，选中 MNLI-m 一列的 84.4 和 83.9，就能看到两者相差 **0.5 个百分点**。引用到便笺后，原表、算式和页码都在一起。
+昨天读到 BERT 第 8 页，今天点 **继续阅读** 里的标题就能回到那里。想找当时写到一半的问题？打开 **研究回顾**，最近的便笺、对话和提问草稿都在。
 
-<picture>
-  <source media="(max-width: 680px)" srcset="media/press/readme-zh-evidence-small.webp">
-  <img src="media/press/readme-zh-evidence.webp" alt="BERT 表 5 与便笺的两处特写。核对同一列的 84.4 和 83.9，便笺把差值 0.5 和自己的问题记在一起，点 p. 8 能回看原表。">
-</picture>
+## 阅读工具
 
-### 研读助手 · 带着原文和图表提问
+打开 [BERT 原文](https://aclanthology.org/N19-1423.pdf)，左边读论文，右边换工具。拖动中线给图表多留点空间，再点一次当前工具，就能收起侧栏。
 
-“去掉下一句预测后，为什么 QNLI 的分数降得更多？”
+### 灵感便笺 · 在图下面写下第一个问题
 
-选中相关段落就能提问。模型支持图片时，还可以框出表格里的几行。发送前先核对材料，收到回答后点引用的页码回看原文，确认后再点 **采纳到便笺**。
+第 3 页的图 1 画出了 BERT 的两项预训练任务。在 **论文视界** 里点 **引用到便笺**，图、题注和页码就一起存好了。在图下写一句「如果去掉下一句预测，哪些任务受影响最大？」
 
-[用 BERT 的图 1 和表 5 试一遍](docs/BERT.md#中文)
+<p align="center">
+  <a href="evidence/vzero/showcase/zh-note.png"><picture>
+    <source media="(max-width: 680px)" srcset="media/press/tour-zh-notes-small.webp">
+    <img width="720" src="media/press/tour-zh-notes.webp" alt="BERT 第 3 页的图 1 和便笺并排显示。图下保留了题注、p. 3 回链和读者写下的问题。">
+  </picture></a>
+</p>
 
-## 回到书桌，继续阅读
+读到后面的实验结果时，点便笺里的 **p. 3** 就能回看这张图。选中正文里的句子，点 **引用**，也能把它放进同一份便笺。
 
-书桌上可以按课题整理论文。点 **继续阅读** 里的标题，回到上次读的位置。打开 **研究回顾**，能找回最近的便笺和对话，连昨天写到一半的问题也留在原来的对话里。
+### 双语透镜 · 查一个词，或对照读完整篇
 
-<picture>
-  <source media="(max-width: 680px)" srcset="media/press/readme-zh-desk-small.webp">
-  <img src="media/press/readme-zh-desk.webp" alt="书桌上的继续阅读停在 BERT 第 8 页，旁边是研究回顾入口。">
-</picture>
+读到第 8 页的 *bidirectional*，选中它，点 **翻译**。右侧的本机词典给出「双向」，左边的原句还在眼前。断网也能查。
 
-只记得自己写过的一句话？在书桌搜索框输入几个字，点 **查找便笺**。想比较几篇论文的说法，按 **⌘K**（Windows 用 **Ctrl+K**）跨篇搜索原文，把选中的段落存为对读便笺。
+<p align="center">
+  <a href="evidence/vzero/showcase/zh-translate.png"><img width="650" src="media/press/tour-zh-word.webp" alt="左侧原文高亮了 bidirectional，右侧本机词典显示音标、词性和中文释义「双向」。"></a>
+</p>
 
-## 继续用你熟悉的工具
+接入翻译服务后，可以先试译一段，再翻译全文。等待时照常读原文，完成后能逐页对照，也能[导出双语 PDF](docs/TRANSLATION.zh-CN.md)。
 
-- **Zotero**　从已有集合中[导入 PDF 副本](docs/connect/README.zh-CN.md#从-zotero-带入附件)。新建集合和添加题录需要分别授权。
-- **Obsidian**　单条便笺可导出为 Markdown 或 PDF。也可以先预览，再授权[自动同步到 Obsidian](docs/connect/README.zh-CN.md#把便笺送到-obsidian)。自动同步覆盖整个书库，包括归档便笺。
-- **Codex 和 Claude Code**　连接已有客户端，或接入本地模型、兼容 API。翻译和问答可以[分别选择服务](docs/connect/README.zh-CN.md#选择服务)。
+<details>
+<summary>看看双语对照时，图表和题注怎么排</summary>
+
+<p align="center">
+  <img width="720" src="media/press/tour-zh-parallel.webp" alt="练习论文第 3 页的英文原文和中文译页。两侧的流程图、题注和数据表上下对应。">
+</p>
+
+这里用 PaperViz 自制的练习论文和配套译文展示排版。遇到公式或密集表格，记得对照原页核实数字和单位。
+
+</details>
+
+### 论文视界 · 看表 5，不用来回翻页
+
+选中正文里的「Table 5」，点 **在视界中查看**。右侧展开原表、题注和相关段落，左边仍停在刚读的那一行。
+
+<p align="center">
+  <a href="evidence/vzero/showcase/zh-vision.png"><picture>
+    <source media="(max-width: 680px)" srcset="media/press/tour-zh-table-small.webp">
+    <img width="720" src="media/press/tour-zh-table.webp" alt="两处界面特写。表 5 的 MNLI-m 列选中了 84.4 和 83.9，核算区显示 84.4 − 83.9 = 0.5。">
+  </picture></a>
+</p>
+
+点 **核算**，在 MNLI-m 一列选中 **84.4** 和 **83.9**，两行准确率相差 **0.5 个百分点**。把结果引用到刚才的便笺，点 **p. 8** 回表 5，点 **p. 3** 回图 1。
+
+### 研读助手 · 带着表格追问
+
+> SQuAD 的 F1 从 88.5 降到 77.8。这 10.7 分都能归因于去掉「下一句预测」吗？
+
+选中表注就能起草问题。模型支持图片时，还可以框出相关几行。发送前，先看一眼提问框里附了哪些材料。
+
+<p align="center">
+  <a href="evidence/vzero/showcase/zh-chat.png"><picture>
+    <source media="(max-width: 680px)" srcset="media/press/tour-zh-chat-small.webp">
+    <img width="720" src="media/press/tour-zh-chat.webp" alt="研读助手里的提问草稿附有表 5 的原文和图片，正在询问该比较哪两行。">
+  </picture></a>
+</p>
+
+<details>
+<summary>自己核对一下，应该比较哪两行？</summary>
+
+**看前两行。** 第一行是 BERT BASE，第二行是 No NSP，SQuAD F1 从 88.5 变成 87.9，相差 **0.6 分**。第三行还把双向模型换成了从左到右的模型，所以不能把 10.7 分全算在去掉下一句预测上。
+
+[跟着图 1 和表 5 做一次完整练习](docs/BERT.md#中文)
+
+</details>
+
+收到回答后，点引用的页码回到原文。核实后，再把有用的回答 **采纳到便笺**。
+
+## 跨篇对读
+
+一篇说「增强」，另一篇却说「减弱」。按 <kbd>⌘K</kbd>（Windows 用 <kbd>Ctrl+K</kbd>）跨篇搜索同一个关键词，用 <kbd>Shift</kbd> + <kbd>Enter</kbd> 保留选段，把两篇的原话并排看。
+
+<p align="center">
+  <img width="720" src="media/press/tour-zh-compare.webp" alt="跨篇对读的示例搜索。两段都提到 anchor，左边写 strengthens，右边写 weakens。">
+</p>
+
+点 **存为对读便笺**，把判断写在两段引文下面。下次从任一篇的 **全部便笺** 都能找到它，点页码分别回到两篇论文。
+
+## 连接常用工具
+
+### Zotero · 把收藏的论文带到书桌
+
+保持 Zotero 运行并允许本机通信，点书桌上的 **Zotero**。按题名或作者找到论文，确认附件后[导入 PDF 副本](docs/connect/README.zh-CN.md#从-zotero-带入附件)。新建集合和添加题录需要分别授权。
+
+<p align="center">
+  <img width="720" src="media/press/tour-zh-zotero.webp" alt="书桌上的 Zotero 入口和设置助手中的 Zotero 个人文库检测选项。">
+</p>
+
+### Obsidian · 回到熟悉的笔记库接着写
+
+先[预览同步范围](docs/connect/README.zh-CN.md#把便笺送到-obsidian)，再开启自动同步。PaperViz 会为每篇论文整理一份 Markdown，更新阅读位置和便笺。你可以在「我的思考」下面继续写。
+
+<p align="center">
+  <img width="620" src="media/press/tour-zh-sync.webp" alt="Obsidian 设置中的自动同步状态、预览同步范围和一篇已同步的练习论文。">
+</p>
+
+自动同步涵盖整个书库，包括归档便笺。只想带走一条？单独导出 Markdown 或 PDF 即可。
+
+### Codex、Claude Code 与本地模型
+
+接入你已经在用的客户端、本地模型或兼容 API。比如用本地模型翻译，再把读表时的问题交给 Codex。[翻译和问答可以分别选服务](docs/connect/README.zh-CN.md#选择服务)。
+
+<p align="center">
+  <a href="evidence/vzero/showcase/zh-agent.png"><img width="620" src="media/press/tour-zh-agent.webp" alt="研读助手设置中列出了 Codex、Claude Code、本地模型和自备 API 等选项。检测到 Codex 后仍需授权。"></a>
+</p>
 
 ## 安装与数据
 
-[PaperViz V0.0](https://github.com/ZEVIN17/PaperViz/releases/tag/v0.0.0) 支持搭载 Apple 芯片的 Mac 和 Windows x64。在 Mac 上打开 DMG，把 PaperViz 拖到「应用程序」。在 Windows 上运行 EXE，按提示安装。Mac 版使用临时签名，未经 Apple 公证。Windows 版未签名。遇到系统拦截，请保留安全设置。
+| [PaperViz V0.0](https://github.com/ZEVIN17/PaperViz/releases/tag/v0.0.0) | 安装方式 | 签名状态 |
+| --- | --- | --- |
+| Mac（Apple 芯片） | 打开 DMG，把 PaperViz 拖到「应用程序」 | 临时签名，未经 Apple 公证 |
+| Windows x64 | 运行 EXE，按提示安装 | 未签名 |
+
+遇到系统拦截，请保留安全设置。
 
 - **留在本机。** 书库保存 PDF 副本、阅读位置、标注和便笺。断网也能全文检索、查词、识别扫描页。书库和备份没有单独加密，升级前请先[备份书库](docs/MIGRATION.md)。
 - **全文翻译和 AI 问答需要接入服务。** 即使客户端在本机运行，也可能把原文、图片和问题发给远程服务并产生费用。[查看各项功能会发送什么](PRIVACY.md#中文)。
