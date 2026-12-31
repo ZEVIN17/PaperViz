@@ -33,7 +33,9 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm test
+      - name: Test the reader and local integrations
+        timeout-minutes: 5
+        run: node --test --test-reporter=tap --test-timeout=60000 tests/*.test.cjs tests/connect/*.test.cjs
       - run: npm run build
       - if: ${{ !inputs.sign }}
         run: node scripts/pack.cjs ${{ matrix.target }}

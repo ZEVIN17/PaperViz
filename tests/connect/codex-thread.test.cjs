@@ -19,10 +19,17 @@ function fixture(t) {
     events = []
   let n = 0,
     turns = 0
-  t.mock.method(cp, 'execFile', (bin, args, opts, cb) => {
+  // A method spy forwards execFile's custom promisifier to the real binary.
+  // Replace the entire function so schema detection also stays in the fixture.
+  const execFile = cp.execFile
+  cp.execFile = t.mock.fn((bin, args, opts, cb) => {
+    assert.deepEqual(args, ['app-server', 'generate-ts', '--experimental', '--out', opts.cwd])
     mkdirSync(join(opts.cwd, 'v2'))
     writeFileSync(join(opts.cwd, 'v2/ThreadStartParams.ts'), 'isolatedDynamicTools')
     cb(null, '')
+  })
+  t.after(() => {
+    cp.execFile = execFile
   })
   t.mock.method(cp, 'spawn', () => {
     const child = Object.assign(new EventEmitter(), {

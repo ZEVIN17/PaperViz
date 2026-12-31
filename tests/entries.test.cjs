@@ -82,22 +82,27 @@ test('history searches conversation bodies in a worker and returns the correct o
   const { store, paper, other } = isolated(t)
   const { service } = require('../desktop/passages.cjs')
   const svc = service(store.root)
-  t.after(() => svc.close())
-  for (const id of [paper, other]) {
-    store.patch(id, { metadata: { folder: 'r' } })
-    store.save(id, 'chat', '1', {
-      threadId: 'private-thread',
-      selection: { image: 'private-image' },
-      messages: [{ role: 'user', content: 'δ accuracy' }],
-    })
+  // Close the worker's SQLite handle before the fixture removes the directory on Windows.
+  try {
+    for (const id of [paper, other]) {
+      store.patch(id, { metadata: { folder: 'r' } })
+      store.save(id, 'chat', '1', {
+        threadId: 'private-thread',
+        selection: { image: 'private-image' },
+        messages: [{ role: 'user', content: 'δ accuracy' }],
+      })
+    }
+    const query = () =>
+      svc.search({ mode: 'history', paper, kind: 'chat', q: 'Accuracy', scope: 'project' })
+    const rows = await query()
+    assert.equal(rows.length, 1)
+    assert.equal(rows[0].owner, other)
+    assert.doesNotMatch(JSON.stringify(rows), /private-/)
+    store.patch(other, { deleted: 1 })
+    assert.deepEqual(await query(), [])
+  } finally {
+    await svc.close()
   }
-  const query = () => svc.search({ mode: 'history', paper, kind: 'chat', q: 'Accuracy', scope: 'project' })
-  const rows = await query()
-  assert.equal(rows.length, 1)
-  assert.equal(rows[0].owner, other)
-  assert.doesNotMatch(JSON.stringify(rows), /private-/)
-  store.patch(other, { deleted: 1 })
-  assert.deepEqual(await query(), [])
 })
 test('starting with a title still snapshots the first actual sentence, and deliberate overwrites bypass the clock', (t) => {
   const { db, paper, write } = isolated(t)

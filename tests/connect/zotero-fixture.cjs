@@ -112,6 +112,8 @@ async function fixture(t, { server = 'instanceA', older = false } = {}) {
   const events = []
   state.vault = path.join(root, 'Vault')
   fs.mkdirSync(state.vault)
+  // Match the canonical directory returned by the file chooser, including Windows long names.
+  state.vault = await fs.promises.realpath(state.vault)
   const instances = []
   function open(db = store) {
     const client = create({
