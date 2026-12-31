@@ -9,7 +9,11 @@ on:
       - README.zh-CN.md
       - 'docs/**'
       - 'media/press/**'
-      - 'site/**'
+      # tests/connect/install.cjs reads the DMG name from site/release-assets.cjs.
+      - 'site/*.js'
+      - 'site/*.css'
+      - 'site/*.svg'
+      - 'site/fonts/**'
       - 'public/**'
       - 'tests/site/**'
       - vercel.json

@@ -41,7 +41,7 @@ async function install(run) {
       app = await _electron.launch({ executablePath: path.join(target, 'Contents/MacOS/PaperViz'), env })
       const p = await app.firstWindow()
       p.setDefaultTimeout(7000)
-      await p.locator('.app').waitFor()
+      await require('../desktop-window.cjs')(app, p)
       if (!process.argv.includes('--keep-setup') && (await p.locator('[data-skip-setup]').isVisible())) {
         await p.locator('[data-skip-setup]').click()
         await p.locator('[data-skip-setup]').waitFor({ state: 'hidden' })

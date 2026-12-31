@@ -21,7 +21,7 @@ async function measure(dir, label, language) {
     p.on('pageerror', (e) => info.errors.push(e.message))
     await p.context().setOffline(true)
     const activate = p.locator('[data-skip-setup]')
-    await p.locator('.app').waitFor()
+    await require('./desktop-window.cjs')(app, p)
     if (await activate.isVisible()) await activate.click()
     const btn = p
       .getByRole('button', { name: language === 'zh' ? '设置' : 'Settings', exact: true })

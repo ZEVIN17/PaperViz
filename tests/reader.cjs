@@ -55,7 +55,7 @@ async function start() {
     ticket.asar = asar
   }
   await p.context().setOffline(true)
-  await p.locator('.app').waitFor()
+  await require('./desktop-window.cjs')(app, p)
   const skip = p.locator('[data-skip-setup]')
   if (await skip.isVisible()) await skip.click()
   await p.locator('.pv-welcome').waitFor({ state: 'hidden' })
