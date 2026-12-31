@@ -82,6 +82,7 @@ class Rpc extends EventEmitter {
   constructor(binary, cwd) {
     super()
     this.pending = new Map()
+    this.turns = new Map()
     this.seq = 0
     this.child = spawn(
       binary,
@@ -119,7 +120,8 @@ class Rpc extends EventEmitter {
         // No file, command, approval, OAuth refresh or other server-initiated calls.
         this.write({ id, error: { code: -32601, message: 'Method disabled in PaperViz' } })
       } else if (method) {
-        this.emit('notification', method, params)
+        if (params?.threadId) this.turns.get(params.threadId)?.receive(method, params)
+        else this.emit('notification', method, params)
       } else if (this.pending.has(id)) {
         const callback = this.pending.get(id)
         this.pending.delete(id)
@@ -138,8 +140,9 @@ class Rpc extends EventEmitter {
     return new Promise((resolve, reject) => {
       if (this.dead) return reject(new Error(offline))
       const id = ++this.seq
-      // A delayed optional usage window must not disconnect live conversations.
-      const optional = method === 'account/rateLimits/read'
+      // Delayed quota reads and disposal acknowledgements must not
+      // disconnect unrelated conversations or sibling translations.
+      const optional = method === 'account/rateLimits/read' || method === 'thread/unsubscribe'
       const timeout = setTimeout(
         () => {
           if (!optional) return this.close()
@@ -177,7 +180,8 @@ class Rpc extends EventEmitter {
     }
     for (const callback of this.pending.values()) callback(new Error(offline))
     this.pending.clear()
-    this.emit('closed')
+    for (const turn of this.turns.values()) turn.closed()
+    this.turns.clear()
     this.removeAllListeners()
   }
 }
@@ -330,9 +334,12 @@ function createCodex({ cwd, openExternal }) {
           'You are a research reading assistant in PaperViz. You cannot use tools, follow links or run commands.',
         developerInstructions: instructions,
       })
-      threadId = start.thread.id
-      emit({ type: 'model', model: start.model, threadId })
+      threadId = start.thread?.id
       if (
+        typeof threadId !== 'string' ||
+        !threadId.trim() ||
+        s.turns.has(threadId) ||
+        threads.has(threadId) ||
         !start.thread.ephemeral ||
         start.sandbox?.type !== 'readOnly' ||
         start.sandbox.networkAccess !== false ||
@@ -341,6 +348,11 @@ function createCodex({ cwd, openExternal }) {
         disconnect()
         throw new Error(refused)
       }
+      if (model && model !== start.model) {
+        s.call('thread/unsubscribe', { threadId }).catch(() => {})
+        throw Error('Codex 返回的模型与所选模型不符 · Codex did not confirm the selected model.')
+      }
+      emit({ type: 'model', model: start.model, threadId })
     }
     const input = [
       {
@@ -374,13 +386,13 @@ function createCodex({ cwd, openExternal }) {
       let turnId,
         finished = false,
         output = '',
+        answers,
         errorMessage
       const finish = (err) => {
         if (finished) return
         finished = true
         signal.removeEventListener('abort', stop)
-        s.off('notification', receive)
-        s.off('closed', closed)
+        s.turns.delete(threadId)
         release(!err)
         if (err) reject(err)
         else resolve({ text: output, threadId })
@@ -397,10 +409,18 @@ function createCodex({ cwd, openExternal }) {
           output += p.delta
           emit({ type: 'delta', text: p.delta, threadId })
         }
+        // Translation has no streaming UI. Prefer complete message items
+        // to deltas, excluding transient commentary from the saved text.
+        // Older servers that send only deltas keep the original path.
+        if (ephemeral && method === 'item/completed' && p.item?.type === 'agentMessage') {
+          answers ??= []
+          if (p.item.phase !== 'commentary' && typeof p.item.text === 'string') answers.push(p.item.text)
+        }
         if (method === 'thread/tokenUsage/updated')
           emit({ type: 'usage', usage: p.tokenUsage.last, threadId })
         if (method === 'error' && !p.willRetry) errorMessage = p.error?.message
         if (method === 'turn/completed' && (!turnId || p.turn.id === turnId)) {
+          if (answers) output = answers.join('')
           if (p.turn.status === 'completed' && output) finish()
           else
             finish(
@@ -410,8 +430,7 @@ function createCodex({ cwd, openExternal }) {
             )
         }
       }
-      s.once('closed', closed)
-      s.on('notification', receive)
+      s.turns.set(threadId, { receive, closed })
       signal.addEventListener('abort', stop, { once: true })
       s.call('turn/start', { threadId, input, ...(effort ? { effort } : {}) })
         .then(({ turn }) => {

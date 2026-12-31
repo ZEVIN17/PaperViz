@@ -4,9 +4,18 @@ const { createCodex } = require('./codex.cjs')
 const { researchPlan, conversation, answerGuide } = require('./reading.cjs')
 const { native, labels } = require('./detect.cjs')
 const { runAgent } = require('./agents.cjs')
-const { providers, binding, rotateBindings, sessionConfig } = require('./session-route.cjs')
+const {
+  providers,
+  binding,
+  rotateBindings,
+  purposeLimits,
+  modelSettings,
+  sessionConfig,
+  translationConfig,
+} = require('./session-route.cjs')
 const blocked = '请在设置中授权 Codex · Allow Codex in Settings.'
 const { readAnswer, empty } = require('./answer-stream.cjs')
+const anthropic = require('./anthropic.cjs')
 const unsafe = '密钥存储不可用 · Secure key storage unavailable.'
 const modelRequired = '请填写模型名称 · Enter a model ID.'
 const defaults = {
@@ -14,11 +23,12 @@ const defaults = {
   translation: 'codex',
   linked: false,
   choices: {},
+  translationChoices: {},
   agent: false,
   vault: '',
   note: '',
-  api: { base: 'https://api.openai.com/v1', model: '' },
-  local: { base: 'http://127.0.0.1:11434/v1', model: '' },
+  api: { base: 'https://api.openai.com/v1', model: '', protocol: 'openai' },
+  local: { base: 'http://127.0.0.1:11434/v1', model: '', protocol: 'openai' },
 }
 function endpoint(base, local) {
   const err = new Error(
@@ -52,39 +62,22 @@ function configure(cfg, data, storage) {
     if (data[key] !== undefined) next[key] = data[key]
   }
   for (const key of ['linked', 'agent']) if (typeof data[key] === 'boolean') next[key] = data[key]
-  if (data.choices) {
-    next.choices = { ...cfg.choices }
-    for (const [key, v] of Object.entries(data.choices)) {
-      if (!providers.includes(key)) throw new Error('Unknown provider.')
-      if (v === null) {
-        delete next.choices[key]
-        continue
-      }
-      if (typeof v !== 'object') throw new Error('Invalid preference.')
-      const prior = cfg.choices?.[key] || {}
-      const { model = prior.model || '', effort = prior.effort || '', enabled = prior.enabled || false } = v
-      if (
-        typeof model !== 'string' ||
-        typeof effort !== 'string' ||
-        typeof enabled !== 'boolean' ||
-        model.length > 512 ||
-        effort.length > 80 ||
-        /[\x00-\x1f]/.test(model + effort) ||
-        model.startsWith('-') ||
-        effort.startsWith('-')
-      )
-        throw new Error('模型参数不正确 · Invalid model option.')
-      next.choices[key] = { model, effort, enabled }
-    }
-  }
   for (const name of ['local', 'api'])
     if (data[name]) {
-      const { base, model, key } = data[name]
-      const opt = { ...cfg[name] }
+      const previous = cfg[name].protocol || 'openai'
+      const { base, model, key, protocol = previous } = data[name]
+      if (!['openai', 'anthropic'].includes(protocol))
+        throw new Error('未知接口协议 · Unknown API protocol.')
+      const opt = { ...cfg[name], protocol }
       if (base !== undefined) opt.base = endpoint(base, name === 'local')
-      // Do not reuse credentials on a changed URL.
-      if (opt.base !== cfg[name].base) delete opt.secret
-      if (model !== undefined) opt.model = String(model).trim().slice(0, 200)
+      // A protocol switch changes both the endpoint and the credential header.
+      if (opt.base !== cfg[name].base || previous !== protocol) delete opt.secret
+      if (model !== undefined) {
+        // Never silently turn a long model ID into a different model.
+        if (typeof model !== 'string' || model.trim().length > 200 || /[\x00-\x1f]/.test(model))
+          throw Error('模型参数不正确 · Invalid model option.')
+        opt.model = model.trim()
+      }
       if (name === 'api' && key !== undefined) {
         if (!key) delete opt.secret
         else {
@@ -95,21 +88,30 @@ function configure(cfg, data, storage) {
       }
       next[name] = opt
     }
+  Object.assign(next, modelSettings(cfg, next, data))
+  next.purposeLimits = purposeLimits(cfg, next, data)
   next.bindings = rotateBindings(cfg, next)
   return next
 }
-async function callEndpoint(cfg, provider, storage, signal, body) {
-  const { base, model, secret } = cfg[provider]
+async function callEndpoint(cfg, provider, storage, signal, body, cursor) {
+  signal.throwIfAborted()
+  const { base, model, secret, protocol } = cfg[provider]
   if (body && !model) throw new Error(modelRequired)
+  const messages = protocol === 'anthropic'
   const headers = { 'Content-Type': 'application/json' }
+  if (messages) headers['anthropic-version'] = '2023-06-01'
   if (provider === 'api' && secret) {
     try {
-      headers.Authorization = 'Bearer ' + storage.decryptString(Buffer.from(secret, 'base64'))
+      const key = storage.decryptString(Buffer.from(secret, 'base64'))
+      if (messages) headers['x-api-key'] = key
+      else headers.Authorization = 'Bearer ' + key
     } catch {
       throw new Error(unsafe)
     }
   }
-  const url = endpoint(base, provider === 'local') + (body ? '/chat/completions' : '/models')
+  const path = !body ? '/models' : messages ? '/messages' : '/chat/completions'
+  const url =
+    endpoint(base, provider === 'local') + path + (cursor ? '?after_id=' + encodeURIComponent(cursor) : '')
   let response
   try {
     response = await fetch(url, {
@@ -130,19 +132,27 @@ async function callEndpoint(cfg, provider, storage, signal, body) {
     signal.throwIfAborted()
   }
   if (!response.ok) {
-    await response.body?.cancel()
+    await response.body?.cancel().catch(() => {})
+    const wait = response.status === 429 && response.headers?.get('retry-after')
+    const retry = wait && /^\d{1,15}$/.test(wait) ? 'retry-after=' + Number(wait) + ' · ' : ''
     const detail = [401, 403].includes(response.status)
       ? '请检查密钥 · Check credentials.'
       : response.status === 429
         ? '超出限额 · Usage limit reached.'
         : '请检查模型和接口 · Check the model and endpoint.'
-    throw new Error(`HTTP ${response.status} · ${detail}`)
+    throw new Error(`HTTP ${response.status} · ${retry}${detail}`)
   }
   return response
 }
 
-async function compatible(cfg, provider, storage, job) {
+async function compatible(cfg, provider, storage, job, catalog) {
   const { signal, text, history, image, emit, instructions } = job
+  if (cfg[provider].protocol === 'anthropic') {
+    const row = catalog?.items.find((item) => item.id === job.model)
+    const body = anthropic.request(job, row?.maxTokens)
+    const response = await callEndpoint(cfg, provider, storage, signal, body)
+    return readAnswer(response, signal, emit, 'anthropic')
+  }
   const content = image
     ? [
         { type: 'text', text },
@@ -247,17 +257,47 @@ function createAI({ cwd, electron, send, config, store }) {
   const running = new Map()
   const probes = new Map()
   const catalog = new Map()
+  // Settings may probe a new account while an existing chat uses the old
+  // one. Only promote the preview after committing the matching connection.
+  const previews = new Map()
   const storage = electron.safeStorage
+  function matches(preview, endpoint) {
+    const { menu, secret } = preview
+    if (endpoint.base !== menu.base || (endpoint.protocol || 'openai') !== menu.protocol) return false
+    if (secret === endpoint.secret) return true
+    if (!secret || !endpoint.secret) return false
+    try {
+      // safeStorage can produce different ciphertexts for the same input.
+      const decrypt = (value) => storage.decryptString(Buffer.from(value, 'base64'))
+      return decrypt(secret) === decrypt(endpoint.secret)
+    } catch {
+      return false
+    }
+  }
   const stop = (id) => {
     const job = running.get(id)
     job?.controller.abort()
     return Boolean(job)
   }
-  const disconnect = (provider) => {
+  const disconnect = (provider, saved) => {
     for (const [id, job] of running) if (!provider || job.provider === provider) stop(id)
     for (const [name, control] of probes) if (!provider || provider === name) control.abort()
-    if (provider) catalog.delete(provider)
-    else catalog.clear()
+    if (provider) {
+      const preview = previews.get(provider)
+      const endpoint = saved?.[provider]
+      catalog.delete(provider)
+      previews.delete(provider)
+      if (
+        preview &&
+        (endpoint?.model || saved?.translationChoices?.[provider]?.model) &&
+        Date.now() - preview.menu.checkedAt < 300000 &&
+        matches(preview, endpoint)
+      )
+        catalog.set(provider, preview.menu)
+    } else {
+      catalog.clear()
+      previews.clear()
+    }
     if (!provider || provider === 'codex') codex.disconnect()
   }
   async function models(provider, data = {}) {
@@ -278,9 +318,25 @@ function createAI({ cwd, electron, send, config, store }) {
       } else if (native.includes(provider)) {
         info = await runAgent(provider, cwd, { signal, model: data.model })
       } else {
-        const response = await callEndpoint(cfg, provider, storage, signal)
-        const list = (await response.json()).data
-        if (!Array.isArray(list)) throw new Error('未找到模型列表 · Expected a model list.')
+        const { protocol = 'openai', base } = cfg[provider]
+        const list = []
+        const cursors = new Set()
+        let cursor
+        do {
+          const response = await callEndpoint(cfg, provider, storage, signal, undefined, cursor)
+          const page = await response.json()
+          if (!Array.isArray(page?.data)) throw new Error('未找到模型列表 · Expected a model list.')
+          list.push(...page.data.slice(0, 1000 - list.length))
+          if (protocol !== 'anthropic' || !page.has_more || list.length === 1000) break
+          cursor = page.last_id
+          if (typeof cursor !== 'string' || !cursor || cursor.length > 200 || cursors.has(cursor))
+            throw new Error('模型列表格式不正确 · Invalid model list.')
+          cursors.add(cursor)
+        } while (cursors.size < 20)
+        const previous = previews.get(provider)?.menu || catalog.get(provider)
+        const known = new Map()
+        if (provider === 'local' && previous?.base === base && previous.protocol === protocol)
+          for (const row of previous.items) known.set(row.id, row)
         const entries = list
           .filter(
             (m) =>
@@ -290,17 +346,26 @@ function createAI({ cwd, electron, send, config, store }) {
               !/[\x00-\x1f]/.test(m.id),
           )
           .slice(0, 1000)
-        const items = entries.map((m) => ({
-          id: m.id,
-          name: m.id,
-          effort: Array.isArray(m.supported_reasoning_efforts)
-            ? m.supported_reasoning_efforts.filter((v) => typeof v === 'string')
-            : [],
-          vision: Array.isArray(m.input_modalities) ? m.input_modalities.includes('image') : null,
-        }))
+        const items = entries.map((m) => {
+          if (protocol === 'anthropic') return anthropic.model(m)
+          // Ollama describes one selected model per /api/show request.
+          // Keep the other rows only while the current list still has them.
+          const seen = m.id === cfg[provider].model ? null : known.get(m.id)
+          return {
+            id: m.id,
+            name: m.id,
+            effort: Array.isArray(m.supported_reasoning_efforts)
+              ? m.supported_reasoning_efforts.filter((v) => typeof v === 'string')
+              : seen?.effort || [],
+            vision: Array.isArray(m.input_modalities)
+              ? m.input_modalities.includes('image')
+              : seen?.vision ?? null,
+          }
+        })
         const selected = items.find((m) => m.id === cfg[provider].model) || items[0]
         if (
           provider === 'local' &&
+          protocol === 'openai' &&
           selected &&
           (new URL(cfg.local.base).port === '11434' ||
             entries.find((m) => m.id === selected.id)?.owned_by === 'library')
@@ -322,11 +387,17 @@ function createAI({ cwd, electron, send, config, store }) {
             }
           } catch {}
         }
-        info = { items, verified: true, limits: [], base: cfg[provider].base }
+        info = { items, verified: true, limits: [], base, protocol }
       }
       signal.throwIfAborted()
       const result = { ...info, provider, checkedAt: Date.now() }
-      catalog.set(provider, result)
+      // A settings preview can query a different account at the same
+      // URL. Return that menu to its caller only, never to existing chats.
+      if (!native.includes(provider)) {
+        previews.set(provider, { menu: result, secret: cfg[provider].secret })
+      }
+      if (native.includes(provider) || matches(previews.get(provider), original[provider]))
+        catalog.set(provider, result)
       return result
     } catch (e) {
       if (signal.aborted) throw new Error('连接已取消或超时 · Connection cancelled or timed out.')
@@ -336,11 +407,15 @@ function createAI({ cwd, electron, send, config, store }) {
       if (probes.get(provider) === controller) probes.delete(provider)
     }
   }
-  function view(cfg, provider) {
+  function view(cfg, provider, translation = false) {
     const account = cfg.choices?.[provider] || {}
     const custom = !native.includes(provider)
     const cached = catalog.get(provider)
-    const menu = custom && cached?.base !== cfg[provider].base ? null : cached
+    const protocol = custom ? cfg[provider].protocol || 'openai' : undefined
+    const menu =
+      custom && (cached?.base !== cfg[provider].base || (cached?.protocol || 'openai') !== protocol)
+        ? null
+        : cached
     const model = custom ? cfg[provider].model : account.model
     const row = menu?.items?.find((m) => (model ? m.id === model : m.default))
     const ready = custom
@@ -349,25 +424,34 @@ function createAI({ cwd, electron, send, config, store }) {
         ? cfg.linked
         : !!account.enabled && !(provider === 'claude' && menu?.verified === false)
     return {
-      ready,
+      ready: ready && cfg.purposeLimits?.[provider] !== (translation ? 'ask' : 'translate'),
       provider,
       binding: binding(cfg, provider, cwd),
-      ...(custom && { base: cfg[provider].base }),
+      ...(custom && { base: cfg[provider].base, protocol }),
+      presets: account.presets || [],
       model: model || row?.id || '',
       modelLabel: row?.name || model || '',
       effort: account.effort || '',
       providerLabel: labels[provider],
-      capabilities: { effort: row?.effort || [], vision: row?.vision ?? menu?.vision ?? null },
+      capabilities: {
+        effort: row?.effort || [],
+        vision: row?.vision ?? menu?.vision ?? null,
+        // Only Codex multiplexes eight by default. Higher CLI and local
+        // decoder limits require an explicit choice in the reading pane.
+        translationConcurrency: 8,
+      },
       catalog: menu || null,
     }
   }
   function describe(cfg) {
     const routes = Object.fromEntries(providers.map((name) => [name, view(cfg, name)]))
     const active = routes[cfg.provider],
-      tr = routes[cfg.translation]
+      tr = view(translationConfig(cfg), cfg.translation, true)
     return {
       ...active,
       routes,
+      translationRoute: tr,
+      translationChoices: cfg.translationChoices || {},
       translationReady: tr.ready,
       translationLabel: tr.providerLabel,
       translationModel: tr.model,
@@ -384,9 +468,10 @@ function createAI({ cwd, electron, send, config, store }) {
         throw new Error('请在 Claude Code 登录 · Sign in to Claude Code.')
       return labels[provider] + ' · ' + list.items.length
     }
-    if (!list.items.some((m) => m.id === cfg[provider].model))
+    const model = cfg[provider].model || cfg.translationChoices?.[provider]?.model
+    if (!list.items.some((m) => m.id === model))
       throw new Error('模型列表中未找到该名称 · Model ID missing from /models.')
-    return cfg[provider].model
+    return model
   }
   function start(data, translation = false) {
     let cfg = config()
@@ -397,20 +482,22 @@ function createAI({ cwd, electron, send, config, store }) {
     const provider = preference?.provider ?? (data.provider || cfg[translation ? 'translation' : 'provider'])
     if (!providers.includes(provider)) throw new Error('未知模型服务 · Unknown provider.')
     if (provider === 'codex' && !cfg.linked) throw new Error(blocked)
-    if (preference != null) {
+    if (translation) cfg = translationConfig(cfg)
+    else if (preference != null) {
       if (preference.provider !== provider || (data.provider && data.provider !== provider))
         throw Error('会话服务不匹配 · Chat provider mismatch.')
       cfg = sessionConfig(cfg, view(cfg, provider), preference)
     }
-    const chosen = view(cfg, provider)
+    const chosen = view(cfg, provider, translation)
     if (
-      data.expected &&
-      (data.expected.provider !== provider ||
-        (translation && cfg.translation !== provider) ||
-        (data.expected.binding != null && data.expected.binding !== chosen.binding) ||
-        data.expected.model !== chosen.model ||
-        data.expected.effort !== chosen.effort ||
-        data.expected.base !== cfg[provider]?.base)
+      (translation && cfg.translation !== provider) ||
+      (data.expected &&
+        (data.expected.provider !== provider ||
+          (data.expected.binding != null && data.expected.binding !== chosen.binding) ||
+          data.expected.model !== chosen.model ||
+          data.expected.effort !== chosen.effort ||
+          (data.expected.protocol ?? 'openai') !== (chosen.protocol ?? 'openai') ||
+          data.expected.base !== cfg[provider]?.base))
     )
       throw new Error(
         '服务设置已变更，请核对后重试 · The provider changed. Review your selection and retry.',
@@ -418,14 +505,19 @@ function createAI({ cwd, electron, send, config, store }) {
     if (!chosen.ready) throw new Error('请先在设置中连接服务 · Connect a provider in Settings.')
     if (data.image && chosen.capabilities.vision === false)
       throw new Error('当前模型未提供图像输入 · Select a model that supports images.')
+    const item = chosen.catalog?.items.find((m) => m.id === chosen.model)
+    if (chosen.catalog && native.includes(provider) && chosen.model && !item)
+      throw new Error('请重新选择模型 · This model is unavailable. Choose another model.')
+    // ACP reports levels only for the probed model. Its adapter always
+    // selects and checks the requested level before sending the prompt.
+    const checkInAdapter =
+      (provider === 'dsh' || provider === 'opencode') && item && !item.default && !item.effort?.length
     if (
       chosen.catalog &&
-      native.includes(provider) &&
-      chosen.model &&
-      !chosen.catalog.items.some((m) => m.id === chosen.model)
+      chosen.effort &&
+      !checkInAdapter &&
+      !chosen.capabilities.effort.includes(chosen.effort)
     )
-      throw new Error('请重新选择模型 · This model is unavailable. Choose another model.')
-    if (chosen.catalog && chosen.effort && !chosen.capabilities.effort.includes(chosen.effort))
       throw new Error('推理选项已更新 · Select an available effort level.')
     if ([...running.values()].some((j) => data.threadId && j.thread === data.threadId))
       throw new Error('请等上一次回答完成 · Wait for the current answer.')
@@ -453,7 +545,7 @@ function createAI({ cwd, electron, send, config, store }) {
         ? codex.run(job)
         : native.includes(provider)
           ? runAgent(provider, cwd, { signal, model: job.model, effort: job.effort, job })
-          : compatible(cfg, provider, storage, job)
+          : compatible(cfg, provider, storage, job, chosen.catalog)
     const promise = Promise.race([work, stopped.promise])
       .then((result) => {
         signal.throwIfAborted()

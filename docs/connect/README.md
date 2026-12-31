@@ -6,16 +6,18 @@ To start reading, choose **Open user guide** on first launch. The [exercise on p
 
 | Goal | Where to start |
 |---|---|
-| Ask about a passage or translate a paper | [Settings → AI providers](#pick-a-service). Chat and translation can use different services. |
+| Ask about a passage or translate a paper | [Settings → AI providers](#pick-a-service). Choose different models on one service or connect two services. |
 | Send a single note or maintain a Markdown file per paper | [Settings → Obsidian](#take-a-note-into-obsidian). Preview the scope before allowing library-wide sync. |
 | Check a reference or import a PDF | [Settings → Zotero](#bring-in-a-zotero-attachment). Confirm the attachment in the file picker. |
 | Let an external agent check one quotation | [Settings → CLI · MCP](#verify-evidence-with-an-external-agent). In-app questions work with this interface off. |
 
 ## Pick a service
 
-1. In **Settings → AI providers**, choose a client you trust, **Local model** or **API key**. **Detected** means PaperViz found an executable. Detection runs no client and reads no login files.
-2. Check **Use for** first. Choose **Ask & translate**, **Ask only** or **Translate only** to set the defaults. For an installed client, **Allow connection** starts the program and requests its model menu. When options are available, this can also save the initial selection immediately.
-3. For a local server or API, enter the **Base URL**, then choose **Find models** or **Enter manually**. Select a model and, when available, a **Reasoning** level. Choose **Apply**. When both functions use the same service, changing that service’s default model can affect both. To change only one chat, choose a model inside that chat.
+1. During setup or in **Settings → AI providers**, choose a trusted client, **Local model** or **API key**. **Detected** means PaperViz found an executable. Detection runs no client and reads no login files.
+2. Set **Use for** before connecting. Choose **Ask & translate** to set both defaults. **Ask only** or **Translate only** updates one default and keeps the other on its existing connection. For an installed client, **Allow connection** starts the program and requests its model menu. It can save the initial selection immediately.
+3. For a local server or API, choose the [protocol and base URL](#local-and-api-connections). Choose **Find models** or **Enter manually** and supply the exact model IDs.
+4. With **Ask & translate**, choose **Model** and **Reasoning** for chat. Set **Translation model** to **Same as chat** to share both settings, or select a model and **Translation reasoning** separately. Reasoning levels depend on the selected model and the information the service returns.
+5. Use **Add chat shortcut** to save up to 64 additional model and reasoning combinations per service. You can save the same model at two different levels. Choose **Apply** to save.
 
 A connection check may contact the service for sign-in, model or usage details. It sends no paper content. A listed model may still need sign-in, credit or permission to answer. Even a local client can forward material to a remote service. Check permission to share the paper, data retention and charges.
 
@@ -25,14 +27,27 @@ A connection check may contact the service for sign-in, model or usage details. 
 | Claude Code | Follow the [installation guide](https://code.claude.com/docs/en/setup). Run `claude auth login` in your terminal, then connect. | [Claude Code](https://code.claude.com/docs/en/cli-reference) login status and aliases returned during initialization. An alias may be visible before authentication. |
 | DSH | Install [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness), select a trusted provider in DSH and confirm its login. | [DSH ACP](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/acp/acp/README.md) session, model and thought-level options. A session alone cannot establish provider entitlement. |
 | OpenCode | Install and sign in through the [official CLI](https://opencode.ai/docs/cli/acp/). Use a trusted profile. | The same [ACP option protocol](https://agentclientprotocol.com/protocol/session-config-options) as DSH. Transport support for images does not guarantee that a particular model can interpret them. |
-| Local model | Start [Ollama](https://ollama.com/download) or another compatible server. Only loopback hosts are accepted, for example `http://127.0.0.1:11434/v1`. | [OpenAI-compatible model list](https://docs.ollama.com/api/openai-compatibility) and model details on Ollama’s standard port. Check whether the server forwards requests. |
-| API key | Enter the HTTPS base URL of a compatible service. Omit credentials, query parameters and fragments. Use the separate field for your key. | Discovery uses `GET /models`. Chat and translation use streaming `POST /chat/completions`. You can enter an ID manually. [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage) protects saved keys. Re-enter the key after changing the URL. |
+| Local model | Start [Ollama](https://ollama.com/download) or a compatible server. Use a loopback URL such as `http://127.0.0.1:11434/v1`. | Model list and, for [OpenAI-compatible Ollama](https://docs.ollama.com/api/openai-compatibility), selected model details when available. No API key is sent. |
+| API key | Enter an HTTPS base URL. Put your key in the separate field. | **Find models** can send the key to this address before you save. [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage) protects saved keys. |
+
+### Local and API connections
+
+Each connection has one **Protocol** and **Base URL**. Include the version path if required, for example `https://api.anthropic.com/v1`. Leave out credentials, query parameters, fragments and operation paths. PaperViz adds the paths automatically. It uses `GET /models` for discovery and requests a stream for chat and translation.
+
+| Protocol | Request | API key header |
+|---|---|---|
+| OpenAI Chat Completions (default for existing connections) | `POST /chat/completions` | `Authorization: Bearer …` |
+| Anthropic Messages | `POST /messages` | `x-api-key` |
+
+Chat and translation share this connection. Changing the URL or protocol clears the key field. Re-enter the key and review both models before saving. Saving a new URL, protocol or key interrupts work on the previous connection and clears its shortcuts. If you select only one use, the other needs a separate choice before it can use the new connection.
 
 ## Ask, inspect and stop
 
 **Try a first question with the built-in guide.** On page 3, select *We did not test comprehension.* Choose **Ask** on the floating toolbar to bring the sentence into **Ask AI**. Check **Scope → Selection**. Type “What conclusion is unsupported by this sentence?” Review the service and passage, then choose **Ask** beside the input or press Enter to send. Shift+Enter adds a line. Compare the reply with the table on page 5. The table measures speed. Comprehension was never tested.
 
-Click the model name to open **Reading model**. With multiple connected services, choose **Provider for this chat**, select a model and click **Apply**. This affects only the current chat. Changing the provider, model or connection starts a separate context. Earlier discussions stay in your library. Changing just the reasoning level keeps the context. If an address, key or authorization change causes **Sending paused**, review the connection and choose a model again.
+Click the model name to open **Reading model**. Click a shortcut to switch immediately, or choose **Provider for this chat** when available, select the model and reasoning level, then click **Apply**. This choice stays with the chat. Other chats and translation keep their settings.
+
+Switching providers, models or connections starts a separate context. Earlier discussions remain in the library. Changing only the reasoning level keeps the context. If you see **Sending paused**, review the connection, **Refresh** the model list if needed and choose again.
 
 **Check the scope and the summary below your question.** Follow-ups can include recent discussion. When PaperViz prepares history, it includes up to six complete exchanges and excerpts from up to six earlier questions. Choose **New chat** to start with an empty context.
 
@@ -55,7 +70,7 @@ If a chat cannot be read in full, choose **Backup settings → Back up**. The or
 **Translation** uses the translation provider from settings, which may differ from the provider for your chat. Check the host or client and the model in **Lookup settings** or on the **Paper** start screen. Open settings to inspect the full URL.
 
 - **Words** checks the [local dictionary](../LEXICON.md) and existing translations first. **Look up on selection** uses only local data. **Translate with AI** and **Explain with AI** send the query and up to 480 characters of source context. With **Use model for misses this session** on, a manual lookup that finds no result may send the same material.
-- **Paper → View passages** opens a local passage list. **Translate paragraph** and **Translate all** send the requested source passages and glossary. Translation continues across papers. Changing the connection, authorization or model pauses the job. Review the destination before resuming.
+- **Paper → View passages** opens a local passage list. **Translate paragraph** and **Translate all** send the requested source passages and glossary. Full papers can send several batches at once. For rate or memory limits, choose **Translation settings → Parallel requests → One at a time** before starting. Translation continues across papers. Changing the translation connection, authorization, model or reasoning level pauses the job. Review the destination before resuming.
 - **Ask about this passage** opens a draft. Sending it gives your chat provider the source and a translated excerpt marked for verification. **Quote translation** puts the translation and a source link into a note.
 - The 11-page guide supports offline practice. A separate four-page exercise, [The Reading Gap](../../sample/The-Reading-Gap.pdf), includes a prepared Chinese translation. See [word lookup, paper translation and offline editions](../TRANSLATION.md).
 

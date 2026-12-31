@@ -146,6 +146,11 @@ async function call(op, d) {
         platform: process.platform,
         locale: app.getLocale(),
       }
+    case 'search.prepare':
+      // Start the worker on intent. Defer indexing and reading note
+      // bodies until an actual query, even if focus came from Tab.
+      passages ??= require('./passages.cjs').service(store.root)
+      return
     case 'list': {
       if (!d.q) return store.list()
       passages ??= require('./passages.cjs').service(store.root)

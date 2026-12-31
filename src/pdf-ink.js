@@ -7,12 +7,16 @@ const name = PDFName.of
 const guard = (ok) => {
   if (!ok) throw new Error('Uncertain PDF operator sequence')
 }
-const space = /[\t\n\f\r \x00]/
-const boundary = /[\t\n\f\r \x00()[\]<>/%]/
+// Both tokenizers read the original one-byte PDF alphabet. Only a
+// whitespace byte can be skipped without interpreting the delimiter.
+const delimiter = new Uint8Array(256)
+for (const c of '\t\n\f\r \x00') delimiter[c.charCodeAt(0)] = 1
+for (const c of '()[]<>/%') delimiter[c.charCodeAt(0)] = 2
+const decoder = new TextDecoder('latin1')
 function latin(bytes) {
-  let s = ''
-  for (let i = 0; i < bytes.length; i += 16384) s += String.fromCharCode(...bytes.subarray(i, i + 16384))
-  return s
+  // WHATWG Latin-1 decodes some bytes as Windows-1252. Restore them so
+  // both offsets and raw PDF names still match the original byte stream.
+  return decoder.decode(bytes).replace(/[^\x00-\xff]/g, (_, i) => String.fromCharCode(bytes[i]))
 }
 function* commands(bytes) {
   const s = latin(bytes)
@@ -22,7 +26,7 @@ function* commands(bytes) {
     word
   while (i < s.length) {
     const c = s[i]
-    if (space.test(c)) {
+    if (delimiter[s.charCodeAt(i)] === 1) {
       i++
       continue
     }
@@ -55,7 +59,7 @@ function* commands(bytes) {
       if (!nesting) word = s.slice(start, i)
       continue
     } else {
-      while (i < s.length && !boundary.test(s[i])) i++
+      while (i < s.length && !delimiter[s.charCodeAt(i)]) i++
     }
     if (nesting) continue
     const v = s.slice(from, i)
@@ -84,7 +88,7 @@ function selective(run, op, mask) {
     i = 1
   while (i < raw.length - 1) {
     const c = raw[i++]
-    if (space.test(c)) continue
+    if (delimiter[c.charCodeAt(0)] === 1) continue
     if (c === '(') {
       let level = 1
       while (i < raw.length && level) {
@@ -99,7 +103,7 @@ function selective(run, op, mask) {
       guard(i > 0)
     } else {
       const index = i - 1
-      while (i < raw.length && !boundary.test(raw[i])) i++
+      while (i < raw.length && !delimiter[raw.charCodeAt(i)]) i++
       const value = Number(raw.slice(index, i))
       guard(Number.isFinite(value))
       if (value <= -1050) {
@@ -115,7 +119,7 @@ function selective(run, op, mask) {
     .sort((a, b) => a - b)
     .map((n) => ({ ...slices[n], advance: run.cells[n].advance, segment: true }))
 }
-function rewrite(stream, data, replacements, context) {
+function rewrite(stream, data, replacements, context, embedding) {
   const pieces = []
   let pos = 0,
     size = 0
@@ -133,12 +137,15 @@ function rewrite(stream, data, replacements, context) {
     output.set(part, pos)
     pos += part.length
   }
-  const cleaned = context.flateStream(output)
+  // An embedded page is immediately decoded and compressed by pdf-lib.
+  // Keep its top-level contents transient. Saved pages and reusable Form
+  // XObjects still require registered, compressed streams.
+  const cleaned = embedding ? context.stream(output) : context.flateStream(output)
   for (const [k, v] of stream.dict?.entries() || [])
     if (!['/Length', '/Filter', '/DecodeParms', '/DL'].includes(k.toString())) cleaned.dict.set(k, v)
   return cleaned
 }
-export function removeInk(page, geometry, hidden, partial = new Map()) {
+export function removeInk(page, geometry, hidden, partial = new Map(), { embedding = false } = {}) {
   const context = page.doc.context
   const plans = new Map()
   let index = 0,
@@ -165,21 +172,30 @@ export function removeInk(page, geometry, hidden, partial = new Map()) {
     }
     return joined
   }
-  function visit(stream, resources, level, put) {
+  // Forms can be referenced on both sides and on other pages. Clone
+  // only dictionaries along changed paths, including nested Forms. A
+  // child without its own resources uses the caller's dictionary.
+  function replace(scope, key, ref) {
+    if (!scope.copy) {
+      scope.copy = scope.source.clone()
+      scope.copy.set(name('XObject'), scope.source.lookup(name('XObject')).clone())
+    }
+    scope.copy.lookup(name('XObject')).set(key, ref)
+  }
+  function visit(stream, parent, level) {
     guard(level <= 12)
+    const own = level && stream.dict?.lookup(name('Resources'))
+    const scope = own ? { source: own } : parent
     const data = content(stream)
-    const replacements = []
+    const replacements = [],
+      children = []
     for (const op of commands(data)) {
       if (op.form) {
-        const objects = resources?.lookup(name('XObject')),
-          key = name(op.form)
-        const form = objects?.lookup(key)
+        const key = name(op.form)
+        const form = scope.source?.lookup(name('XObject'))?.lookup(key)
         guard(form)
-        if (form.dict?.get(name('Subtype')) === name('Form')) {
-          visit(form, form.dict.lookup(name('Resources')) || resources, level + 1, (ref) =>
-            objects.set(key, ref),
-          )
-        }
+        if (form.dict?.get(name('Subtype')) === name('Form'))
+          children.push([key, visit(form, scope, level + 1)])
       } else {
         const run = geometry.runs[index++]
         guard(run)
@@ -191,36 +207,88 @@ export function removeInk(page, geometry, hidden, partial = new Map()) {
       }
     }
     const prev = plans.get(stream)
-    if (prev) {
-      guard(JSON.stringify(prev.replacements) === JSON.stringify(replacements))
-      prev.puts.push(put)
-    } else plans.set(stream, { data, replacements, puts: [put] })
+    if (prev) guard(JSON.stringify(prev.replacements) === JSON.stringify(replacements))
+    const plan = prev || { data, replacements }
+    plans.set(stream, plan)
+    // Do not register a single edit until the entire operator list agrees.
+    return () => {
+      for (const [key, commit] of children) {
+        const ref = commit()
+        if (ref) replace(scope, key, ref)
+      }
+      if (!plan.replacements.length && !(own && scope.copy)) return
+      if (!plan.ref) {
+        const transient = !level && embedding
+        const edited = plan.replacements.length
+          ? rewrite(stream, plan.data, plan.replacements, context, transient)
+          : stream.clone()
+        if (own && scope.copy) edited.dict.set(name('Resources'), scope.copy)
+        plan.ref = transient ? edited : context.register(edited)
+      }
+      return plan.ref
+    }
   }
-  const contents = page.node.Contents()
-  const resources = page.node.Resources()
-  visit(contents, resources, 0, (ref) => page.node.set(name('Contents'), ref))
+  const scope = { source: page.node.Resources() }
+  const commit = visit(page.node.Contents(), scope, 0)
   if (index !== geometry.runs.length)
     throw new Error('Mismatched operators ' + index + ' vs ' + geometry.runs.length)
-  for (const [key, { data, replacements, puts }] of plans) {
-    if (!replacements.length) continue
-    const ref = context.register(rewrite(key, data, replacements, context))
-    puts.forEach((put) => put(ref))
-  }
+  const ref = commit()
+  if (ref) page.node.set(name('Contents'), ref)
+  if (scope.copy) page.node.set(name('Resources'), scope.copy)
 }
 
 // Use a separate one-page document when hiding a complete operator would
 // also remove neighboring table cells or alter a following pen position.
 const sources = new WeakMap()
-export async function plate(pdf, num, layout) {
-  if (!sources.has(pdf))
-    sources.set(
-      pdf,
-      pdf.getData().then((bytes) => PDFDocument.load(bytes, { updateMetadata: false })),
-    )
-  const source = await sources.get(pdf)
+async function renderPlate(source, num, layout) {
+  const input = await source
   const copy = await PDFDocument.create()
-  const [page] = await copy.copyPages(source, [num - 1])
+  const [page] = await copy.copyPages(input, [num - 1])
   removeInk(page, layout.geometry, layout.hidden, layout.partial)
   copy.addPage(page)
   return copy.save()
+}
+
+export async function plate(pdf, num, layout) {
+  let state = sources.get(pdf)
+  if (!state) {
+    // Reduce timer waits on compact papers. Keep the default, more
+    // frequent yield points for large inputs on the renderer thread.
+    const source = pdf.getData().then((bytes) =>
+      PDFDocument.load(bytes, {
+        updateMetadata: false,
+        parseSpeed: bytes.byteLength <= 1024 * 1024 ? 200 : undefined,
+      }),
+    )
+    state = { source, pages: new Map() }
+    sources.set(pdf, state)
+    source.catch(() => sources.delete(pdf))
+  }
+  // Zoom changes raster resolution only. Reuse the page's vector bytes
+  // for the same operator and table cell mask. PDF.js transfers buffers
+  // to its worker, so always hand out a fresh, transferable copy.
+  const { pages } = state
+  const hidden = [...layout.hidden]
+  const partial = [...(layout.partial || [])].map(([k, v]) => [k, [...v]])
+  const mask = JSON.stringify([hidden, partial])
+  let entry = pages.get(num)
+  pages.delete(num)
+  if (!entry || entry.geometry !== layout.geometry || entry.mask !== mask) {
+    const pending = renderPlate(state.source, num, {
+      geometry: layout.geometry,
+      hidden: new Set(hidden),
+      partial: new Map(partial),
+    })
+    entry = { geometry: layout.geometry, mask, pending }
+  }
+  // Keep no more than four nearby pages of at most 4 MiB each.
+  if (pages.size >= 4) pages.delete(pages.keys().next().value)
+  pages.set(num, entry)
+  let data
+  try {
+    data = await entry.pending
+    return data.slice()
+  } finally {
+    if ((!data || data.byteLength > 4 * 1024 * 1024) && pages.get(num) === entry) pages.delete(num)
+  }
 }

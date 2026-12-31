@@ -73,7 +73,7 @@ function fill(db) {
   }
 }
 
-const { matchingNotes }=require('./desk-notes.cjs')
+const { matchingNotes, findNotes, workerNotes } = require('./desk-notes.cjs')
 const { fold, locator } = require('./excerpt.cjs')
 
 // Below the FTS threshold use a bounded, read-only view for successive
@@ -126,8 +126,15 @@ function query(db, { q, mode, offset = 0 }, ready, small) {
   // detail=none uses smaller postings. Intersect literal trigrams, then
   // verify the entire exact phrase, including punctuation, against the PDF.
   const pairs = ready && /^[\u3400-\u9fff]{2}$/.test(q)
+  // SQLite lower() changes only ASCII letters. For all other literals,
+  // including Han text, compare directly without copying each page.
+  const exact = /[A-Za-z]/.test(q) ? 'instr(lower(p.body),lower(?))>0' : 'instr(p.body,?)>0'
   const params = []
-  let from = 'pages AS p', dense = false
+  let from = 'pages AS p'
+  // Without a trigram or Han pair there is no narrower candidate list.
+  // The desk can stop at the first matching page per paper. For passages
+  // visit recent pages first so even a one-letter input can stop at 41.
+  let dense = ready && !use && !pairs
   if (use || pairs) {
     const pieces = new Set()
     for (let i = 0; i <= chars.length - 3; i += Math.max(1, Math.floor(chars.length / 8)))
@@ -141,42 +148,35 @@ function query(db, { q, mode, offset = 0 }, ready, small) {
       )
     const source = pairs ? 'pv_cjk' : 'pv_text'
     params.push(pairs ? q : [...pieces].join(' AND '))
-    // Common words are faster as a per-paper existence probe. Stop at
-    // the first literal match, even if hundreds of pages contain it.
     // A large posting list can be confined to old papers. For excerpts,
     // inspect a bounded recent prefix before choosing chronological order.
-    // This changes planning only. The final query always checks every source
-    // required by the requested result page.
-    dense = mode === 'papers'
-      ? !!db.prepare('SELECT 1 FROM ' + source + ' WHERE ' + source + ' MATCH ? LIMIT 1 OFFSET 2047')
-          .get(params[0])
-      : !!db.prepare(`SELECT 1 FROM (
-          SELECT p.body FROM papers AS a INDEXED BY recent CROSS JOIN pages AS p ON p.paper=a.id
-          WHERE a.deleted=0 ORDER BY a.updated DESC LIMIT 96
-        ) WHERE instr(lower(body),lower(?))>0 LIMIT 1 OFFSET 40`).get(q)
-    if (dense && mode === 'papers') {
-      return db
-        .prepare(
-          `SELECT id paper FROM papers a WHERE EXISTS(
-        SELECT 1 FROM pages p WHERE p.paper=a.id AND instr(lower(p.body),lower(?))>0)
-        UNION ${matchingNotes(db)}`,
-        )
-        .all(q, q)
-        .map((r) => r.paper)
-    }
+    dense =
+      mode === 'papers'
+        ? !!db
+            .prepare(`SELECT 1 FROM ${source} WHERE ${source} MATCH ? LIMIT 1 OFFSET 2047`)
+            .get(params[0])
+        : !!db
+            .prepare(
+              `SELECT 1 FROM (
+                SELECT p.body FROM papers AS a INDEXED BY recent CROSS JOIN pages AS p ON p.paper=a.id
+                WHERE a.deleted=0 ORDER BY a.updated DESC LIMIT 96
+              ) AS p WHERE ${exact} LIMIT 1 OFFSET 40`,
+            )
+            .get(q)
     from = `(SELECT rowid id FROM ${source} WHERE ${source} MATCH ? UNION SELECT id FROM pv_map WHERE ready=0) AS candidates
       CROSS JOIN pv_map AS m ON m.id=candidates.id CROSS JOIN pages AS p ON p.paper=m.paper AND p.num=m.num`
   }
   params.push(q)
-  const exact = 'instr(lower(p.body),lower(?))>0'
-  if (mode === 'papers')
+  if (mode === 'papers') {
+    const papers = dense
+      ? `SELECT id paper FROM papers a WHERE EXISTS(
+          SELECT 1 FROM pages p WHERE p.paper=a.id AND ${exact})`
+      : `SELECT DISTINCT p.paper FROM ${from} WHERE ${exact}`
     return db
-      .prepare(
-        `SELECT DISTINCT p.paper FROM ${from} WHERE ${exact}
-      UNION ${matchingNotes(db)}`,
-      )
-      .all(...params, q)
+      .prepare(`${papers} UNION ${matchingNotes(db)}`)
+      .all(...(dense ? [q] : params), q)
       .map((r) => r.paper)
+  }
   // For broad queries visit recent papers first. SQLite can stop after 41
   // matches, still ordering tied timestamps by paper id and page number.
   const passages = dense
@@ -229,6 +229,7 @@ function service(root) {
 if (workerData?.feature === 'passages') {
   const db = new DatabaseSync(workerData.library)
   db.exec('PRAGMA busy_timeout=1500')
+  const refreshNotes = workerNotes(db)
   let ready = false,
     small = smallLibrary(db),
     timer
@@ -238,6 +239,21 @@ if (workerData?.feature === 'passages') {
       if (fill(db)) timer = setTimeout(build, 10)
     } catch (e) {
       if (/busy|locked/i.test(e.message)) timer = setTimeout(build, 150)
+    }
+  }
+  function snapshot(request) {
+    db.exec('BEGIN')
+    try {
+      if (request.mode === 'papers' || request.mode === 'deskNotes') refreshNotes()
+      if (request.mode === 'deskNotes') return findNotes(db, request)
+      try {
+        return query(db, request, ready, small)
+      } catch (e) {
+        if (!ready) throw e
+        return query(db, request, false)
+      }
+    } finally {
+      db.exec('ROLLBACK')
     }
   }
   parentPort.on('message', ({ id, request }) => {
@@ -253,8 +269,7 @@ if (workerData?.feature === 'passages') {
         return
       }
       if (request.mode === 'deskNotes') {
-        const data = require('./desk-notes.cjs').findNotes(db, request)
-        parentPort.postMessage({id,data})
+        parentPort.postMessage({ id, data: snapshot(request) })
         return
       }
       if (request.mode === 'noteLink') {
@@ -287,17 +302,7 @@ if (workerData?.feature === 'passages') {
         }
       if (ready && !timer && db.prepare('SELECT 1 FROM pv_map WHERE ready=0 LIMIT 1').get())
         timer = setTimeout(build, 50)
-      db.exec('BEGIN')
-      let data
-      try {
-        data = query(db, request, ready, small)
-      } catch (e) {
-        if (!ready) throw e
-        data = query(db, request, false)
-      } finally {
-        db.exec('ROLLBACK')
-      }
-      parentPort.postMessage({ id, data })
+      parentPort.postMessage({ id, data: snapshot(request) })
     } catch (e) {
       parentPort.postMessage({ id, error: e.message })
     }

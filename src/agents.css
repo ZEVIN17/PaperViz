@@ -275,3 +275,99 @@
 .pa-turn-action {
   margin-top: 8px;
 }
+
+.pa-card {
+  margin: 0;
+}
+.pa-use {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+.pa-use label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.pa-use select {
+  color: var(--ink);
+  min-width: 0;
+}
+.pa-plan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.pa-plan .pa-selectors,
+.pa-endpoint {
+  align-items: flex-end;
+  gap: 10px;
+}
+.pa-selectors :is(select, input),
+.pa-model-pop > select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.pa-endpoint label:first-child {
+  flex: 1 1 12rem;
+}
+.pa-endpoint label.field {
+  flex: 2 1 15rem;
+}
+.pa-plan .pa-add-model {
+  justify-self: start;
+  font-size: 0.86rem;
+  color: var(--strong);
+  padding: 5px 7px;
+  white-space: normal;
+  text-align: start;
+}
+.pa-extra {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 6px;
+}
+.pa-extra button {
+  color: var(--muted);
+}
+.pa-end small {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.pa-model-pop {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pa-shortcuts {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 10px;
+}
+.pa-shortcuts .scroll {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin-top: 5px;
+  max-height: min(27vh, 15rem);
+  padding: 4px;
+}
+.pa-shortcut {
+  display: flex;
+  justify-content: start;
+  gap: 9px;
+  white-space: normal;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.pa-shortcut span {
+  flex: 1;
+  min-width: 0;
+}
+.pa-shortcut small {
+  color: var(--muted);
+  max-width: 45%;
+  text-align: end;
+}

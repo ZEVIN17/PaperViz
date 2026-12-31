@@ -66,10 +66,14 @@ export function mapPrintedHan(doc) {
             if (glyph.length % digits) unsupported.add(font)
             if (!uses.has(font)) uses.set(font, new Map())
             const table = uses.get(font)
-            for (let i = 0; i < glyph.length; i += digits) {
-              const key = glyph.slice(i, i + digits).toUpperCase()
-              const value = glyph.length === digits ? expected : null
-              table.set(key, table.has(key) && table.get(key) !== value ? null : value)
+            const codes = glyph.toUpperCase()
+            const value = codes.length === digits ? expected : null
+            for (let i = 0; i < codes.length; i += digits) {
+              const key = codes.slice(i, i + digits)
+              const prior = table.get(key)
+              // A conflict or unmarked use permanently rules out a repair.
+              if (prior === undefined) table.set(key, value)
+              else if (prior && prior !== value) table.set(key, null)
             }
           }
           expected = null

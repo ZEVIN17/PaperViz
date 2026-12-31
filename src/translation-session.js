@@ -40,20 +40,27 @@ function savedText(text, source) {
 // buckets it touches, even when the document contains thousands of keys.
 export function editionIndex(record) {
   const index = {}
-  const keys = new Set([record?.items, record?.high, record?.variants].flatMap((v) => Object.keys(v || {})))
-  for (const key of keys) {
-    const match = /^(?:zh|en)-(\d+)-\d+$/.exec(key)
-    if (!match) continue
-    const page = (index[match[1]] ??= {})
-    page[key] = {
-      source: record.sources?.[key],
-      text: savedText(record.items?.[key], record.sources?.[key]),
-      high: record.high?.[key],
-      variants: Array.isArray(record.variants?.[key])
-        ? record.variants[key].map((row) =>
-            row?.text === undefined ? row : { ...row, text: savedText(row.text, row.source) },
-          )
-        : undefined,
+  // Most keys already occur in items. Visit the remaining standalone
+  // marks and OCR keys without allocating a union of the entire edition.
+  const { items, high, variants } = record || {}
+  for (const source of [items, high, variants]) {
+    if (!source) continue
+    for (const key of Object.keys(source)) {
+      if (source !== items && items && Object.hasOwn(items, key)) continue
+      if (source === variants && high && Object.hasOwn(high, key)) continue
+      const match = /^(?:zh|en)-(\d+)-\d+$/.exec(key)
+      if (!match) continue
+      const page = (index[match[1]] ??= {})
+      page[key] = {
+        source: record.sources?.[key],
+        text: savedText(record.items?.[key], record.sources?.[key]),
+        high: record.high?.[key],
+        variants: Array.isArray(record.variants?.[key])
+          ? record.variants[key].map((row) =>
+              row?.text === undefined ? row : { ...row, text: savedText(row.text, row.source) },
+            )
+          : undefined,
+      }
     }
   }
   return index
@@ -118,27 +125,37 @@ export function editionProjection(indexed, companion) {
   return (index) => {
     const pages = new Map()
     let count = 0
-    const high = {}
+    let marksChanged = false
     for (const [page, blocks] of indexed) {
       let view = cache.get(page)
       if (!view || view.bucket !== index[page]) {
-        view = { bucket: index[page], count: 0, values: [], high: {} }
+        const prior = view?.high
+        view = { bucket: index[page], count: 0, values: [] }
         for (const block of blocks) {
           const row = editionAt(index, block)
           const value = companion && !block.ocrActive ? companion(block.text) : row?.text
           view.values.push(value)
           if (value) view.count++
-          if (row?.high) view.high[block.key] = row.high
+          if (row?.high) (view.high ??= {})[block.key] = row.high
+        }
+        if ((prior || view.high) && !marksChanged) {
+          const oldKeys = Object.keys(prior || {})
+          marksChanged =
+            oldKeys.length !== Object.keys(view.high || {}).length ||
+            oldKeys.some((key) => prior[key] !== view.high[key])
         }
         cache.set(page, view)
       }
       pages.set(page, view.values)
       count += view.count
-      Object.assign(high, view.high)
     }
-    const keys = Object.keys(high)
-    if (keys.length !== Object.keys(previous).length || keys.some((k) => high[k] !== previous[k]))
+    // An edition can have many linked marks. Keep the previous snapshot
+    // when a new translation leaves that page’s marks untouched.
+    if (marksChanged) {
+      const high = {}
+      for (const view of cache.values()) if (view.high) Object.assign(high, view.high)
       previous = high
+    }
     return { count, pages, high: previous }
   }
 }

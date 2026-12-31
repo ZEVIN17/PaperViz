@@ -2,6 +2,20 @@
 // produces the unified Han ideograph. These 214 mappings are one UTF-16
 // unit each. Never normalize the whole page (e.g. x² and x2 must differ).
 const foldRadicals = (text) => text.replace(/[\u2f00-\u2fd5]/gu, (c) => c.normalize('NFKC'))
+// Expand the short query once, instead of normalizing every PDF page for
+// every keystroke. Only these single-unit pairs are interchangeable.
+let pairs
+function radicalPair(c) {
+  if (!pairs) {
+    pairs = new Map()
+    for (let i = 0x2f00; i <= 0x2fd5; i++) {
+      const radical = String.fromCharCode(i)
+      const han = radical.normalize('NFKC')
+      pairs.set(han, '[' + han + radical + ']')
+    }
+  }
+  return pairs.get(c) || c
+}
 
 // Search the indexed reading order. Offsets always address the original UTF-16
 // string. Lowercasing an entire page can move everything after e.g. U+0130.
@@ -12,12 +26,30 @@ export function paperMatcher(input) {
     .split(/\s+/u)
     .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
     .join('\\s+')
+    .replace(/[\u3400-\u9fff]/gu, radicalPair)
   const expression = new RegExp(pattern, 'giu')
+  const fixed = !/\s/u.test(query)
+  // A first keystroke can match hundreds of thousands of letters.
+  // K and S also match K and ſ in Unicode mode, so keep them on the regex path.
+  const single = /^[a-z]$/i.test(query) && !/[ks]/i.test(query)
+  const upper = single && query.toUpperCase()
+  const lower = single && query.toLowerCase()
   // While indexing, new batches reuse the exact page objects already searched.
   const cache = new WeakMap()
   return function* search(pages) {
     let until = performance.now() + 3
     const groups = new Map()
+    let offsets = new Uint32Array(64)
+    let size = 0
+    function add(start, end) {
+      if (size === offsets.length) {
+        const grown = new Uint32Array(size * 2)
+        grown.set(offsets)
+        offsets = grown
+      }
+      offsets[size++] = start
+      offsets[size++] = end
+    }
     let total = 0
     for (const page of pages) {
       if (!page?.body) continue
@@ -27,10 +59,27 @@ export function paperMatcher(input) {
       }
       let positions = cache.get(page)
       if (!positions) {
-        const body = foldRadicals(page.body)
-        const pairs = []
-        for (let m; (m = expression.exec(body));) pairs.push(m.index, m.index + m[0].length)
-        positions = Uint32Array.from(pairs)
+        const body = page.body
+        size = 0
+        if (single) {
+          let a = body.indexOf(upper),
+            b = body.indexOf(lower)
+          while (a >= 0 || b >= 0) {
+            if (b < 0 || (a >= 0 && a < b)) {
+              add(a, a + 1)
+              a = body.indexOf(upper, a + 1)
+            } else {
+              add(b, b + 1)
+              b = body.indexOf(lower, b + 1)
+            }
+          }
+        } else if (fixed) {
+          // Literal terms need no match objects. Whitespace can vary in length.
+          while (expression.test(body)) add(expression.lastIndex - query.length, expression.lastIndex)
+        } else {
+          for (let m; (m = expression.exec(body));) add(m.index, expression.lastIndex)
+        }
+        positions = offsets.slice(0, size)
         cache.set(page, positions)
       }
       if (positions.length) {

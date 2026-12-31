@@ -8,18 +8,29 @@ const styleFont = (b) => (b.italic ? 'italic ' : '') + (b.bold ? '600 ' : '') + 
 export function typography() {
   const ctx = document.createElement('canvas').getContext('2d')
   const cache = new Map()
-  let current
+  // A paragraph uses the same face for thousands of lookups. Partition
+  // by face so cache hits need only the token, not a new font + token key.
+  let face,
+    painted,
+    widths,
+    count = 0
   return (text, style) => {
-    const font = styleFont(style)
-    const key = font + '\0' + text
-    if (cache.has(key)) return cache.get(key)
-    if (font !== current) {
-      ctx.font = font
-      current = font
+    if (!face || face.family !== style.family || face.bold !== style.bold || face.italic !== style.italic) {
+      face = { family: style.family, bold: style.bold, italic: style.italic, font: styleFont(style) }
+      widths = cache.get(face.font)
+      if (!widths) cache.set(face.font, (widths = new Map()))
     }
+    const cached = widths.get(text)
+    if (cached !== undefined) return cached
+    if (painted !== face.font) painted = ctx.font = face.font
     const width = ctx.measureText(text).width / 100
-    if (cache.size >= 24000) cache.clear()
-    cache.set(key, width)
+    if (count >= 24000) {
+      cache.clear()
+      cache.set(face.font, (widths = new Map()))
+      count = 0
+    }
+    widths.set(text, width)
+    count++
     return width
   }
 }
@@ -51,13 +62,30 @@ function groupedWords(text, words) {
 }
 // Measure each token once. Repeatedly measuring a growing line makes a
 // long CJK paragraph expensive and fills the font cache with one-off prefixes.
-function tokenWidths(words, style, measure) {
+function tokenWidths(text, words, style, measure) {
   const widths = new Float64Array(words.length + 1)
-  for (let i = 0; i < words.length; i++) widths[i + 1] = widths[i] + measure(words[i], style)
-  return { words, widths }
+  const limits = new Float64Array(words.length)
+  const offsets = new Uint32Array(words.length + 1)
+  let minimum = 0
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i]
+    const width = measure(word, style)
+    widths[i + 1] = widths[i] + width
+    if (i && punctuation.test(word)) limits[i - 1] = widths[i + 1] - widths[i]
+    offsets[i + 1] = offsets[i] + word.length
+    // Leading spaces can be skipped. A forced single token is confirmed
+    // after trimming. Leave both out of the lower bound.
+    if (word !== ' ' && word.trim() === word) minimum += width
+  }
+  return { text, words, widths, limits, offsets, minimum }
 }
 function lineBreaks(tokens, slots, size, style, measure, pad = 1, target = 0) {
-  const { words, widths } = tokens
+  const { words, widths, limits, offsets } = tokens
+  // Each accepted run must satisfy the token estimate or the single
+  // token check below. Reject only sizes that cannot possibly fit.
+  let capacity = 0
+  for (const slot of slots) capacity += slot.end - slot.x
+  if (tokens.minimum * size > capacity * pad + slots.length * 0.001 * Math.max(1, size) + 0.01) return
   let n = 0
   const fragments = []
   for (const slot of slots) {
@@ -70,17 +98,17 @@ function lineBreaks(tokens, slots, size, style, measure, pad = 1, target = 0) {
     const left = target - fragments.length
     const desired = left > 1 ? Math.min(cap, (widths.at(-1) - widths[n]) / (left - 0.32)) : cap
     while (n < words.length) {
-      const limit = punctuation.test(words[n + 1] || '') ? widths[n + 2] - widths[n + 1] : 0
-      const estimate = widths[n + 1] - widths[start] + limit
+      const estimate = widths[n + 1] - widths[start] + limits[n]
       if (estimate > cap + 0.001 || (n > start && estimate > desired + 0.38)) break
       n++
     }
     // Shaping and kerning are font-specific. Confirm the whole final line
     // at printing precision, and back off at a token boundary if needed.
     if (n === start) n++
+    if (fragments.length === slots.length - 1 && n !== words.length) return
     let text, natural
     for (;;) {
-      text = words.slice(start, n).join('').trim()
+      text = tokens.text.slice(offsets[start], offsets[n]).trim()
       if (!text) return
       natural = measure(text, style) * size
       if (natural <= available * pad + 0.001) break
@@ -138,14 +166,17 @@ function availableRows(rows, runs, geometry, painted) {
   )
   // Two short source rows can both grow into the same empty patch. Reserve
   // the actual translated ink as well as the source glyphs until page end.
-  for (const r of painted)
-    if (
-      r.end > left &&
-      r.x < end &&
-      r.y + r.size > first.y - first.size &&
-      r.y - r.size < last.y + last.size
-    )
+  // Skip a prefix only while moving down the page. A new column or a
+  // backtracking caption must see the complete list again.
+  const top = first.y - first.size
+  if (top < painted.top) painted.start = 0
+  painted.top = top
+  for (let i = painted.start; i < painted.lines.length; i++) {
+    const r = painted.lines[i]
+    if (i === painted.start && r.y + r.size <= top) painted.start++
+    else if (r.end > left && r.x < end && r.y + r.size > top && r.y - r.size < last.y + last.size)
       near.push(r)
+  }
   function slotFor(row, redistributed = false) {
     const blocks = []
     const top = row.y - row.size * 0.86,
@@ -228,23 +259,24 @@ function fit(item, value, geometry, measure, painted) {
   const min = Math.min(base, Math.max(7, base * 0.76))
   // A row of a two-column list can be a complete sentence. Avoid packing
   // two translated entries onto a line just because they became shorter.
-  const snippets = value
-    .match(/[^。！？!?]+(?:[。！？!?]+|$)/gu)
-    ?.map((t) => t.trim())
-    .filter(Boolean)
+  const snippets =
+    rows.length > 1 &&
+    value
+      .match(/[^。！？!?]+(?:[。！？!?]+|$)/gu)
+      ?.map((t) => t.trim())
+      .filter(Boolean)
   const preserve =
     snippets?.length === rows.length &&
-    rows.length > 1 &&
     snippets.join('').replace(/\s/g, '') === value.replace(/\s/g, '') &&
     rows.every((row) =>
       /[.!?。！？]$/u.test(runs.filter((r) => Math.abs(r.y - row.y) < row.size * 0.35).at(-1)?.key || ''),
     )
   const words = value.match(tokenPattern) || []
-  const plain = tokenWidths(words, style, measure)
+  const plain = tokenWidths(value, words, style, measure)
   const sentences =
-    preserve && snippets.map((s) => tokenWidths(s.match(tokenPattern) || [], style, measure))
+    preserve && snippets.map((s) => tokenWidths(s, s.match(tokenPattern) || [], style, measure))
   const groups = slots.length > 1 && groupedWords(value, words)
-  const grouped = groups && groups.length < words.length && tokenWidths(groups, style, measure)
+  const grouped = groups && groups.length < words.length && tokenWidths(value, groups, style, measure)
   const clear = (lines) =>
     lines.every((line, i) => {
       if (!i) return true
@@ -257,8 +289,11 @@ function fit(item, value, geometry, measure, painted) {
     })
   // Preserve type hierarchy and hard minimums. Overflow becomes a linked
   // note rather than silently reducing a dense table to illegible type.
+  // Footnotes and small table labels can already be at the size floor.
+  // Try each compression allowance once instead of refitting the same size.
+  const steps = base === min ? 0 : 8
   for (const pad of [1, 1.05])
-    for (let step = 0; step <= 8; step++) {
+    for (let step = 0; step <= steps; step++) {
       const size = base - ((base - min) * step) / 8
       if (preserve) {
         const rows = slots.map(
@@ -293,7 +328,7 @@ function fit(item, value, geometry, measure, painted) {
 }
 export function typeset(page, geometry, measure, bindings = bindParagraphs(page, geometry)) {
   const items = [],
-    painted = [],
+    painted = { lines: [], start: 0, top: -Infinity },
     hidden = new Set()
   const { width, height } = geometry
   for (const bound of bindings) {
@@ -310,7 +345,7 @@ export function typeset(page, geometry, measure, bindings = bindParagraphs(page,
         item.kind = 'placed'
         Object.assign(item, placed)
         for (const { x, y, size, width } of placed.fragments)
-          painted.push({ x, y, size, end: x + width, ink: true })
+          painted.lines.push({ x, y, size, end: x + width, ink: true })
         for (const r of bound.runs) hidden.add(r.operator)
       }
     }

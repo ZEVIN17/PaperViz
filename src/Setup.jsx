@@ -263,7 +263,11 @@ export default function Setup({ finish, resume, readGuide }) {
                   </span>
                   <span>
                     <Feather size={16} />
-                    {config.ready ? config.providerLabel : t('离线阅读', 'Offline reading')}
+                    {config.ready
+                      ? config.providerLabel
+                      : config.translationReady
+                        ? t('翻译 · ', 'Translation · ') + config.translationLabel
+                        : t('离线阅读', 'Offline reading')}
                   </span>
                   {links.label && (
                     <span>
@@ -326,7 +330,9 @@ export default function Setup({ finish, resume, readGuide }) {
             </div>
           ) : !final ? (
             <Btn className="primary" disabled={!!busy} onClick={() => S(step + 1)}>
-              {step === 2 && !config.ready ? t('暂时跳过', 'Skip for now') : t('继续', 'Continue')}
+              {step === 2 && !config.ready && !config.translationReady
+                ? t('暂时跳过', 'Skip for now')
+                : t('继续', 'Continue')}
               <ChevronRight size={16} />
             </Btn>
           ) : (

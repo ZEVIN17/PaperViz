@@ -144,10 +144,46 @@ export function readTable(page, tag) {
   return { prefix: [...kept, caption.text], caption: classify(caption).label, output, labels, records }
 }
 
-export function tablePage(page, tag) {
+// Draft edits and clicks on different numbers can reuse their last successful
+// result only while all inputs to grouping and validation are identical.
+// Block identity matters too: duplicate blocks invalidate cell anchors.
+export function reuseTableResult(read) {
+  const latest = new WeakMap()
+  return (page, tag) => {
+    const prior = latest.get(page)
+    if (
+      prior &&
+      prior.tag === tag &&
+      prior.body === page.body &&
+      prior.ocr === page.ocrActive &&
+      Array.isArray(page.blocks) &&
+      prior.blocks.length === page.blocks.length &&
+      prior.blocks.every((b, i) => {
+        const row = page.blocks[i]
+        return (
+          row === b.row && row.text === b.text && row.x === b.x && row.y === b.y && row.bottom === b.bottom
+        )
+      })
+    )
+      return prior.result
+    const result = read(page, tag)
+    if (result === undefined) return
+    const blocks = page.blocks.map((row) => ({
+      row,
+      text: row.text,
+      x: row.x,
+      y: row.y,
+      bottom: row.bottom,
+    }))
+    latest.set(page, { tag, body: page.body, ocr: page.ocrActive, blocks, result })
+    return result
+  }
+}
+
+export const tablePage = reuseTableResult((page, tag) => {
   const table = readTable(page, tag)
   if (table) return [...table.prefix, ...table.output].join('\n')
-}
+})
 
 export function tableLookup(q, targets) {
   if (

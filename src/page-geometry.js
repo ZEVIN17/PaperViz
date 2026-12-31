@@ -34,13 +34,22 @@ export function textMask(runs, hidden, showText) {
         if (list.fnArray[next] !== showText) continue
         const run = runs[ordinal++]
         const glyphs = list.argsArray[next]?.[0]
-        if (!run || !Array.isArray(glyphs)) {
+        if (typeof run?.text !== 'string' || !Array.isArray(glyphs)) {
           valid = false
           break
         }
-        let text = ''
-        for (const glyph of glyphs) if (typeof glyph !== 'number') text += glyph.unicode || ''
-        if (text !== run.text) valid = false
+        // Compare UTF-16 spans in place, including multi-character ligatures.
+        let offset = 0
+        for (const glyph of glyphs) {
+          if (typeof glyph === 'number') continue
+          const part = glyph?.unicode || ''
+          if (!glyph || typeof part !== 'string' || !run.text.startsWith(part, offset)) {
+            valid = false
+            break
+          }
+          offset += part.length
+        }
+        if (!valid || offset !== run.text.length) valid = false
         else if (hidden.has(run.operator)) omitted.add(next)
       }
       return !omitted.has(index)
@@ -294,23 +303,27 @@ function match(block, geometry, taken) {
   const x = block.x * width,
     y = block.y * height,
     bottom = block.bottom * height
-  const candidates = nearbyRuns(geometry, y - 1, bottom + 2).filter(
-    (r) =>
-      r.key &&
-      !taken.has(r.ordinal) &&
-      r.y > y - 1 &&
-      r.y <= bottom + Math.max(1.5, r.size * 0.28) &&
-      r.x >= x - Math.max(6, r.size * 2) &&
-      r.x < width + 1,
-  )
-  const first = candidates.filter(
-    (r) =>
-      Math.abs(r.x - x) <= Math.max(2, r.size * 0.4) &&
-      Math.abs(r.y - r.size - y) <= Math.max(2, r.size * 0.55),
-  )
-  if (!first.length) return []
+  const nearby = nearbyRuns(geometry, y - 1, bottom + 2)
+  const eligible = (r) =>
+    r.key &&
+    r.y > y - 1 &&
+    r.y <= bottom + Math.max(1.5, r.size * 0.28) &&
+    r.x >= x - Math.max(6, r.size * 2) &&
+    r.x < width + 1 &&
+    !taken.has(r.ordinal)
+  const anchor = (r) =>
+    Math.abs(r.x - x) <= Math.max(2, r.size * 0.4) &&
+    Math.abs(r.y - r.size - y) <= Math.max(2, r.size * 0.55)
+  const aligned = (r) => Math.abs(r.y - bottom) <= Math.max(3, r.size * 0.6)
+  // Preserve the first anchor in the original search order. An exact
+  // one-run label cannot consume any of the other cells on its row.
+  const head = nearby.find((r) => anchor(r) && eligible(r))
+  if (!head) return []
   const sought = norm(block.text)
   if (!sought) return []
+  if (head.key === sought && aligned(head)) return [head]
+  const candidates = nearby.filter(eligible)
+  const first = candidates.filter(anchor)
   // PDF operator order keeps superscripts and footnote callouts
   // attached to the word that precedes them. Geometry is the fallback
   // when the PDF paints portions of a paragraph out of sequence.
@@ -325,7 +338,7 @@ function match(block, geometry, taken) {
         chosen.push(r)
         cursor += r.key.length
         if (cursor === sought.length) {
-          if (Math.abs(r.y - bottom) <= Math.max(3, r.size * 0.6)) return chosen
+          if (aligned(r)) return chosen
           break
         }
       }

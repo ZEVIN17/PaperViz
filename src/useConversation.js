@@ -201,6 +201,7 @@ export function useConversation(book, visible) {
           model: c.model,
           effort: c.effort,
           base: config[c.provider]?.base,
+          protocol: c.protocol,
           binding: c.binding,
         },
         question,

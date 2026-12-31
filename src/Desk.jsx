@@ -262,6 +262,7 @@ export default function Desk() {
             type="search"
             placeholder={t('搜索论文、作者或便笺', 'Search papers, authors or notes')}
             value={q}
+            onFocus={() => call('search.prepare').catch(() => {})}
             onChange={(e) => search(e.target.value)}
             onKeyDown={(e) => {
               if (searchable && e.altKey && e.key === 'Enter' && !e.nativeEvent.isComposing) {

@@ -59,9 +59,9 @@ Select a character or drag across pages to highlight, underline, copy, ask or qu
 
 Choose **Translate** on the original, or press ⌘L / Ctrl+L. With no selection, type a query. By default PaperViz checks the [local dictionary](LEXICON.md) and existing translations. To stay offline, leave **Lookup settings → Use model for misses this session** off. **Look up on selection** always uses local data.
 
-New translations need a provider in **Settings → AI providers**. Check the destination and model shown in Translation and review the provider’s charges. Your chat may use a different service. **Translate with AI** sends the query and nearby source text.
+For new translations, go to **Settings → AI providers**. Choose **Translate only** to set a separate service or **Ask & translate** to choose both models on one service. **Translation model → Same as chat** uses the chat default and its reasoning level. You can also set them separately. Check the destination and model in Translation before sending. **Translate with AI** sends the query and nearby source text.
 
-Choose **Translate → Paper**. Check **Translation settings → Translate into** and your glossary. Use **View passages → Translate paragraph** to try one passage or **Translate all** for the paper. Each sends the requested text and glossary.
+Choose **Translate → Paper**. Check **Translation settings → Translate into** and your glossary. Use **View passages → Translate paragraph** to try one passage or **Translate all** for the paper. Each sends the requested text and glossary. If you hit rate or memory limits, set **Parallel requests** to **One at a time** in **Translation settings** before starting the full paper.
 
 The translation pane shows pages parsed, then the percentage of passages processed. Read on the left, choose **Read original** in a narrow window, or switch papers. The job continues while PaperViz runs. **Pause translation** and **Cancel translation** keep saved passages. After quitting, reopen the paper and choose **Resume**. A complete translation opens at your reading position. Use **Bilingual PDF** for a separate file. See [review and export](TRANSLATION.md).
 
@@ -107,7 +107,9 @@ Choose **Ask AI → New chat** for a greeting that follows your local time. The 
 
 ### Before asking a model
 
-1. Click the model name to check the provider, model and reasoning settings for this chat only. Switching providers, models or connections starts a separate context. Changing only the reasoning level retains it. If you see **Sending paused**, choose again. A local client may contact a remote provider that logs or bills requests. See [choosing a service](connect/README.md).
+Use **Settings → AI providers → Add chat shortcut** to save favorite models and reasoning levels. A local client can contact a remote provider that logs or bills requests. Review [connections and protocols](connect/README.md#pick-a-service) first.
+
+1. Click the model name and pick a shortcut, or choose a model and click **Apply**. This affects only this chat. Switching providers, models or connections starts a separate context. Changing only the reasoning level retains it. If you see **Sending paused**, review the connection and choose again.
 2. Check **Scope**. **Related pages** lists up to three indexed pages. Choose a model with image support for figures. Inspect the preview, caption and related text before sending. Ordinary follow-ups can also include recent turns.
 3. **Full text** uses the page index. If it lists pages without text, choose **View** to inspect the first one. Use OCR if needed. To skip those pages, choose **Use N text pages**. This only sets the scope to **Text pages only**. Check the count, then choose **Ask** to send.
 4. Choose **Keep in notes** or **Keep discussion in notes** to save completed material. **Cited in answer** identifies pages the model mentioned from the material provided. **Question context** identifies sources supplied with the question. Check the original before relying on either.

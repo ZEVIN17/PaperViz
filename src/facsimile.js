@@ -1,4 +1,13 @@
-import { PDFDocument, PDFName, PDFHexString, StandardFonts, rgb } from 'pdf-lib'
+import {
+  PDFArray,
+  PDFDocument,
+  PDFName,
+  PDFHexString,
+  PDFObjectCopier,
+  PDFPage,
+  StandardFonts,
+  rgb,
+} from 'pdf-lib'
 import { pageGeometry, equivalent } from './page-geometry.js'
 import { removeInk } from './pdf-ink.js'
 import { typeset, typography } from './typeset.js'
@@ -163,8 +172,33 @@ async function addNotes(output, notes, print, font) {
     outlineLink(host, x - 3, 0, 118, 14, destination, text)
   }
 }
-// All copied resources are private to the translated pane. Never mutate a
-// PDF.js cache, source PDF, or the original vector page on the left.
+// A Form XObject draws the media box, contents and resource dictionary.
+// Copying whole page trees also follows annotation links to other pages
+// and used to embed a new set of fonts and images per translated page.
+// Share the immutable resources within this export. removeInk forks any
+// changed Form and dictionaries before the two panes are embedded.
+function paintPages(source, output) {
+  const { copy } = PDFObjectCopier.for(source.context, output.context)
+  return (page) => {
+    const node = page.node.clone(output.context)
+    for (const key of node.keys()) if (key !== PDFName.of('Type')) node.delete(key)
+    node.set(PDFName.of('MediaBox'), copy(page.node.MediaBox()))
+    const resources = page.node.Resources()
+    if (resources) node.set(PDFName.of('Resources'), copy(resources).clone())
+    const key = PDFName.of('Contents')
+    const contents = page.node.Contents()
+    const pane = PDFPage.of(node, output.context.nextRef(), output)
+    if (!contents) pane.pushOperators()
+    // These streams are inputs to the embedder. Registering them would
+    // also save an unreferenced duplicate in the finished document.
+    // Give each pane its own array for pdf-lib's graphics-state guards.
+    else if (contents instanceof PDFArray)
+      node.set(key, output.context.obj(contents.asArray().map((ref) => copy(source.context.lookup(ref)))))
+    else node.set(key, copy(contents))
+    return pane
+  }
+}
+
 export async function mappedEdition(source, records, pdf, print, report, options = {}) {
   const checkpoint = exportCheckpoint(options)
   checkExport(options)
@@ -184,9 +218,7 @@ export async function mappedEdition(source, records, pdf, print, report, options
     }
   const pages = source.getPages()
   if (pages.some((p) => !cleanBounds(p))) return null
-  // Empty content streams are valid on inserted blank pages.
-  for (const p of pages) if (!p.node.Contents()) p.pushOperators()
-  const originals = await output.embedPages(pages)
+  const paintPage = paintPages(source, output)
   let queue = [],
     previous,
     chars = 0
@@ -227,7 +259,7 @@ export async function mappedEdition(source, records, pdf, print, report, options
     stats.reused += queue.filter((p) => p.html).length - fresh.length
     for (const part of queue) {
       const page = output.addPage([width * 2 + 1, height])
-      page.drawPage(originals[part.index])
+      page.drawPage(part.original)
       page.drawPage(part.art, { x: width + 1 })
       if (part.unreadable) {
         page.drawText('p. ' + (part.index + 1) + '  /  No text layer - untranslated', {
@@ -252,9 +284,11 @@ export async function mappedEdition(source, records, pdf, print, report, options
   for (const [index, page] of pages.entries()) {
     await checkpoint()
     const record = records[index]
+    // Copy one page per checkpoint so large exports remain cancellable.
+    const original = await output.embedPage(paintPage(page))
     const [width, height] = shape(page)
     let layout,
-      art = originals[index],
+      art = original,
       html = ''
     const unreadable = !record.blocks.length
     if (!unreadable)
@@ -262,9 +296,8 @@ export async function mappedEdition(source, records, pdf, print, report, options
         const geometry = await pageGeometry(await pdf.getPage(index + 1), OPS)
         layout = typeset(record, geometry, measure)
         if (layout.hidden.size) {
-          const pane = await PDFDocument.create()
-          const [copy] = await pane.copyPages(source, [index])
-          removeInk(copy, geometry, layout.hidden, layout.partial)
+          const copy = paintPage(page)
+          removeInk(copy, geometry, layout.hidden, layout.partial, { embedding: true })
           art = await output.embedPage(copy)
           html = rowMarkup(layout)
         }
@@ -273,7 +306,7 @@ export async function mappedEdition(source, records, pdf, print, report, options
       }
     if (!layout) {
       stats.sourceOnly++
-      art = originals[index]
+      art = original
       html = ''
       const unplaced = record.blocks
         .map((block, index) => ({ block, index, value: record.translations[index] }))
@@ -295,7 +328,7 @@ export async function mappedEdition(source, records, pdf, print, report, options
         queue[0].height !== height)
     )
       await flush()
-    queue.push({ index, width, height, art, html, unreadable })
+    queue.push({ index, width, height, original, art, html, unreadable })
     chars += volume
     options.progress?.(index + 1, pages.length)
   }

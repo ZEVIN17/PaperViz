@@ -222,7 +222,7 @@ export function Lens({ all, tr, active, menu, showWords, handoff }) {
       const value = typeof raw === 'string' ? raw.trim() : ''
       const issue = task === 'translate' && responseIssue(e.text, value)
       if (issue) throw Error(passageReason(issue, t) + t('，请重试。', '. Please retry.'))
-      const by = [provider, c.translationModel].filter(Boolean).join(' · ')
+      const by = [provider, service.expected.model].filter(Boolean).join(' · ')
       patch(e.id, {
         pending: '',
         ...(task === 'explain'

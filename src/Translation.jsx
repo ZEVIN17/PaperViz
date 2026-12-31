@@ -6,7 +6,7 @@ import { GlossaryDialog } from './GlossaryDialog'
 import { Btn, call, useApp, uid, Picker } from './ui'
 import { translationService } from './translation-service'
 import { ReadingMenu } from './ReadingMenu'
-import { translationBlocks, translationSession } from './translation-jobs'
+import { translationView, translationSession } from './translation-jobs'
 import {
   matchesTranslation,
   translationHighlights,
@@ -43,6 +43,7 @@ export function Translation() {
   )
   const [menu, Menu] = useState(null)
   const [opened, Opened] = useState(false)
+  const [continuous, setContinuous] = useState(false)
   const reading = useRef({ scale: 1 })
   const [opening, openingPaper] = useState(false)
   function chooseMode(next, remember = true) {
@@ -74,27 +75,14 @@ export function Translation() {
   const exporting = useRef(),
     s = paper.metadata.sample && paper.id === lib.sampleHash && target === 'zh',
     last = useRef(),
-    marking = useRef(false),
-    activeBlocks = useRef(new Map())
-  const all = useMemo(() => translationBlocks(pages, target), [pages, target])
-  const indexed = useMemo(() => {
-    const map = new Map()
-    activeBlocks.current = new Map()
-    for (const b of all) {
-      if (!map.has(b.page)) map.set(b.page, [])
-      map.get(b.page).push(b)
-      activeBlocks.current.set(b.key, b)
-    }
-    return map
-  }, [all])
+    marking = useRef(false)
+  const [view] = useState(translationView)
+  const { all, indexed, blocks } = useMemo(() => view(pages, target), [pages, target])
   const current = useRef()
   current.current = { pages, marks, change }
   const project = useMemo(() => editionProjection(indexed, s ? companion : null), [indexed, s])
   const { count, pages: values, high } = useMemo(() => project(translations), [project, translations])
-  const visibleHigh = useMemo(
-    () => translationHighlights(high, marks, activeBlocks.current),
-    [high, marks, all],
-  )
+  const visibleHigh = useMemo(() => translationHighlights(high, marks, blocks), [high, marks, blocks])
   function tr(b) {
     if (s && !b.ocrActive) return companion(b.text)
     return editionAt(translations, b)?.text
@@ -118,6 +106,7 @@ export function Translation() {
     }
   }, [panel, focus])
   const service = useMemo(() => translationService(c, t), [c, t])
+  const speed = pref.translationParallel?.[c.translation] || 'auto'
   const reportSaveError = (error) => {
     Y(error.message)
     toast(error)
@@ -156,6 +145,7 @@ export function Translation() {
       target,
       provider: c.translation,
       service,
+      parallel: speed,
       glossary,
       t,
       whole,
@@ -377,6 +367,20 @@ export function Translation() {
                     {t('同步滚动', 'Sync scrolling')}
                   </Btn>
                 )}
+                {complete && (
+                  <Btn
+                    onClick={() => {
+                      close()
+                      setContinuous(!continuous)
+                      S(null)
+                      setHover(null)
+                    }}
+                  >
+                    {continuous
+                      ? t('返回保版对照', 'Return to page layout')
+                      : t('逐段对照', 'View passages')}
+                  </Btn>
+                )}
                 <label>
                   {t('译入', 'Translate into')}
                   <Picker
@@ -388,6 +392,7 @@ export function Translation() {
                       if (!busy && !show) {
                         patch({ translationTarget: v })
                         T(v)
+                        setContinuous(false)
                         Opened(false)
                         S(null)
                         Y('')
@@ -405,6 +410,34 @@ export function Translation() {
                 >
                   {c.translationLabel || c.translation || t('选择翻译服务', 'Choose provider')}
                 </Btn>
+                {service.maximum > 1 && !s && (
+                  <>
+                    <label>
+                      {t('并行翻译', 'Parallel requests')}
+                      <Picker
+                        label={t('并行翻译', 'Parallel requests')}
+                        value={speed}
+                        disabled={busy || show || task.stale}
+                        options={{
+                          auto: t('自动', 'Auto') + ' (≤' + service.concurrency + ')',
+                          single: t('逐批', 'One at a time'),
+                          two: '2',
+                          four: '4',
+                          ...(service.maximum >= 8 && { eight: '8' }),
+                        }}
+                        onChange={(v) =>
+                          set({ translationParallel: { ...pref.translationParallel, [c.translation]: v } })
+                        }
+                      />
+                    </label>
+                    <small>
+                      {t(
+                        '仅用于全文。并行可能增加内存占用和瞬时用量。限流时请选择逐批。',
+                        'Full papers only. More requests can raise memory and rate usage. Choose one at a time if limited.',
+                      )}
+                    </small>
+                  </>
+                )}
                 <textarea
                   rows="3"
                   aria-label={t('术语表', 'Glossary')}
@@ -635,7 +668,7 @@ export function Translation() {
           )}
           {(passages || (complete && !waiting)) && (
             <Folio
-              passages={passages}
+              passages={passages || (complete && continuous)}
               presented={handoff || painting ? finish : undefined}
               memory={reading}
               indexed={indexed}

@@ -31,11 +31,25 @@ Use the speaker with an available local English voice. On a Mac, **Entry actions
 4. With focus on the translated page, use ← / → to move between passages, including across pages. Navigation skips known empty pages and stops at pages awaiting indexing. Escape closes the passage panel. Click the page number to locate the source.
 5. **Mark translation** links to the source where it can be located. **Quote translation** adds the translation and a page link to the current note. If you enable [library-wide sync](connect/README.md#take-a-note-into-obsidian), translation marks and notes also go into Markdown. **Ask about this passage** opens a draft in Ask AI. Check your question, selection and chat provider before sending.
 
+**Want to read the translations together?** Some PDFs need to keep the original fonts and graphics, so translations appear in notes. Once the paper is complete, choose **Translation settings → View passages** to read the translations in page order. Select a passage to check its source. Choose **Return to page layout** to switch back. This uses the saved text and leaves bilingual PDF export unchanged.
+
 **Where is the offline Chinese translation?** The four-page exercise [The Reading Gap](../sample/The-Reading-Gap.pdf) comes with a prepared Chinese translation. To try it, import the original PDF from the source package or reopen your existing copy. Choose Simplified Chinese in **Paper** and keep its original text layer. Its tables and statistics differ from those in the 11-page user guide.
 
 **How do translated pages work?** Text wraps within its original column. Shorter paragraphs can use more line spacing while keeping clear of figures, equations and superscripts. Highlights follow the translated lines. The page link still takes you to the source. Reopening an existing translation applies the new layout locally.
 
 New translations keep recognizable standalone equations and their detached indices in place. The model translates the surrounding explanations. Its wording, numbers and symbols within a passage stay as returned.
+
+## Adjust speed for each provider
+
+During setup or in **Settings → AI providers**, you can choose different translation and chat models on the same connection. Before you start, open **Paper → Translation settings → Parallel requests**. Each provider remembers its own setting for full papers.
+
+| Situation | Suggested setting |
+|---|---|
+| First use | Choose **Auto**. Codex allows up to 8 batches, a custom API 4, and local models and other clients 2. Except for Codex, PaperViz saves a usable translation before increasing concurrency. |
+| Limited memory, rate limits or a small quota | Choose **One at a time**. Pausing or cancelling cannot recall requests already sent. Charges may apply. |
+| A service with spare capacity | Choose 2, 4 or 8 batches. Multiple CLI processes or local decoders may use substantial memory. If the service queues requests internally, a higher setting can be slower. |
+
+Papers using the same provider share capacity. The next available slot prioritizes the current reading area. Results can arrive out of order. Progress counts saved passages. If a local or custom endpoint explicitly rejects a request with HTTP 429 and an integer delay of up to 15 seconds, PaperViz waits, switches the affected job to one batch at a time and retries each initial rejection once. After a timeout or disconnect, check the provider and usage before resuming.
 
 ## Pause, review and resume
 
@@ -71,6 +85,7 @@ After indexing and translation of all available passages finish, choose **Biling
 <summary>Layout and verification</summary>
 
 [PDF.js](https://github.com/mozilla/pdf.js) supplies drawing operations and glyph metrics. PaperViz checks baselines, table cells and image bounds locally. [pdf-lib](https://github.com/Hopding/pdf-lib) and bundled Chromium handle layout and export. Where possible, standalone equations, numbers and unchanged text retain their original glyphs. Design references include [PDFMathTranslate](https://github.com/PDFMathTranslate/PDFMathTranslate), [pdf2zh-next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) and [BabelDOC](https://github.com/funstory-ai/BabelDOC/blob/main/docs/ImplementationDetails/Typesetting/Typesetting.md).
+
 
 
 </details>

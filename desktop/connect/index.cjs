@@ -13,7 +13,7 @@ const { createReferences } = require('./zotero-references.cjs')
 const { detect, routes, native } = require('./detect.cjs')
 const { configure, defaults, createAI } = require('./ai.cjs')
 const { inspectPair } = require('./compare.cjs')
-const { restoreBindings } = require('./session-route.cjs')
+const { restoreBindings, restoreLimits } = require('./session-route.cjs')
 
 function atomic(file, bytes) {
   const temporary = file + '.' + randomUUID() + '.tmp'
@@ -54,6 +54,7 @@ function create({ dir, electron, send, agent, store, zoteroRequest }) {
       throw new Error('Invalid connection settings.')
     const validated = configure(state, saved)
     validated.bindings = restoreBindings(saved.bindings)
+    validated.purposeLimits = restoreLimits(saved.purposeLimits)
     // Preserve active v1 automation. A disabled or unknown configuration
     // does not grant library-wide access when first enabled after upgrade.
     validated.agentScope =
@@ -155,7 +156,10 @@ function create({ dir, electron, send, agent, store, zoteroRequest }) {
     const status = ai.describe(state)
     for (const name of native) if (!installed[name]) status.routes[name].ready = false
     if (native.includes(provider) && !installed[provider]) status.ready = false
-    if (native.includes(translation) && !installed[translation]) status.translationReady = false
+    if (native.includes(translation) && !installed[translation]) {
+      status.translationRoute.ready = false
+      status.translationReady = false
+    }
     return {
       vault,
       note,
@@ -165,8 +169,17 @@ function create({ dir, electron, send, agent, store, zoteroRequest }) {
       mirrorLanguage: mirror.enabled() ? (state.mirror.zh ? 'zh' : 'en') : null,
       provider,
       translation,
-      api: { base: api.base, model: api.model, hasKey: !!api.secret },
-      local: { base: local.base, model: local.model },
+      api: {
+        base: api.base,
+        model: api.model,
+        hasKey: !!api.secret,
+        ...(api.protocol === 'anthropic' && { protocol: api.protocol }),
+      },
+      local: {
+        base: local.base,
+        model: local.model,
+        ...(local.protocol === 'anthropic' && { protocol: local.protocol }),
+      },
       linked,
       codex: installed.codex,
       installed,
@@ -181,6 +194,13 @@ function create({ dir, electron, send, agent, store, zoteroRequest }) {
   async function update(data) {
     const snapshot = state
     const next = configure(snapshot, data, electron.safeStorage)
+    // Older files keep the endpoint's model as the source of truth. A new
+    // save must never silently pair one model's effort with another ID.
+    for (const name of ['api', 'local']) {
+      const selected = data.choices?.[name]?.model
+      if (selected !== undefined && selected !== next[name].model)
+        throw Error('模型选择不一致，请重试 · Model selections disagree. Retry.')
+    }
     if (data.agentScope !== undefined) {
       if (!['library', 'selection'].includes(data.agentScope)) throw Error('Invalid agent scope.')
       next.agentScope = data.agentScope
@@ -204,8 +224,19 @@ function create({ dir, electron, send, agent, store, zoteroRequest }) {
       throw e
     }
     if (!state.agent) client.close()
+    // Do this immediately after the atomic save, before any asynchronous
+    // bridge work. An old request or model probe belongs to the old grant.
+    for (const name of ['api', 'local']) {
+      if (snapshot.bindings?.[name] !== next.bindings[name]) ai.disconnect(name, next)
+    }
+    for (const name of native) {
+      const revoked =
+        name === 'codex'
+          ? data.linked === false
+          : snapshot.choices[name]?.enabled && !next.choices[name]?.enabled
+      if (revoked) ai.disconnect(name)
+    }
     if (revoke && agent) await agent('revokeSelection', {})
-    if (data.linked === false) ai.disconnect('codex')
     return status()
   }
   async function disconnect(provider) {

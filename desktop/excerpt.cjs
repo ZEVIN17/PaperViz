@@ -25,7 +25,15 @@ function after(s, end) {
 
 function locator(q, natural = false) {
   const phrase = fold(q)
-  const locate = /[a-z]/.test(phrase) ? (s) => fold(s).indexOf(phrase) : (s) => s.indexOf(phrase)
+  // For an ASCII literal, non-Unicode /i has the same case pairs as
+  // SQLite lower(). Unicode mode would incorrectly match ſ or K.
+  let locate = (s) => s.indexOf(phrase)
+  if (/[a-z]/.test(phrase)) {
+    if (phrase.length <= 1024 && /^[\x00-\x7f]+$/.test(phrase)) {
+      const pattern = new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+      locate = (s) => s.search(pattern)
+    } else locate = (s) => fold(s).indexOf(phrase)
+  }
   return (body, blocks) => {
     let at = -1
     const block = blocks.findIndex((b) => typeof b.text === 'string' && (at = locate(b.text)) >= 0)

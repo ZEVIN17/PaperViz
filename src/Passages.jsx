@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { call, Modal, Btn, useApp } from './ui'
 import { editionLabels } from '../desktop/edition-labels.cjs'
+import { createSearchQueue } from './search-queue'
 import './passages.css'
 const key = (r) => JSON.stringify([r.paper, r.page, r.block, excerpt(r)])
 const excerpt = (r) => r.left + r.match + r.right
@@ -37,6 +38,7 @@ export default function Passages({ state, close, visit }) {
   const { t, lang, noteCreated } = useApp()
   const [saved, setSaved] = useState()
   const [refresh, reload] = useState(0)
+  const [searchQueue] = useState(createSearchQueue)
   const stale = useRef(false)
   const [copying, setCopying] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -70,7 +72,7 @@ export default function Passages({ state, close, visit }) {
       L(false)
       return
     }
-    const wait = setTimeout(async () => {
+    searchQueue.schedule(q, async () => {
       try {
         const rows = await call('passages', { q, offset: start, reading: true })
         if (alive) {
@@ -82,10 +84,10 @@ export default function Passages({ state, close, visit }) {
       } finally {
         if (alive) L(false)
       }
-    }, 95)
+    })
     return () => {
       alive = false
-      clearTimeout(wait)
+      searchQueue.cancel()
     }
   }, [text, start, refresh])
   useLayoutEffect(() => {

@@ -294,17 +294,36 @@ function planRequests(mutable, copies, maxChars) {
 
 export async function translateBlocks(
   items,
-  { query, write, active, priority, concurrency = 1, onIssue, maxBatchChars },
+  { query, write, active: live, priority, concurrency = 1, schedule, probe, onIssue, maxBatchChars },
 ) {
+  let failed = false,
+    confirmed = false
+  const active = () => !failed && live()
   const copies = repeatedImprints(items, priority)
   // An exact, job-scoped request replay requires identical full context,
   // including paragraph delimiters. Never reuse a substring or a response
   // from another document, glossary, language, model, or cancelled job.
   const accepted = new Map()
+  const inFlight = new Map()
   async function batch(group) {
     if (!active() || !group.length) return
     const payload = batchText(group)
-    const result = accepted.get(payload) ?? (await query(payload))
+    // Concurrent identical groups must wait for validation. A malformed
+    // envelope cannot become a cached reply for the rest of the paper.
+    while (inFlight.has(payload)) {
+      await inFlight.get(payload)
+      if (!active()) return
+    }
+    let result = accepted.get(payload)
+    if (result === undefined) {
+      const pending = query(payload)
+      inFlight.set(payload, pending)
+      try {
+        result = await pending
+      } finally {
+        inFlight.delete(payload)
+      }
+    }
     if (!active()) return
     const value = typeof result === 'string' ? result.trim() : ''
     const labels = [...value.matchAll(/⟦PV(\d+)⟧/g)]
@@ -338,9 +357,25 @@ export async function translateBlocks(
         entries.push([b.key, raw])
         for (const duplicate of copies.get(b) || []) entries.push([duplicate.key, raw])
       }
-      if (!retry.length && accepted.size < 256) accepted.set(payload, result)
+      if (!retry.length) {
+        if (accepted.size < 256) accepted.set(payload, result)
+        // Consecutive identical pages (slides, running headings) can
+        // share a transaction after every passage passes validation.
+        // Keep the original keys for both source and OCR version checks.
+        if (remaining && groups[cursor]) {
+          const values = new Map(entries)
+          for (const other of takeRepeats(group, value.length)) {
+            for (const [i, b] of other.entries()) {
+              const raw = values.get(group[i].key)
+              entries.push([b.key, raw])
+              for (const copy of copies.get(b) || []) entries.push([copy.key, raw])
+            }
+          }
+        }
+      }
       if (entries.length) {
         await write(Object.fromEntries(entries))
+        confirmed = true
         if (retry.length && active()) await batch(retry)
         return
       }
@@ -372,29 +407,77 @@ export async function translateBlocks(
   if (fixed.length && active()) await write(Object.fromEntries(fixed.map((b) => [b.key, b.text])))
   // Reconsider the reading position *between* requests. An in-flight
   // request is never discarded or repeated solely because the reader moved.
-  const queue = planRequests(mutable, copies, maxBatchChars)
-  let failed
-  async function worker() {
-    while (queue.length && active() && !failed) {
-      const location = priority?.()
-      const current = typeof location === 'number' ? location : location?.page
-      let index = current ? queue.findIndex((g) => g[0].page === current) : -1
-      if (index !== -1 && Number.isFinite(location?.offset)) {
-        const firstVisible = queue.findIndex(
-          (g) => g[0].page === current && g.some((b) => b.bottom >= location.offset),
-        )
-        if (firstVisible !== -1) index = firstVisible
-      }
-      const [group] = queue.splice(Math.max(index, 0), 1)
-      try {
-        await batch(group)
-      } catch (e) {
-        failed = e
-      }
+  const groups = planRequests(mutable, copies, maxBatchChars)
+  const width = Math.min(groups.length, Math.max(1, Math.min(8, Number(concurrency) || 1)))
+  const byPage = new Map()
+  for (const group of groups) {
+    const page = group[0].page
+    if (!byPage.has(page)) byPage.set(page, new Set())
+    byPage.get(page).add(group)
+  }
+  // Priority pages retain reading order. Start long background requests
+  // early so a single dense page is less likely to hold up the last wave.
+  if (width > 1) {
+    const lengths = new Map(groups.map((g) => [g, g.reduce((n, b) => n + b.text.length, 0)]))
+    groups.sort((a, b) => lengths.get(b) - lengths.get(a))
+  }
+  let cursor = 0,
+    remaining = groups.length
+  function take(group) {
+    const bucket = byPage.get(group[0].page)
+    bucket.delete(group)
+    if (!bucket.size) byPage.delete(group[0].page)
+  }
+  function* takeRepeats(group, length) {
+    const max = Math.min(32, Math.floor(65536 / length))
+    for (let i = 1; remaining && i < max; i++) {
+      const other = groups[cursor]
+      if (!other || other.length !== group.length || other.some((b, j) => b.text !== group[j].text)) break
+      cursor++
+      if (!byPage.get(other[0].page)?.has(other)) continue
+      take(other)
+      remaining--
+      yield other
     }
   }
-  // The provider must explicitly advertise independent request capacity.
-  // Serial stays the default for CLI sessions and metered APIs.
-  await Promise.all(Array.from({ length: Math.max(1, Math.min(3, Number(concurrency) || 1)) }, worker))
-  if (failed) throw failed
+  async function next() {
+    if (!byPage.size || !active()) return
+    const location = priority?.()
+    const current = typeof location === 'number' ? location : location?.page
+    const page = byPage.get(current)
+    let group
+    if (page) {
+      for (const candidate of page) {
+        group ??= candidate
+        if (!Number.isFinite(location?.offset)) break
+        if (candidate.some((b) => b.bottom >= location.offset)) {
+          group = candidate
+          break
+        }
+      }
+    } else {
+      do group = groups[cursor++]
+      while (!byPage.get(group[0].page)?.has(group))
+    }
+    take(group)
+    try {
+      await batch(group)
+    } catch (e) {
+      failed = true
+      throw e
+    }
+  }
+  // Acquire a shared slot before choosing a page. A reader can scroll or
+  // cancel while another paper occupies all available slots.
+  function step() {
+    remaining--
+    return schedule ? schedule(next) : next()
+  }
+  if (probe && width > 1) {
+    while (remaining && active() && !confirmed) await step()
+  }
+  async function worker() {
+    while (remaining && active()) await step()
+  }
+  await Promise.all(Array.from({ length: width }, worker))
 }

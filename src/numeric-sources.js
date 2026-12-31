@@ -1,8 +1,10 @@
 // A concordance in the cited text. Matching digits alone say nothing about
 // a table's row, column, units, arithmetic or the truth of a claim.
 import { tableTarget, tableAnchors } from './table-anchors.js'
+import { reuseTableResult } from './table-evidence.js'
 import { citationInfo } from './chat-context.js'
 
+const anchorsFor = reuseTableResult(tableAnchors)
 const maxText = 32_768
 const maxPages = 6
 const maxHits = 8
@@ -77,8 +79,23 @@ const label =
 const unit = /^(?:[mun]?s|[kmg]?hz|[kmg]?b|[kcm]?m|kg|px)\b/i
 const countUnit = /^\s*(?:次|人|句|组|篇|秒|个|ms\b|s\b|samples?\b|sentences?\b|tokens?\b)/i
 function* literals(body, target) {
-  for (const { 0: text, index: start } of body.matchAll(literal)) {
-    if (text[0] === '[' || text.length > 40 || (target && key(text) !== target)) continue
+  // Signs, percent glyphs and spacing can differ. The mantissa (including
+  // grouping and decimal precision) must still occur verbatim.
+  const pattern = new RegExp(literal)
+  if (target) {
+    const first = body.indexOf(target.mantissa)
+    if (first < 0) return
+    // No numeric literal crosses whitespace before its digits. A bracketed
+    // reference can, so keep the full scan when a bracket is still open.
+    const gap = Math.max(body.lastIndexOf(' ', first), body.lastIndexOf('\n', first))
+    if (gap >= 0 && body.lastIndexOf('[', gap) <= body.lastIndexOf(']', gap)) pattern.lastIndex = gap + 1
+  }
+  let match
+  while ((match = pattern.exec(body))) {
+    const text = match[0],
+      start = match.index
+    if (text[0] === '[' || text.length > 40) continue
+    if (target && (!text.includes(target.mantissa) || key(text) !== target.value)) continue
     const end = start + text.length
     const left = body.slice(Math.max(0, start - 40), start)
     const right = body.slice(end, end + 32)
@@ -119,11 +136,14 @@ export function numericTokens(message, question, pageCount) {
 
 // A block index disambiguates identical values in multiple rows for Reader.go.
 // Degrade to the page if the live index and the recorded blocks disagree.
-function locate(record, offset, length) {
+// Matches are yielded in reading order. The prefix before this block has
+// already been verified during this lookup, including its line breaks.
+function locate(record, offset, length, cursor) {
   const blocks = record?.blocks
   if (!Array.isArray(blocks) || blocks.length > 2048) return
-  let start = 0
-  for (const [block, b] of blocks.entries()) {
+  while (cursor.block < blocks.length) {
+    const { block, start } = cursor
+    const b = blocks[block]
     if (typeof b?.text !== 'string' || !record.body.startsWith(b.text, start)) return
     const end = start + b.text.length
     if (end !== record.body.length && record.body[end] !== '\n') return
@@ -131,7 +151,8 @@ function locate(record, offset, length) {
       if (Number.isFinite(b.y) && b.y >= 0 && b.y <= 1) return { block, y: b.y }
       return
     }
-    start = end + 1
+    cursor.block++
+    cursor.start = end + 1
   }
 }
 
@@ -144,6 +165,7 @@ export function numericSources(message, question, pages, text) {
     return { ...result, unavailable: true }
   result.truncated = numbers.length > maxPages
   const table = !question.evidence && tableTarget(question.content)
+  const target = { value: key(text), mantissa: text.match(/[\d.,]+/)[0] }
   for (const page of numbers.slice(0, maxPages)) {
     const selection = question.evidence
     const record = pages[page - 1]
@@ -158,17 +180,18 @@ export function numericSources(message, question, pages, text) {
       continue
     }
     let anchors
-    for (const { text: match, start, end } of literals(body, key(text))) {
+    const cursor = { block: 0, start: 0 }
+    for (const { text: match, start, end } of literals(body, target)) {
       if (result.hits.length === maxHits) return { ...result, truncated: true }
-      const position = selection ? { y: selection.rects[0].y } : locate(record, start, match.length)
+      const position = selection ? { y: selection.rects[0].y } : locate(record, start, match.length, cursor)
       const y = position?.y
-      if (table && position && anchors === undefined) anchors = tableAnchors(record, table) ?? null
+      if (table && position && anchors === undefined) anchors = anchorsFor(record, table) ?? null
       const cell = anchors?.get(start)
       result.hits.push({
         page,
         before: body.slice(Math.max(0, start - 88), start).replace(/^[\uDC00-\uDFFF]/, ''),
         match,
-        ...(cell?.word === match && { cell }),
+        ...(cell?.word === match && { cell: { ...cell } }),
         after: body.slice(end, end + 88).replace(/[\uD800-\uDBFF]$/, ''),
         block: position?.block ?? -1,
         y: Number.isFinite(y) && y >= 0 && y <= 1 ? y : null,

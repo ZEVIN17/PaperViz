@@ -7,6 +7,7 @@ import Desk from './Desk'
 import Settings from './Settings'
 import Setup from './Setup'
 import Passages from './Passages'
+import { createSearchQueue } from './search-queue'
 import ReaderStage from './ReaderStage'
 import { prepareReader } from './Pdf'
 import { guardUnsaved, readerTarget } from './entries'
@@ -57,8 +58,8 @@ function App() {
     searchTerm = useRef(''),
     listed = useRef(''),
     lookup = useRef({ query: '', pin: [] }),
-    locate = useRef(),
-    searchTimer = useRef()
+    locate = useRef()
+  const [searchQueue] = useState(createSearchQueue)
   const [noteEpoch, noteCreated] = useState(0)
   useEffect(() => reconcileTranslations(config, lib?.papers), [config, lib?.papers])
   const [queue, Queue] = useState(''),
@@ -80,7 +81,7 @@ function App() {
   // Imports, folder changes and delayed actions can finish after a new
   // search. Refresh the live term, including from an older callback.
   async function refresh() {
-    clearTimeout(searchTimer.current)
+    searchQueue.cancel()
     const search = searchTerm.current,
       n = ++seq.current
     try {
@@ -434,9 +435,8 @@ function App() {
           navigation.current++
           searchTerm.current = s
           Q(s)
-          clearTimeout(searchTimer.current)
           ++seq.current
-          searchTimer.current = setTimeout(refresh, s ? 100 : 0)
+          searchQueue.schedule(s, refresh)
         },
       }}
     >

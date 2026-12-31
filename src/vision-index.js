@@ -49,19 +49,35 @@ function scanTags(text, result, wanted) {
     }
   }
 }
+// Reuse caption text between keystrokes. Only the current catalogue keeps
+// these strings alive. A replaced page or edited caption invalidates its row.
+const searchRows = new WeakMap()
+
 // Exact source numbers work across the language of the PDF and the UI.
 // “图 1” should select Figure 1 rather than every caption mentioning it.
 export function searchSources(targets, kind, keyword) {
   const query = keyword.trim().toLowerCase()
-  const choices = kind === 'all' ? targets : targets.filter((b) => b.kind === kind)
-  if (!query) return choices
+  const accepts = (b) => kind === 'all' || b.kind === kind
+  if (!query) return kind === 'all' ? targets : targets.filter(accepts)
   const label =
     /^(?:fig(?:ure)?\.?|table|eq(?:uation)?\.?|[图表式]|公式)\s*[（(]?(?:s?\d+(?:[.-]\d+)*[a-z]?|[ivxl]+)[）)]?$/i
   if (label.test(query)) {
     const tag = tags(query).values().next().value
-    if (tag) return choices.filter((b) => b.tag === tag)
+    if (tag) return targets.filter((b) => accepts(b) && b.tag === tag)
   }
-  return choices.filter((b) => ('p. ' + b.page + ' ' + b.text).toLowerCase().includes(query))
+  let rows = searchRows.get(targets)
+  if (!rows) {
+    rows = []
+    searchRows.set(targets, rows)
+  }
+  return targets.filter((b, i) => {
+    if (!accepts(b)) return false
+    const row = rows[i]
+    if (row && row.page === b.page && row.text === b.text) return row.search.includes(query)
+    const search = ('p. ' + b.page + ' ' + b.text).toLowerCase()
+    rows[i] = { page: b.page, text: b.text, search }
+    return search.includes(query)
+  })
 }
 
 // Keep text and emphasis aligned with the source. A figure may first appear
@@ -114,6 +130,9 @@ export function targetFor(targets, text, page) {
 }
 const trim = (s) => String(s).replace(/\s+/g, ' ').trim()
 export function classify(b) {
+  // Most blocks are prose. Check the required prefix or equation symbol
+  // before collapsing whitespace throughout a potentially long paragraph.
+  if (!/^\s*(?:fig|table|图|表|\[|[（(])|[=≈≠≤≥∫∑]/iu.test(b.text)) return null
   const text = trim(b.text),
     m = figure.exec(text)
   if (m) {
@@ -173,7 +192,7 @@ function pageIndex(page) {
         Object.assign(prev, target, { text: prev.text + ' ' + b.text })
       } else entries.push({ ...obj, ...target })
     }
-    if (!target || target.kind === 'ref')
+    if ((!target || target.kind === 'ref') && /\b(?:fig|table|eq)|[图表式]|\[\d/iu.test(b.text))
       for (const tag of tags(b.text)) {
         if (target?.tag === tag) continue
         if (!mentions.has(tag)) mentions.set(tag, [])
@@ -300,14 +319,18 @@ export function labelsIn(item, rect, lines) {
 }
 export function textMatches(all, label, source) {
   if (!label || label.length < 2) return []
-  const norm = (s) => s.toLowerCase().replace(/[\s-]+/gu, ' ')
-  const phrase = norm(label.trim())
-  if (/^[0-9.,+%()−\s]+$/.test(phrase)) return []
+  const spaces = /[\s-]+/gu
+  const phrase = label.trim().toLowerCase().replace(spaces, ' ')
+  if (!phrase || /^[0-9.,+%()−\s]+$/.test(phrase)) return []
   const cjk = /[\u3400-\u9fff]/.test(phrase)
+  // Folding whitespace and hyphens cannot create a non-space run.
+  const anchor = phrase.split(' ').reduce((a, b) => (a.length >= b.length ? a : b))
   const result = []
   for (const b of all) {
     if (b.key === source.key || b.text.length < Math.max(label.length + 10, 30)) continue
-    const hay = norm(b.text)
+    const lower = b.text.toLowerCase()
+    if (!lower.includes(anchor)) continue
+    const hay = lower.replace(spaces, ' ')
     let i = hay.indexOf(phrase)
     while (i >= 0) {
       if (cjk || (!/[a-z0-9]/i.test(hay[i - 1] || '') && !/[a-z0-9]/i.test(hay[i + phrase.length] || ''))) {

@@ -18,9 +18,10 @@ PaperViz 默认在本机阅读、检索、识别文字和整理笔记。离线�
 
 ### 模型会收到什么
 
-- 检测安装情况会查找可执行文件。授权连接后，客户端或服务可处理登录、模型列表和用量查询。模型选择、工具授权及笔记库路径保存在应用目录的 `connections/`，切换书库后沿用。保存的模型 API 密钥通过 Electron safeStorage 加密。更改 API 地址会清除旧密钥。第三方客户端自行管理登录。
-- 研读助手会发送问题、所选范围和相关对话。全文范围使用各页索引文字。图表提问可发送当前图像、整页或框选区域及可用题注和相关原文。切换服务、模型或接口地址会分隔后续上下文。只调整推理档位会保留上下文。历史对话仍保存在本机。
-- 全文和段落翻译会发送原文块及术语表。全文任务在换篇或返回书桌后仍可能继续发送请求。暂停或取消无法撤回服务已收到的材料。双语透镜自动划词只查本机。主动请求模型或允许本次手动查询未命中时补译，会向翻译服务发送词句和最多 480 个相邻原文字符。系统词典行为由操作系统控制。清除未收藏记录不会删除收藏或已导出的 Markdown。
+- 检测安装情况会查找可执行文件。登录、查询用量或读取模型列表可能联网，不会附带论文。使用自备 API 时，点 **读取模型列表** 就可能将密钥发到所填地址，即使尚未保存。请先核对[地址和接口格式](docs/connect/README.zh-CN.md#本机模型与自备-api)。本机模型连接不附带 API 密钥。第三方客户端自行管理登录。
+- 问答与翻译的默认模型、常用模型、工具授权及笔记库路径保存在应用目录的 `connections/`，切换书库后沿用。保存的 API 密钥通过 Electron safeStorage 加密。同一连接的问答和翻译共用地址、接口格式和密钥。更换地址或接口格式后需重新填写密钥。保存新连接或更换密钥会中止旧连接的请求，旧会话需重新选择模型。
+- 研读助手会发送问题、所选范围和相关对话。全文范围使用各页索引文字。图表提问可发送当前图像、整页或框选区域及可用题注和相关原文。切换服务、模型或连接会分隔后续上下文。只调整推理档位会保留上下文。历史对话及会话的模型选择保存在本机书库，不含连接密钥。
+- 全文和段落翻译会向翻译服务发送原文块及术语表。全文任务可能并行发送多批，换篇或返回书桌后仍可能继续。暂停或取消无法撤回服务已收到的材料。双语透镜自动划词只查本机。主动请求模型或允许本次手动查询未命中时补译，会向翻译服务发送词句和最多 480 个相邻原文字符。系统词典行为由操作系统控制。清除未收藏记录不会删除收藏或已导出的 Markdown。
 - 请仅使用可信的客户端和配置。即使程序在本机运行，也可能转发至远程模型、保留记录或执行已授权操作。服务可能计费。断开服务会停止应用内该服务的连接，服务商的账户、历史记录和外部副本仍需单独管理。
 
 ### CLI 与 MCP 的授权
@@ -66,9 +67,10 @@ Reading, search, OCR and notes run locally by default. The offline dictionary an
 
 ### What a model receives
 
-- Detection looks for executable files. Once authorized, clients and services can process sign-in, model discovery and usage queries. Model choices, tool permissions and vault paths in the app profile’s `connections/` folder persist across library changes. Saved model API keys use Electron safeStorage encryption. Changing the API address clears the previous key. Third-party clients manage their own sign-in.
-- **Ask AI** sends the question, selected scope and relevant conversation. **Full text** uses the indexed text of each page. Figure questions may include the displayed image, full page or crop with available captions and related excerpts. Switching provider, model or endpoint separates subsequent context. Changing only the reasoning setting retains context. Conversations stay in the local history.
-- Full and paragraph translations send source blocks and glossary entries. A paper translation can keep sending requests while you read another paper or return to the desk. Pausing or cancelling cannot recall material already received. Automatic selection lookup in **Words** runs locally. Explicit model requests and optional fallback for manual misses send the query and up to 480 nearby characters to the translation provider. OS settings govern system dictionary behavior. Clearing unsaved lookups leaves bookmarks and exported Markdown intact.
+- Detection looks for executable files. Sign-in, usage queries and model discovery can contact a service without sending paper content. With **API key**, **Find models** can send your key to the address you enter even before saving. Check the [URL and protocol](docs/connect/README.md#local-and-api-connections) first. Local model requests carry no API key. Third-party clients manage their own sign-in.
+- Chat and translation defaults, chat shortcuts, tool permissions and vault paths in the app profile’s `connections/` folder persist across library changes. Saved API keys use Electron safeStorage encryption. Chat and translation on one connection share its URL, protocol and key. Re-enter the key after changing the URL or protocol. Saving a replacement connection or key stops pending requests on the old connection. Choose a model again in earlier chats.
+- **Ask AI** sends the question, selected scope and relevant conversation. **Full text** uses the indexed text of each page. Figure questions may include the displayed image, full page or crop with available captions and related excerpts. Switching provider, model or connection separates subsequent context. Changing only the reasoning setting retains context. The library stores conversations and per-chat model selections locally without connection credentials.
+- Full and paragraph translations send source blocks and glossary entries to the translation provider. A paper translation may send several batches at once and continue while you read another paper or return to the desk. Pausing or cancelling cannot recall material already received. Automatic selection lookup in **Words** runs locally. Explicit model requests and optional fallback for manual misses send the query and up to 480 nearby characters to the translation provider. OS settings govern system dictionary behavior. Clearing unsaved lookups leaves bookmarks and exported Markdown intact.
 - Choose trusted clients and configurations. A local process can forward requests to a remote model, keep records or perform previously authorized operations. Charges may apply. Disconnecting a service stops its PaperViz connection. Manage the provider account, service history and outside copies separately.
 
 ### CLI and MCP permissions

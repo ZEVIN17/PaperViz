@@ -3,6 +3,7 @@
 export const keyFor = (r) => r.owner + '/' + r.id
 export const isActive = (r) => !r.deletedAt && !r.archived
 import { text } from '../desktop/entry-text.cjs'
+import { availableChoice, sameChoice } from './model-preferences.js'
 export {
   text,
   cleanText,
@@ -107,18 +108,22 @@ export function routeFor(config, pref) {
   if (!pref) return config
   const live = config.routes?.[pref.provider]
   const row = live?.catalog?.items?.find((m) => m.id === pref.model)
-  const authorized =
-    live?.ready &&
-    live.binding === pref.binding &&
-    ((live.model === pref.model && (live.effort || '') === pref.effort) ||
-      (row && (!pref.effort || row.effort?.includes(pref.effort))))
+  const saved = live && (sameChoice(live, pref) || live.presets?.some((item) => sameChoice(item, pref)))
+  const authorized = live?.binding === pref.binding && availableChoice(live, pref, row, saved)
   return {
     ...live,
     provider: text(pref.provider),
     model: text(pref.model),
     effort: text(pref.effort),
     modelLabel: row?.name || text(pref.model) || live?.modelLabel,
-    capabilities: { ...live?.capabilities, vision: row?.vision ?? live?.capabilities?.vision },
+    capabilities: {
+      ...live?.capabilities,
+      vision:
+        row?.vision ??
+        (live?.model === pref.model ? live?.capabilities?.vision : live?.catalog?.vision) ??
+        null,
+      effort: row?.effort || [],
+    },
     ready: !!authorized,
     changed: !authorized,
   }

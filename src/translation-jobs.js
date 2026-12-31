@@ -1,5 +1,6 @@
 import { batchLimit, compactPassages } from './translation-envelope.js'
 import { translationService } from './translation-service.js'
+import { translationQueue } from './translation-queue.js'
 import { translateBlocks } from './translator.js'
 import {
   editionAt,
@@ -14,6 +15,7 @@ import {
 // Keep only a small receipt once no reader or outstanding work needs them.
 const sessions = new Map()
 const receipts = new Map()
+
 function failureMessage(error, t) {
   const text = String(error.message || error).replace(/^Error invoking remote method 'call': Error: /, '')
   const code = text.match(/^HTTP (5\d\d)\b/)?.[1]
@@ -27,18 +29,49 @@ function failureMessage(error, t) {
   return text
 }
 
+function pageBlocks(p, target) {
+  return p.blocks.map((block, i) => ({
+    ...block,
+    page: p.num,
+    ...(p.ocrVersion && { ocrVersion: p.ocrVersion, ocrActive: p.ocrActive }),
+    pageWidth: p.width,
+    pageHeight: p.height,
+    key: target + '-' + p.num + '-' + i,
+  }))
+}
+
 export function translationBlocks(pages, target) {
-  return pages.flatMap(
-    (p) =>
-      p?.blocks?.map((block, i) => ({
-        ...block,
-        page: p.num,
-        ...(p.ocrVersion && { ocrVersion: p.ocrVersion, ocrActive: p.ocrActive }),
-        pageWidth: p.width,
-        pageHeight: p.height,
-        key: target + '-' + p.num + '-' + i,
-      })) || [],
-  )
+  return pages.flatMap((p) => (p?.blocks?.length ? pageBlocks(p, target) : []))
+}
+
+// Links already encode both coordinates. Look up only marked passages
+// instead of allocating a second, document-wide map on each index update.
+export function translationView() {
+  // The indexer publishes immutable page records in new arrays. Retain
+  // only the latest language per source page, scoped to this reader.
+  const groups = new WeakMap()
+  return (pages, target) => {
+    const indexed = new Map()
+    const all = pages.flatMap((p) => {
+      if (!p?.blocks?.length) return []
+      let entry = groups.get(p)
+      if (!entry || entry.target !== target) {
+        entry = { target, group: pageBlocks(p, target) }
+        groups.set(p, entry)
+      }
+      indexed.set(p.num, entry.group)
+      return entry.group
+    })
+    const blocks = {
+      get(key) {
+        if (typeof key !== 'string') return
+        const [, page, i] = key.split('-')
+        const block = indexed.get(Number(page))?.[Number(i)]
+        if (block?.key === key) return block
+      },
+    }
+    return { all, indexed, blocks }
+  }
 }
 
 export function reconcileTranslations(config, papers) {
@@ -169,12 +202,22 @@ export function translationSession(id, prior, call, uid) {
         const translations = withEdition(state.translations, delta, saved.variants)
         let problems = state.problems
         if (delta.items && problems.size) {
-          problems = new Map(problems)
-          for (const key of Object.keys(delta.items)) problems.delete(key)
+          // Keep the review list stable across unrelated saves. Clone
+          // once when a successful retry actually resolves a problem.
+          for (const key of Object.keys(delta.items)) {
+            if (!problems.has(key)) continue
+            if (problems === state.problems) problems = new Map(problems)
+            problems.delete(key)
+          }
         }
         emit({ translations, problems })
       }
       return saved
+    } catch (error) {
+      // Invalidate the run before the writer releases the next queued
+      // delta. Glossary/mark edits have no job and surface their own errors.
+      if (active?.()) stop('failed', failureMessage(error, job.t))
+      throw error
     } finally {
       pending--
       retire()
@@ -185,7 +228,8 @@ export function translationSession(id, prior, call, uid) {
     job = null
     if (old) {
       old.wake?.()
-      if (old.inFlight) call('connect.stop', { id: old.id }).catch(() => {})
+      old.controller.abort()
+      for (const id of old.inFlight) call('connect.stop', { id }).catch(() => {})
     }
     emit({ phase, error, busy: false })
     retire()
@@ -218,14 +262,17 @@ export function translationSession(id, prior, call, uid) {
     target,
     provider,
     service,
+    parallel,
     glossary,
     t,
     whole,
     refresh,
   }) {
     if (job || state.stale) return
+    const incomplete = whole && !pages.every(Boolean)
     const request = (job = {
-      id: uid(),
+      controller: new AbortController(),
+      inFlight: new Set(),
       pages,
       position,
       paused,
@@ -275,8 +322,9 @@ export function translationSession(id, prior, call, uid) {
           })
         }
         if (!active()) return
-        items = translationBlocks(request.pages, target)
       }
+      // Indexing may have finished while the prior transaction drained.
+      if (whole && (incomplete || request.pages !== pages)) items = translationBlocks(request.pages, target)
       if (!items.length)
         throw Error(
           t('没有可提取的文字，请先识别原页。', 'No text was found. Run OCR on the source first.'),
@@ -284,27 +332,42 @@ export function translationSession(id, prior, call, uid) {
       const pending = items.filter((b) => b && (refresh || !editionAt(state.translations, b)?.text))
       const requested = new Map(pending.map((b) => [b.key, b]))
       emit({ phase: 'translating' })
+      const queue = translationQueue(provider, service, parallel, request.controller.signal)
+      async function send(text) {
+        const compact = provider === 'local' && compactPassages(text, service.expected.model, target)
+        const id = uid()
+        request.inFlight.add(id)
+        try {
+          const value = await call('connect.translate', {
+            id,
+            text: compact ? compact.text : text,
+            envelope: compact ? 'letters' : undefined,
+            lang: target,
+            glossary,
+            provider,
+            expected: service.expected,
+          })
+          return compact ? compact.restore(value) : value
+        } finally {
+          request.inFlight.delete(id)
+        }
+      }
       await translateBlocks(pending, {
         active,
+        concurrency: whole ? queue.concurrency : 1,
+        probe: whole && queue.probe,
+        schedule: queue.schedule,
         maxBatchChars: batchLimit(provider, service.expected?.model, target),
         priority: () => request.position.current,
         onIssue: check.hold,
         query: async (text) => {
-          const compact = provider === 'local' && compactPassages(text, service.expected.model, target)
-          request.inFlight = true
           try {
-            const value = await call('connect.translate', {
-              id: request.id,
-              text: compact ? compact.text : text,
-              envelope: compact ? 'letters' : undefined,
-              lang: target,
-              glossary,
-              provider,
-              expected: service.expected,
-            })
-            return compact ? compact.restore(value) : value
-          } finally {
-            request.inFlight = false
+            return await queue.query(() => send(text))
+          } catch (e) {
+            // Invalidate before another worker can commit a simultaneous
+            // result or release its slot to the next queued batch.
+            if (active()) stop('failed', failureMessage(e, t))
+            throw e
           }
         },
         write: async (next) => {
@@ -320,7 +383,9 @@ export function translationSession(id, prior, call, uid) {
             delta.sources[key] = b.text
             if (b.ocrVersion) (delta.editions ??= {})[b.page] = b.ocrVersion
           }
-          if (await write(delta, active)) check.saved()
+          // Refusal streaks follow response order, not disk latency.
+          check.saved()
+          await write(delta, active)
         },
       })
       if (!active()) return

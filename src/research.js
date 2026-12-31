@@ -67,21 +67,77 @@ function pageData(p, withTags) {
   }
   return record
 }
-function hits(text, term) {
+const letter = (c) => c >= 97 && c <= 122
+const alnum = (c) => letter(c) || (c >= 48 && c <= 57)
+function endsWord(text, end) {
+  const next = text.charCodeAt(end)
+  // Include plurals, even an s followed by a digit.
+  return !alnum(next) || (next === 115 && !letter(text.charCodeAt(end + 1)))
+}
+function hits(text, term, english) {
   let at = 0,
     n = 0
-  const english = /^[a-z]/.test(term)
   while (n < 4 && (at = text.indexOf(term, at)) !== -1) {
     const left = at - 1
     at += term.length
-    if (
-      !english ||
-      (!/[a-z0-9]/.test(text[left] || '') &&
-        (!/[a-z0-9]/.test(text[at] || '') || (text[at] === 's' && !/[a-z]/.test(text[at + 1] || ''))))
-    )
-      n++
+    if (!english || (!alnum(text.charCodeAt(left)) && endsWord(text, at))) n++
   }
   return n
+}
+
+// Every term has at least two characters. Bucket possible word starts by
+// that prefix. Store 1-based offsets in the page's normalized text (0 ends
+// the list). Hash collisions only add candidates, never count as hits.
+const buckets = 512
+const bucket = (s, i) => (s.charCodeAt(i) * 31 + s.charCodeAt(i + 1)) & (buckets - 1)
+function offsets(text) {
+  const chain = new Uint16Array(text.length + buckets)
+  let left = false
+  for (let i = 0; i < text.length - 1; i++) {
+    const c = text.charCodeAt(i)
+    if ((c >= 0x3400 && c <= 0x9fff) || (!left && letter(c))) {
+      const hash = bucket(text, i)
+      chain[buckets + i] = chain[hash]
+      chain[hash] = i + 1
+    }
+    left = alnum(c)
+  }
+  return chain
+}
+function indexedHits({ search, chain }, term, hash, english) {
+  // Equal-length, non-overlapping matches have the same count from either
+  // end. For example, a run of five identical Han characters yields two.
+  let n = 0,
+    until = search.length
+  for (let i = chain[hash] - 1; i >= 0; i = chain[buckets + i] - 1) {
+    const end = i + term.length
+    if (end > until || !search.startsWith(term, i) || (english && !endsWord(search, end))) continue
+    until = i
+    if (++n === 4) break
+  }
+  return n
+}
+
+// Keep first questions on the direct path. On edits, build the index in
+// batches of at most ~1 MiB. Fall back to the same scan beyond the 8 MiB
+// budget or when a page offset would not fit in a Uint16.
+function extendIndex(rows, index) {
+  const to = Math.min(rows.length, index.next + Math.ceil(rows.length / 4))
+  let built = 0
+  while (index.next < to && built < 1024 * 1024) {
+    const { data } = rows[index.next++]
+    if (data.search.length > 65535) continue
+    const bytes = 2 * (buckets + data.search.length)
+    if (index.bytes + bytes > 8 * 1024 * 1024) {
+      index.next = rows.length
+      break
+    }
+    index.bytes += bytes
+    if (!data.chain) {
+      data.chain = offsets(data.search)
+      built += bytes
+    }
+  }
 }
 
 // While the reader types, most words do not change. Retain only counts for
@@ -92,14 +148,24 @@ function scoreTerms(pages, rows, words) {
   const prior = lastTerms.get(pages)
   const reuse =
     prior && prior.sources.length === rows.length && rows.every(({ data }, i) => prior.sources[i] === data)
+  const index = reuse ? prior.index : { next: 0, bytes: 0 }
+  if (reuse && words.length) extendIndex(rows, index)
   const scores = new Map()
   for (const word of words) {
     let term = reuse && prior.scores.get(word)
     if (!term) {
       const counts = new Uint8Array(rows.length)
+      const hash = bucket(word, 0)
+      const english = /^[a-z]/.test(word)
+      // A hyphenated self-overlap like 'xfoo-foo-foo' and 'foo-foo'
+      // can hide a boundary behind an earlier rejected match. Retain
+      // the original left-to-right consumption semantics in that case.
+      const overlap = word.includes('-' + word[0])
       let found = 0
       for (let i = 0; i < rows.length; i++) {
-        counts[i] = hits(rows[i].data.search, word)
+        const data = rows[i].data
+        counts[i] =
+          data.chain && !overlap ? indexedHits(data, word, hash, english) : hits(data.search, word, english)
         if (counts[i]) found++
       }
       const weight = Math.log(1 + (rows.length - found + 0.5) / (found + 0.5))
@@ -113,7 +179,7 @@ function scoreTerms(pages, rows, words) {
     }
   }
   if (words.length && rows.length <= 50000) {
-    lastTerms.set(pages, { sources: reuse ? prior.sources : rows.map((r) => r.data), scores })
+    lastTerms.set(pages, { sources: reuse ? prior.sources : rows.map((r) => r.data), scores, index })
   } else lastTerms.delete(pages)
 }
 
@@ -145,6 +211,23 @@ function requestedPages(q, length) {
     }
   }
   return result
+}
+
+// A draft can supply at most three pages. Preserve the tie-breaks and
+// threshold while avoiding a complete re-sort after each edit.
+function best(rows, page) {
+  const compare = (a, b) =>
+    b.score - a.score || Math.abs(a.num - page) - Math.abs(b.num - page) || a.num - b.num
+  const chosen = []
+  for (const row of rows) {
+    if (!row.score || (chosen.length === 3 && compare(row, chosen[2]) >= 0)) continue
+    let i = chosen.length
+    while (i && compare(row, chosen[i - 1]) < 0) i--
+    chosen.splice(i, 0, row)
+    if (chosen.length > 3) chosen.pop()
+  }
+  if (!chosen.length) return rows.filter((row) => row.num === page)
+  return chosen.filter((row) => row.score >= chosen[0].score * 0.34)
 }
 
 export function selectEvidence(pages, question, page = 1) {
@@ -193,16 +276,8 @@ export function selectEvidence(pages, question, page = 1) {
     const here = rows.find((r) => r.num === page)
     if (here && /\b(?:here|this (?:page|passage|section|example))\b|这里|此处|这段|本页/.test(q))
       here.score += 4
-    rows.sort(
-      (a, b) => b.score - a.score || Math.abs(a.num - page) - Math.abs(b.num - page) || a.num - b.num,
-    )
   }
-  const top = rows[0]?.score || 0
-  const chosen = explicit.size
-    ? rows.slice(0, 3)
-    : top > 0
-      ? rows.slice(0, 3).filter((row) => row.score >= top * 0.34)
-      : rows.filter((row) => row.num === page)
+  const chosen = explicit.size ? rows.slice(0, 3) : best(rows, page)
   chosen.sort((a, b) => a.num - b.num)
   return {
     context: chosen.map(({ num, data }) => '[p. ' + num + '] ' + data.body).join('\n'),

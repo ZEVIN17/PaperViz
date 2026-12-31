@@ -1,5 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react'
 import {
+  Plus,
+  X,
   Terminal,
   Orbit,
   Waves,
@@ -19,7 +21,19 @@ import {
   LoaderCircle,
 } from 'lucide-react'
 import { call, useApp, Picker, Field, Btn, Modal } from './ui'
+import { routeFor } from './entries'
 export { LibraryLinks as LibraryLinksStep } from './LibraryLinks'
+import {
+  modelDraft,
+  changeConnection,
+  changedConnection,
+  endpointFields,
+  modelPurpose,
+  modelUpdate,
+  nextPreset,
+  sameChoice,
+  chatShortcuts,
+} from './model-preferences'
 import './agents.css'
 const native = ['codex', 'claude', 'dsh', 'opencode']
 const icons = {
@@ -79,15 +93,10 @@ function selectedId(info, requested) {
     ''
   )
 }
-function preference(c, kind) {
-  const pref = c?.choices?.[kind]
-  if (!native.includes(kind)) return c?.[kind]?.model || ''
-  return pref?.model || ''
-}
 function allowed(c, kind) {
   if (kind === 'codex') return !!c?.linked
   if (native.includes(kind)) return !!c?.choices?.[kind]?.enabled
-  return !!c?.[kind]?.model
+  return !!(c?.[kind]?.model || c?.translationChoices?.[kind]?.model)
 }
 function Capability({ model, info }) {
   const { t } = useApp()
@@ -123,37 +132,134 @@ function Capability({ model, info }) {
     </div>
   )
 }
-function PickModel({ info, model, effort, choose, adjust }) {
+function PickModel({
+  info,
+  model,
+  effort,
+  choose,
+  adjust,
+  title,
+  reasonTitle,
+  manual,
+  follow,
+  compact,
+  disabled,
+}) {
   const { t } = useApp()
   const active = info?.items?.find((v) => v.id === model)
+  const name = title || (manual ? t('模型名称', 'Model ID') : t('模型', 'Model'))
+  const reasoning = reasonTitle || t('推理强度', 'Reasoning')
+  const same = t('与问答相同', 'Same as chat')
+  const choices = modelOptions(info?.items || [])
+  if (model && !active) choices[model] = model
+  if (!model || follow) choices[''] = follow ? same : t('请选择模型', 'Choose a model')
+  const levels = active?.effort || []
   return (
     <>
-      {info?.items?.length > 0 && (
-        <div className="pa-selectors">
+      <div className="pa-selectors">
+        {manual ? (
+          <Field
+            title={name}
+            value={model}
+            onChange={choose}
+            placeholder={follow ? same : ''}
+            autoComplete="off"
+            disabled={disabled}
+            spellCheck={false}
+            maxLength={200}
+          />
+        ) : (
           <label>
-            {t('模型', 'Model')}
+            {name}
+            <Picker label={name} value={model} options={choices} onChange={choose} disabled={disabled} />
+          </label>
+        )}
+        {(levels.length > 0 || effort) && (
+          <label>
+            {reasoning}
             <Picker
-              label={t('模型', 'Model')}
-              value={model}
-              options={modelOptions(info.items)}
-              onChange={choose}
+              label={reasoning}
+              disabled={disabled}
+              value={effort || ''}
+              options={options(t, effort && !levels.includes(effort) ? [...levels, effort] : levels)}
+              onChange={adjust}
             />
           </label>
-          {active?.effort?.length > 0 && (
-            <label>
-              {t('推理强度', 'Reasoning')}
-              <Picker
-                label={t('推理强度', 'Reasoning')}
-                value={effort || ''}
-                options={options(t, active.effort)}
-                onChange={adjust}
-              />
-            </label>
-          )}
-        </div>
-      )}
-      <Capability model={active} info={info} />
+        )}
+      </div>
+      {!compact && <Capability model={active} info={info} />}
     </>
+  )
+}
+
+function ModelPlan({ draft, info, manual, apply, update, inspect }) {
+  const { t } = useApp()
+  const { presets, translation } = draft
+  const translate = translation || (apply === 'translate' ? draft : { model: '', effort: '' })
+  function fields(choice, change) {
+    return {
+      info,
+      manual,
+      model: choice.model,
+      effort: choice.effort,
+      choose: (model) => {
+        change({ model, effort: '' })
+        if (!manual && model) inspect(model)
+      },
+      adjust: (effort) => change({ model: choice.model, effort }),
+    }
+  }
+  const next = manual ? { model: '', effort: '' } : nextPreset(info?.items, [draft, ...presets])
+  function add() {
+    update({ presets: [...presets, next] })
+    if (next.model) inspect(next.model)
+  }
+  return (
+    <div className="pa-plan">
+      {apply !== 'translate' && (
+        <>
+          <PickModel {...fields(draft, update)} />
+          {presets.map((item, i) => (
+            <div className="pa-extra" key={i}>
+              <PickModel
+                {...fields(item, (value) =>
+                  update({ presets: presets.map((p, j) => (i === j ? value : p)) }),
+                )}
+                title={t('常用问答模型 ', 'Chat shortcut ') + (i + 1)}
+                reasonTitle={t('常用推理强度 ', 'Shortcut reasoning ') + (i + 1)}
+                compact
+              />
+              <Btn
+                icon={X}
+                label={t('移除常用模型 ', 'Remove shortcut ') + (i + 1)}
+                onClick={() => update({ presets: presets.filter((_, j) => i !== j) })}
+              />
+            </div>
+          ))}
+          {next && presets.length < 64 && (
+            <Btn
+              className="pa-add-model"
+              icon={Plus}
+              onClick={add}
+              disabled={presets.some((p) => !p.model.trim())}
+            >
+              {t('添加常用问答模型', 'Add chat shortcut')}
+            </Btn>
+          )}
+        </>
+      )}
+      {apply !== 'ask' && (
+        <PickModel
+          {...fields(translate, (value) =>
+            update({ translation: value.model || apply === 'translate' ? value : null }),
+          )}
+          title={t('翻译模型', 'Translation model')}
+          reasonTitle={t('翻译推理强度', 'Translation reasoning')}
+          follow={apply === 'both'}
+          compact
+        />
+      )}
+    </div>
   )
 }
 function useChange(onChange, ready, busy, provider, label) {
@@ -168,17 +274,18 @@ export function AgentStep({ onChange }) {
   const [kind, setKind] = useState(() =>
     c.ready
       ? c.provider
-      : native.find((v) => c.installed?.[v]) || (c.installed?.ollama ? 'local' : c.provider || 'local'),
+      : c.translationReady
+        ? c.translation
+        : native.find((v) => c.installed?.[v]) || (c.installed?.ollama ? 'local' : c.provider || 'local'),
   )
   const [busy, B] = useState(false),
     [status, M] = useState(''),
     [error, E] = useState(''),
-    [cache, setCache] = useState({ [c.provider]: c.catalog }),
-    [manual, setManual] = useState(false)
-  const [forms, F] = useState({ api: c.api, local: c.local })
-  useEffect(() => {
-    if (c.api && c.local) F((prev) => ({ api: prev.api || c.api, local: prev.local || c.local }))
-  }, [c.api, c.local])
+    [cache, setCache] = useState({}),
+    [manual, setManual] = useState(false),
+    [drafts, setDrafts] = useState({})
+  const draft = drafts[kind] || modelDraft(c, kind)
+  const { model, effort, translation, presets } = draft
   const feedback = useRef()
   useEffect(() => {
     if (!busy && (error || status))
@@ -187,48 +294,46 @@ export function AgentStep({ onChange }) {
         behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
       })
   }, [busy, error, status])
-  const [model, V] = useState(c.model || ''),
-    [effort, R] = useState(c.effort || '')
-  const [apply, A] = useState(c.ready && c.provider !== c.translation ? 'ask' : 'both')
+  const [apply, A] = useState(() => modelPurpose(c, kind))
   const isNative = native.includes(kind),
     active = allowed(c, kind),
     found = !isNative || !!c.installed?.[kind]
   const name = providerName(kind, t),
-    info = cache[kind]
-  const form = forms[kind] || {}
+    info = Object.hasOwn(cache, kind) ? cache[kind] : c.routes?.[kind]?.catalog
+  const typed = !isNative && (manual || !info?.items?.length)
+  const showPlan =
+    !isNative || !!info?.items?.length || (active && !!(model || translation || presets.length))
+  const duplicate =
+    apply !== 'translate' &&
+    presets.some((item, i) => [draft, ...presets.slice(0, i)].some((p) => sameChoice(p, item) && !!p.model))
+  const missing = apply !== 'translate' && presets.some((item) => !item.model.trim())
+  const selected = apply === 'translate' ? (translation?.model ?? model) : model
   const task = useRef(0)
-  useChange(onChange, !!c.ready, busy, c.provider, c.ready ? providerName(c.provider, t) : '')
+  useEffect(
+    () => () => {
+      task.current++
+    },
+    [],
+  )
+  const configured = c.ready || c.translationReady
+  const provider = c.ready ? c.provider : c.translation
+  useChange(onChange, !!configured, busy, provider, configured ? providerName(provider, t) : '')
   function chooseKind(k) {
-    if (busy) return
+    if (busy || k === kind) return
     setKind(k)
-    A(
-      c.translation === k && c.provider !== k
-        ? 'translate'
-        : c.provider === k && c.translation !== k
-          ? 'ask'
-          : 'both',
-    )
-    V(forms[k]?.model ?? (preference(c, k) || selectedId(cache[k])))
-    R(c.choices?.[k]?.effort || '')
+    A(modelPurpose(c, k))
     setManual(false)
     E('')
     M('')
   }
+  function update(patch) {
+    setDrafts((prev) => ({ ...prev, [kind]: { ...draft, ...patch } }))
+    E('')
+    M('')
+  }
   function changeField(key, value) {
-    F((prev) => ({
-      ...prev,
-      [kind]: { ...prev[kind], ...(key === 'base' ? { key: undefined } : {}), [key]: value },
-    }))
-    if (key === 'model') {
-      V(value)
-      R('')
-    }
-    if (key === 'base' || key === 'key') {
-      E('')
-      setCache((prev) => ({ ...prev, [kind]: null }))
-      R('')
-      M('')
-    }
+    update(changeConnection(draft, key, value))
+    setCache((prev) => ({ ...prev, [kind]: null }))
   }
   async function withTask(action) {
     const id = ++task.current
@@ -243,25 +348,20 @@ export function AgentStep({ onChange }) {
       if (id === task.current) B(false)
     }
   }
-  const save = async (id = model, level = effort) => {
-    const data = { choices: { [kind]: { model: id, effort: level, enabled: true } } }
-    if (apply !== 'translate') data.provider = kind
-    if (apply !== 'ask') data.translation = kind
-    if (kind === 'codex') data.linked = true
-    if (!isNative) data[kind] = { ...form, model: id }
-    const result = await call('connect.save', data)
+  async function save(value = draft) {
+    const result = await call('connect.save', modelUpdate(c, kind, apply, value))
     C(result)
-    if (!isNative) F((prev) => ({ ...prev, [kind]: result[kind] }))
+    setDrafts((prev) => ({ ...prev, [kind]: modelDraft(result, kind) }))
     M(t('设置已保存', 'Preferences saved'))
   }
-  async function probe(k = kind, id = model, commit = false) {
+  async function probe(id = selected, commit = false, inspectOnly = false) {
+    const turn = task.current
     const result = await call('connect.models', {
-      provider: k,
+      provider: kind,
       model: id,
-      ...(!isNative ? { [k]: { ...form, model: id } } : {}),
+      ...(!isNative ? { [kind]: { ...endpointFields(draft), model: id } } : {}),
     })
-    setCache((prev) => ({ ...prev, [k]: result }))
-    if (result.items.length) setManual(false)
+    if (task.current !== turn) return
     if (kind === 'claude' && !result.verified)
       throw Error(
         t(
@@ -269,15 +369,18 @@ export function AgentStep({ onChange }) {
           'Run claude auth login in Terminal, then connect again.',
         ),
       )
+    setCache((prev) => ({ ...prev, [kind]: result }))
+    if (inspectOnly) return
+    if (result.items.length) setManual(false)
     const value = selectedId(result, id)
     const row = result.items.find((m) => m.id === value)
-    const level = row?.effort?.includes(effort) ? effort : ''
-    V(value)
-    R(level)
-    if (!isNative) F((prev) => ({ ...prev, [k]: { ...prev[k], model: value } }))
-    if (commit && (value || acp.includes(k))) await save(value, level)
+    const prior = apply === 'translate' ? (translation?.effort ?? effort) : effort
+    const choice = { model: value, effort: row?.effort?.includes(prior) ? prior : '' }
+    const patch = apply === 'translate' ? { translation: value ? choice : null } : choice
+    if (value) update(patch)
+    if (commit && (value || acp.includes(kind))) await save({ ...draft, ...patch })
     M(
-      acp.includes(k)
+      acp.includes(kind)
         ? t(
             '已建立本机连接。实际问答仍需服务商授权。',
             'Local connection established. Provider access is required to answer.',
@@ -291,17 +394,13 @@ export function AgentStep({ onChange }) {
     withTask(async () => {
       const conf = await call('connect.disconnect', { provider: kind })
       C(conf)
-      if (!isNative) F((prev) => ({ ...prev, [kind]: conf[kind] }))
+      setDrafts((prev) => ({ ...prev, [kind]: modelDraft(conf, kind) }))
       setCache((prev) => ({ ...prev, [kind]: null }))
-      V('')
-      R('')
       M(t('已断开，本机工具的登录状态不变。', 'Disconnected. Your local sign-in is unchanged.'))
     })
-  function chooseModel(id) {
-    V(id)
-    R('')
-    if (!isNative) F((prev) => ({ ...prev, [kind]: { ...prev[kind], model: id } }))
-    if (acp.includes(kind) || kind === 'local') withTask(() => probe(kind, id))
+  function inspect(id) {
+    if (acp.includes(kind) || (kind === 'local' && draft.protocol !== 'anthropic'))
+      withTask(() => probe(id, false, true))
   }
   const install = () => withTask(() => call('connect.install', { provider: kind }))
   const Icon = icons[kind]
@@ -311,15 +410,24 @@ export function AgentStep({ onChange }) {
         {Object.keys(icons).map((k) => {
           const Symbol = icons[k]
           const detected = k === 'api' ? null : k === 'local' ? c.installed?.ollama : c.installed?.[k]
-          const hint = allowed(c, k)
-            ? t('已配置', 'Configured')
-            : detected
-              ? t('已检测', 'Detected')
-              : native.includes(k)
-                ? t('安装指引', 'Install guide')
-                : k === 'api'
-                  ? 'HTTPS'
-                  : 'localhost'
+          const chat = c.ready && c.provider === k
+          const translate = c.translationReady && c.translation === k
+          const hint =
+            chat && translate
+              ? t('问答和翻译', 'Chat & translation')
+              : chat
+                ? t('问答', 'Chat')
+                : translate
+                  ? t('翻译', 'Translation')
+                  : allowed(c, k)
+                    ? t('已配置', 'Configured')
+                    : detected
+                      ? t('已检测', 'Detected')
+                      : native.includes(k)
+                        ? t('安装指引', 'Install guide')
+                        : k === 'api'
+                          ? 'HTTPS'
+                          : 'localhost'
           return (
             <Btn
               key={k}
@@ -338,7 +446,7 @@ export function AgentStep({ onChange }) {
           )
         })}
       </div>
-      <section className="pa-card" key={kind} aria-label={name}>
+      <fieldset className="pa-card" key={kind} aria-label={name} disabled={busy}>
         <div className="pa-row">
           <Icon size={19} />
           <strong>
@@ -388,7 +496,7 @@ export function AgentStep({ onChange }) {
                   <Btn
                     className={active ? 'secondary' : 'primary'}
                     disabled={busy}
-                    onClick={() => withTask(() => probe(kind, preference(c, kind), !active))}
+                    onClick={() => withTask(() => probe(selected, !active))}
                   >
                     {active ? t('同步模型', 'Refresh models') : t('允许本机直连', 'Allow connection')}
                   </Btn>
@@ -427,26 +535,44 @@ export function AgentStep({ onChange }) {
             <div className="pa-caption">
               {kind === 'api'
                 ? t(
-                    '使用兼容 OpenAI 的接口。密钥由系统加密，换地址后需重新填写。',
-                    'OpenAI-compatible endpoint. The system protects your key. Re-enter it after changing the URL.',
+                    '填写 HTTPS 基础地址，密钥由系统加密。更换地址或协议后请重新填写密钥。',
+                    'Use an HTTPS base URL. The system protects your key. Re-enter it after changing the URL or protocol.',
                   )
                 : t(
-                    '请先启动 Ollama 或其他兼容服务。仅连接本机端口。',
-                    'Start Ollama or a compatible service. Only loopback addresses are accepted.',
+                    '请先启动本机服务。仅连接本机端口。',
+                    'Start your local server first. Only loopback addresses are accepted.',
                   )}
             </div>
-            <Field
-              title={t('地址', 'Base URL')}
-              value={form.base}
-              onChange={(v) => changeField('base', v)}
-            />
+            <div className="pa-selectors pa-endpoint">
+              <label>
+                {t('接口格式', 'Protocol')}
+                <Picker
+                  label={t('接口格式', 'Protocol')}
+                  value={draft.protocol || 'openai'}
+                  options={{ openai: 'OpenAI Chat Completions', anthropic: 'Anthropic Messages' }}
+                  onChange={(v) => changeField('protocol', v)}
+                />
+              </label>
+              <Field
+                title={t('地址', 'Base URL')}
+                placeholder={
+                  kind === 'local'
+                    ? 'http://127.0.0.1:11434/v1'
+                    : draft.protocol === 'anthropic'
+                      ? 'https://api.anthropic.com/v1'
+                      : 'https://api.openai.com/v1'
+                }
+                value={draft.base}
+                onChange={(v) => changeField('base', v)}
+              />
+            </div>
             {kind === 'api' && (
               <Field
                 title="API key"
                 type="password"
                 autoComplete="off"
-                value={form.key}
-                placeholder={c.api?.hasKey && c.api?.base === form.base ? '••••••••' : ''}
+                value={draft.key}
+                placeholder={draft.hasKey ? '••••••••' : ''}
                 onChange={(v) => changeField('key', v)}
               />
             )}
@@ -468,36 +594,78 @@ export function AgentStep({ onChange }) {
                 </Btn>
               )}
             </div>
-            {(manual || !info?.items?.length) && (
-              <Field
-                title={t('模型名称', 'Model ID')}
-                value={form.model}
-                onChange={(v) => changeField('model', v)}
-              />
-            )}
           </>
         )}
-        {(!manual || isNative) && (
-          <PickModel info={info} model={model} effort={effort} choose={chooseModel} adjust={R} />
-        )}
-        <div className="pa-end">
-          <Picker
-            label={t('用途', 'Use for')}
-            options={{
-              both: t('问答和翻译', 'Ask & translate'),
-              ask: t('仅问答', 'Ask only'),
-              translate: t('仅翻译', 'Translate only'),
-            }}
-            value={apply}
-            onChange={A}
+        <div className="pa-use">
+          <label>
+            {t('用途', 'Use for')}
+            <Picker
+              label={t('用途', 'Use for')}
+              options={{
+                both: t('问答和翻译', 'Ask & translate'),
+                ask: t('仅问答', 'Ask only'),
+                translate: t('仅翻译', 'Translate only'),
+              }}
+              value={apply}
+              onChange={(v) => {
+                A(v)
+                M('')
+                E('')
+              }}
+            />
+          </label>
+        </div>
+        {showPlan && (
+          <ModelPlan
+            draft={draft}
+            info={info}
+            manual={typed}
+            apply={apply}
+            update={update}
+            inspect={inspect}
           />
-          <span className="grow" />
-          {(isNative ? active : !!model.trim()) && (
-            <Btn className="primary" disabled={busy} onClick={() => withTask(() => save())}>
+        )}
+        {duplicate && (
+          <div className="pa-result pa-warning" role="alert">
+            {t(
+              '常用模型已重复。请选择其他模型或推理强度。',
+              'This shortcut is already listed. Choose another model or reasoning level.',
+            )}
+          </div>
+        )}
+        {changedConnection(c, kind, draft) && active && (
+          <div className="pa-caption">
+            {apply === 'ask' && c.translation === kind && c.translationReady
+              ? t(
+                  '更换连接后，翻译将暂停。要一起启用，请选择「问答和翻译」。',
+                  'Changing this connection pauses translation. Select Ask & translate to enable both.',
+                )
+              : apply === 'translate' && c.routes?.[kind]?.ready
+                ? t(
+                    '更换连接后，此服务的问答将暂停。要一起启用，请选择「问答和翻译」。',
+                    'Changing this connection pauses chat on this provider. Select Ask & translate to enable both.',
+                  )
+                : t(
+                    '更换连接后，旧会话需重新选择模型。',
+                    'After changing the connection, choose a model again in earlier chats.',
+                  )}
+          </div>
+        )}
+        {(isNative ? active : !!selected.trim()) && (
+          <div className="pa-end">
+            {apply !== 'translate' && presets.length > 0 && (
+              <small>{t('可在研读助手中直接切换', 'Switch directly in the reading assistant')}</small>
+            )}
+            <span className="grow" />
+            <Btn
+              className="primary"
+              disabled={busy || duplicate || missing}
+              onClick={() => withTask(() => save())}
+            >
               {t('应用选择', 'Apply')}
             </Btn>
-          )}
-        </div>
+          </div>
+        )}
         {(busy || status || error) && (
           <div
             ref={feedback}
@@ -514,7 +682,7 @@ export function AgentStep({ onChange }) {
             {busy ? t('正在连接…', 'Connecting…') : error || status}
           </div>
         )}
-      </section>
+      </fieldset>
       <div className="pa-disclosure">
         <ShieldCheck size={15} />
         <span>
@@ -529,10 +697,23 @@ export function AgentStep({ onChange }) {
 }
 export function ModelButton({ disabled, route, select }) {
   const { config, C, t, settings, toast } = useApp()
-  const [provider,setProvider]=useState('')
-  const [open,O]=useState(false)
-  const c=open ? config.routes?.[provider]||config : route||config
-  const choices=Object.values(config.routes||{}).filter(r=>r.ready)
+  const [provider, setProvider] = useState('')
+  const [open, O] = useState(false)
+  const c = open ? config.routes?.[provider] || config : route || config
+  const choices = Object.values(config.routes || {}).filter((r) => r.ready)
+  const shortcuts = open ? chatShortcuts(config.routes) : []
+  const request = useRef(0)
+  useEffect(
+    () => () => {
+      request.current++
+    },
+    [],
+  )
+  function close() {
+    request.current++
+    O(false)
+    B(false)
+  }
 
   const [model, V] = useState(''),
     [effort, R] = useState(''),
@@ -541,27 +722,32 @@ export function ModelButton({ disabled, route, select }) {
     [info, I] = useState()
   const [quotaStatus, Quota] = useState('')
   async function quota() {
+    const turn = ++request.current
     B(true)
     Quota(t('正在读取额度…', 'Checking usage…'))
     try {
       const limits = await call('connect.usage')
+      if (turn !== request.current) return
       I((prev) => ({ ...prev, limits }))
       Quota(
         limits.length
           ? t('用量已更新', 'Usage updated')
           : t('未提供额度信息', 'No usage information available'),
       )
-      C(await call('connect.status'))
+      const status = await call('connect.status')
+      if (turn === request.current) C(status)
     } catch {
-      Quota(t('暂时无法读取用量，可以稍后重试', 'Usage is unavailable. Try again later.'))
+      if (turn === request.current)
+        Quota(t('暂时无法读取用量，可以稍后重试', 'Usage is unavailable. Try again later.'))
     } finally {
-      B(false)
+      if (turn === request.current) B(false)
     }
   }
   const kind = c.provider || 'codex'
   const label = providerName(kind, t)
   const Icon = icons[kind] || Plug
-  async function refresh(id,kind=c.provider,prior=c.effort) {
+  async function refresh(id, kind = c.provider, prior = c.effort) {
+    const turn = ++request.current
     B(true)
     E('')
     try {
@@ -570,6 +756,7 @@ export function ModelButton({ disabled, route, select }) {
         model: id,
         ...(kind === 'local' ? { local: { model: id } } : {}),
       })
+      if (turn !== request.current) return
       I(result)
       if (kind === 'claude' && !result.verified)
         throw Error(t('请先登录 Claude Code。', 'Sign in to Claude Code first.'))
@@ -577,33 +764,45 @@ export function ModelButton({ disabled, route, select }) {
       V(value)
       const row = result.items.find((x) => x.id === value)
       R(row?.effort?.includes(prior) ? prior : '')
-      C(await call('connect.status'))
+      const status = await call('connect.status')
+      if (turn === request.current) C(status)
     } catch (e) {
-      E(reason(e, t))
+      if (turn === request.current) E(reason(e, t))
     } finally {
-      B(false)
+      if (turn === request.current) B(false)
     }
   }
-  function pick(r){
+  function pick(r) {
     setProvider(r.provider)
-    E('');Quota('')
+    E('')
+    Quota('')
     I(r.catalog)
-    V(r.model||'')
-    R(r.effort||'')
-    if(!r.catalog||Date.now()-r.catalog.checkedAt>300000)refresh(r.model,r.provider,r.effort)
+    V(r.model || '')
+    R(r.effort || '')
+    if (!r.presets?.length && (!r.catalog || Date.now() - r.catalog.checkedAt > 300000))
+      refresh(r.model, r.provider, r.effort)
   }
-  function show(){
-    const target=route?.ready?route:config.routes?.[route?.provider]?.ready?config.routes[route.provider]:config.ready?config:choices[0]
-    if(!target)return settings('ai')
+  function show() {
+    const target = route?.ready
+      ? route
+      : config.routes?.[route?.provider]?.ready
+        ? config.routes[route.provider]
+        : config.ready
+          ? config
+          : choices[0]
+    if (!target) return settings('ai')
     O(true)
     pick(target)
   }
-  function apply(){
-    if(!c.ready || !c.binding)return
-    select({provider:kind,model,effort,binding:c.binding})
-    O(false)
-    toast(t('仅用于此会话 · ','This chat only · ')+(row?.name||model||label))
+  function apply({ provider, model, effort, binding }) {
+    const pref = { provider, model, effort, binding }
+    const target = routeFor(config, pref)
+    if (disabled || !target.ready || !binding) return
+    select(pref)
+    close()
+    toast(t('仅用于此会话 · ', 'This chat only · ') + (target.modelLabel || providerName(provider, t)))
   }
+  const selected = { provider: kind, model, effort, binding: c.binding }
   const row = info?.items?.find((m) => m.id === model)
   return (
     <>
@@ -620,8 +819,37 @@ export function ModelButton({ disabled, route, select }) {
         <ChevronsUpDown size={13} />
       </Btn>
       {open && (
-        <Modal title={t('研读模型', 'Reading model')} close={() => O(false)}>
+        <Modal title={t('研读模型', 'Reading model')} close={close}>
           <section className="pa-model-pop">
+            {shortcuts.length > 1 && (
+              <div className="pa-shortcuts" role="group" aria-label={t('常用问答模型', 'Chat shortcuts')}>
+                <div className="pa-caption">{t('切换本次会话的模型', 'Switch model for this chat')}</div>
+                <div className="scroll">
+                  {shortcuts.map((item) => {
+                    const current =
+                      route?.ready && item.provider === route.provider && sameChoice(route, item)
+                    const { available } = item
+                    return (
+                      <Btn
+                        className="pa-shortcut"
+                        key={JSON.stringify([item.provider, item.model, item.effort])}
+                        active={!!current}
+                        disabled={disabled || !available}
+                        onClick={() => apply(item)}
+                      >
+                        <span>{item.label}</span>
+                        <small>
+                          {providerName(item.provider, t)}
+                          {item.effort && ' · ' + options(t, [item.effort])[item.effort]}
+                          {!available && t(' · 请刷新', ' · Refresh')}
+                        </small>
+                        {current && <Check size={15} />}
+                      </Btn>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
             <div className="pa-row">
               <strong>
                 <Icon size={18} />
@@ -637,23 +865,31 @@ export function ModelButton({ disabled, route, select }) {
                 disabled={busy}
                 onClick={() => {
                   Quota('')
-                  refresh(model)
+                  refresh(model, kind, effort)
                 }}
               >
                 {t('更新列表', 'Refresh')}
               </Btn>
             </div>
-            {choices.length>1&&<Picker label={t('本会话服务','Provider for this chat')}
-              disabled={busy} options={Object.fromEntries(choices.map(r=>[r.provider,providerName(r.provider,t)]))}
-              value={kind} onChange={v=>pick(config.routes[v])}/>}
+            {choices.length > 1 && (
+              <Picker
+                label={t('本会话服务', 'Provider for this chat')}
+                disabled={busy}
+                options={Object.fromEntries(choices.map((r) => [r.provider, providerName(r.provider, t)]))}
+                value={kind}
+                onChange={(v) => pick(config.routes[v])}
+              />
+            )}
             <PickModel
+              disabled={busy}
               info={info}
               model={model}
               effort={effort}
               choose={(value) => {
                 V(value)
                 R('')
-                if (acp.includes(kind) || kind === 'local') refresh(value)
+                if (acp.includes(kind) || (kind === 'local' && c.protocol !== 'anthropic'))
+                  refresh(value, kind, '')
               }}
               adjust={R}
             />
@@ -676,14 +912,18 @@ export function ModelButton({ disabled, route, select }) {
             <div className="pa-end">
               <Btn
                 onClick={() => {
-                  O(false)
+                  close()
                   settings('ai')
                 }}
               >
                 {t('更换服务', 'Switch provider')}
               </Btn>
               <span className="grow" />
-              <Btn disabled={busy || !c.ready || (!row && (model!==c.model||effort!==c.effort))} className="primary" onClick={apply}>
+              <Btn
+                disabled={busy || disabled || !routeFor(config, selected).ready}
+                className="primary"
+                onClick={() => apply(selected)}
+              >
                 {t('应用', 'Apply')}
               </Btn>
             </div>
