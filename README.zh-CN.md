@@ -1,63 +1,75 @@
-# PaperViz
+<p align="center">
+  <a href="README.md">English</a> · <strong>简体中文</strong>
+</p>
 
-**随手一记，自带出处。**
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="media/press/brand-dark.png">
+    <img alt="PaperViz" width="260" src="media/press/brand.png">
+  </picture>
+</p>
 
-PaperViz 是一款本地优先的中英文 PDF 阅读器。把一句原文或一张图放进便笺，点页码就能回到出处。断网也能查词、搜索全文、识别扫描页和做标注。
+<p align="center">
+  <strong>在原文旁，写下你的想法。</strong><br>
+  一款开源的 PDF 论文阅读器。原文和译文并排读，点便笺里的页码就能回到原文。
+</p>
 
-[English](README.md) · [官网](https://zevin17.github.io/PaperViz/) · [@ZEVIN17](https://github.com/ZEVIN17) · [下载 V0.0](https://github.com/ZEVIN17/PaperViz/releases/tag/v0.0.0) · [使用手册](docs/GUIDE.zh-CN.md) · [隐私](PRIVACY.md)
+<p align="center">
+  <a href="https://zevin17.github.io/PaperViz/"><picture>
+    <source media="(prefers-color-scheme: dark)" srcset="media/press/brand-site-zh-CN-dark.png">
+    <img alt="前往 PaperViz 官网看演示、下载安装包" width="234" src="media/press/brand-site-zh-CN.png">
+  </picture></a><br>
+  <a href="https://github.com/ZEVIN17/PaperViz/releases/download/v0.0.0/PaperViz-V0.0-mac-arm64.dmg">Mac（Apple 芯片）</a> · <a href="https://github.com/ZEVIN17/PaperViz/releases/download/v0.0.0/PaperViz-V0.0-win-x64.exe">Windows x64</a> · <a href="docs/GUIDE.zh-CN.md">指南</a>
+</p>
 
-**[macOS · Apple Silicon ↓ DMG](https://github.com/ZEVIN17/PaperViz/releases/download/v0.0.0/PaperViz-V0.0-mac-arm64.dmg)　 ·　 [Windows · x64 ↓ EXE](https://github.com/ZEVIN17/PaperViz/releases/download/v0.0.0/PaperViz-V0.0-win-x64.exe)**
+<p align="center">
+  <a href="https://zevin17.github.io/PaperViz/"><img width="720" src="media/press/PaperViz-Hero-16x9-zh-CN.webp" alt="前往 PaperViz 官网。左侧是 BERT 第 3 页的图 1，右侧便笺里保留着原图、题注和页码。"></a>
+</p>
 
-![BERT 第 3 页的图 1。右侧便笺保留了图、题注和页码](evidence/vzero/showcase/zh-note.png)
+## 打开第一篇论文
 
-## 读 BERT，先问一句
+第一次打开 PaperViz，点**跳过设置**，把 PDF 拖到书桌上就能读。手边没有论文，可以先读[内置指南](sample/PaperViz-Guide-zh.pdf)里的练习论文。离线阅读、做笔记都不用注册，也不用装插件。
 
-去掉「下一句预测」，SQuAD 的 F1 就会下降 10.7 分吗？
+遇到生词，选中后点**翻译**就能查本机词典。接入翻译服务后，在[双语透镜](docs/TRANSLATION.zh-CN.md)里可以先试译一段，也可以对照着读完整篇。
 
-1. 打开 [BERT 第 3 页](https://aclanthology.org/N19-1423.pdf#page=3)，把图 1 引用到便笺。预训练有两个任务，试着记下你认为更重要的那个。
-2. 翻到[第 8 页表 5](https://aclanthology.org/N19-1423.pdf#page=8)。第一行是 88.5，第三行是 77.8。读完表注，你会看到第三行还把双向阅读改成了从左到右。
-3. 对照前两行。只去掉下一句预测，分数从 88.5 降到 87.9，相差 **0.6 分**。再看同一张表，为什么 QNLI 的差距更大？
+读到有启发的句子，选中后点**引用**，在引文下面写下自己的想法。便笺跟着论文走，不必再给笔记建一套目录。
 
-截图中的论文选段和标注取自 [Devlin 等人的 BERT 论文](https://aclanthology.org/N19-1423/)（NAACL 2019，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）。可自行下载原文，拖入 PaperViz 试读。
+## 对照图表，核实结论
 
-## 四个工具，就在原文旁边
+读到实验结论时，作者又提到了前几页的表格。打开**论文视界**，表格、题注和相关段落就出现在手边。正文还停在刚才那一行。
 
-把鼠标停在右侧图标上，或用 Tab 聚焦，查看名称与快捷键。Mac 用 ⌘，Windows 用 Ctrl。
+<picture>
+  <source media="(max-width: 680px)" srcset="media/press/readme-zh-evidence-small.webp">
+  <img src="media/press/readme-zh-evidence.webp" alt="BERT 表 5 与便笺的两处特写。核对同一列的 84.4 和 83.9，便笺把差值 0.5 和自己的问题记在一起，点 p. 8 能回看原表。">
+</picture>
 
-| 快捷键 | 你可以做什么 |
-| --- | --- |
-| ⌘1　[双语透镜](docs/TRANSLATION.zh-CN.md) | 划选单词查本机词典。需要全文翻译时，左边保留原文，右边显示进度和译文。切换论文，翻译继续。 |
-| ⌘2　[灵感便笺](docs/GUIDE.zh-CN.md) | 连同页码引用选段和图表，写下自己的解释。可以找回历史修订，也能导出 Markdown 或 PDF。 |
-| ⌘3　[研读助手](docs/connect/README.zh-CN.md) | 围绕选段、当前页或整篇提问。回看回答引用的位置，继续之前的会话。 |
-| ⌘4　[论文视界](docs/GUIDE.zh-CN.md) | 找到图表，把题注和正文中讨论它的段落放在一起看。需要时框选局部。 |
+表里的数字能选中时，点**核算**，选两个数看差值。引用结果，便笺里就有了原表、算式和页码。
 
-![在表 5 中点选 84.4 和 83.9，核对 MNLI-m 的准确率差值](evidence/vzero/showcase/zh-vision.png)
+也可以直接问 Codex。选用支持图片的模型，框出图里想问的部分，看一眼随图附上的原文，再发出问题。**研读助手**会列出回答引用的页码，点开就能回到论文核对。
 
-## 下一次打开，接着读
+[用 BERT 的图 1 和表 5 试一遍](docs/BERT.md#中文)
 
-即使把窗口收至最窄，也能并排看清两个课题夹。左右翻页时，**继续阅读** 和 **研究回顾** 固定在这一行的右侧。点前者回到上次读到的位置，点后者找回这篇论文的便笺和会话。
+## 再读这篇论文
 
-![课题夹独立滚动，最近阅读的论文和研究回顾留在右侧](evidence/vzero/showcase/zh-desk.png)
+点书桌上**继续阅读**里的论文标题，回到上次读的那一页。旁边的**研究回顾**里有最近的便笺和对话。重新打开对话，昨天写了一半、还没发出去的问题也在。
 
-## 安装 PaperViz
+<picture>
+  <source media="(max-width: 680px)" srcset="media/press/readme-zh-desk-small.webp">
+  <img src="media/press/readme-zh-desk.webp" alt="书桌上的继续阅读停在 BERT 第 8 页，旁边是研究回顾入口。">
+</picture>
 
-首次打开可以跳过连接设置。拖入一篇 PDF，就能开始阅读、查词和记笔记。
+只记得自己写过的一句话，却想不起出自哪篇论文？在书桌搜索框输入几个字，点**查找便笺**。
 
-- **Mac**　打开 DMG，把 PaperViz 拖入「应用程序」。当前版本使用本机临时签名，未经 Apple 公证。
-- **Windows**　运行 EXE，按提示选择安装位置。当前版本未签名。
+## 安装与数据
 
-如果系统无法确认来源，请保留安全设置。升级前请先[备份书库](docs/MIGRATION.md)。[中文手册 PDF](sample/PaperViz-Guide-zh.pdf) · [从源码运行](docs/DEVELOPMENT.md#zh)
+[PaperViz V0.0](https://github.com/ZEVIN17/PaperViz/releases/tag/v0.0.0) 支持搭载 Apple 芯片的 Mac 和 Windows x64。在 Mac 上打开 DMG，把 PaperViz 拖到「应用程序」。在 Windows 上运行 EXE，按提示安装。Mac 版使用临时签名，未经 Apple 公证。Windows 版未签名。遇到系统拦截，请保留安全设置。
 
-## 哪些资料会离开电脑？
+- **留在本机。** 书库保存 PDF 副本、阅读位置、标注和便笺。断网也能全文检索、查词、识别扫描页。书库和备份没有单独加密，升级前请先[备份书库](docs/MIGRATION.md)。
+- **全文翻译和 AI 问答需要接入服务。** 可以[分别选择](docs/connect/README.zh-CN.md#选择服务)本地模型、兼容 API 或 Codex、Claude Code 等客户端。即使客户端在本机运行，也可能把原文、图片和问题发给远程服务并产生费用。[查看各项功能会发送什么](PRIVACY.md#中文)。
+- **沿用自己的资料库。** 单条便笺可导出 Markdown 或 PDF。要[同步到 Obsidian](docs/connect/README.zh-CN.md#把便笺送到-obsidian)，先预览再授权，自动同步覆盖整个书库，也包括归档便笺。还可以[从 Zotero 导入 PDF 副本](docs/connect/README.zh-CN.md#从-zotero-带入附件)，新建集合和添加题录需要分别授权。
 
-- 本机保存 PDF 副本、阅读位置、索引、标注和便笺。选词自动查询只查本机词典。
-- 全文翻译和 AI 问答需要配置服务，两者可以选不同模型。远程服务会收到对应的原文、问题和选定材料，可能计费。引用前请回原页核对。
-- 首次设置可以跳过。确认后可将笔记同步到 Obsidian，或连接 Zotero 整理题录。新建集合和添加题录分别授权。具体范围见[连接指南](docs/connect/README.zh-CN.md)和[隐私说明](PRIVACY.md)。
+## 开源与反馈
 
-## 参与开发
+[从源码构建](docs/DEVELOPMENT.md) · [贡献指南](CONTRIBUTING.md) · [反馈问题](https://github.com/ZEVIN17/PaperViz/issues) · [报告安全问题](SECURITY.md) · [版本记录](CHANGELOG.md)
 
-使用 Node.js 24 或更新版本和 npm。运行 `npm ci`，按[工程指南](docs/DEVELOPMENT.md)设置独立的 `PV_HOME`，再运行 `npm start`。使用 `npm test` 检查核心功能。
-
-[贡献指南](CONTRIBUTING.md) · [版本记录](CHANGELOG.md) · [站点构建](docs/site/README.md) · [报告安全问题](SECURITY.md)
-
-代码采用 [Apache-2.0](LICENSE)。[词典数据](docs/LEXICON.md)按 CC BY-SA 4.0 分发，原创练习论文采用 [CC0](https://creativecommons.org/publicdomain/zero/1.0/)。另见[组件和字体许可](THIRD_PARTY.md)。
+代码采用 [Apache-2.0](LICENSE)，[离线词典](docs/LEXICON.md)采用 CC BY-SA 4.0，原创练习论文采用 [CC0](https://creativecommons.org/publicdomain/zero/1.0/)。图中的论文摘录、裁切及标注取自 [Devlin 等人的 BERT 论文](https://aclanthology.org/N19-1423/)（© 2019 ACL，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）。[组件与字体许可](THIRD_PARTY.md)。
