@@ -3,6 +3,16 @@ on:
   pull_request:
   push:
     branches: [main]
+    # Documentation and website assets are not bundled in the desktop app.
+    paths-ignore:
+      - README.md
+      - README.zh-CN.md
+      - 'docs/**'
+      - 'media/press/**'
+      - 'site/**'
+      - 'public/**'
+      - 'tests/site/**'
+      - vercel.json
   workflow_dispatch:
     inputs:
       sign:
