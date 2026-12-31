@@ -125,7 +125,15 @@ async function run(lang) {
         await press('ArrowLeft')
         await check('settings.readonly.' + i, el, 'caret')
       }
-      assert.equal(await p.locator('.settings textarea[readonly]').count(), 3)
+      const setupLabels = await p
+        .locator('.settings textarea[readonly]')
+        .evaluateAll((fields) => fields.map((item) => item.labels[0].innerText.trim()))
+      assert.deepEqual(setupLabels, [
+        'Codex · TOML',
+        'MCP · JSON',
+        t('CLI 路径', 'CLI path'),
+        t('Skill 目录', 'Skill folder'),
+      ])
       await click(t('断开', 'Disconnect'))
       await nav(t('模型服务', 'AI providers'))
       await click(t('自备 API', 'API key'))
@@ -213,7 +221,9 @@ async function run(lang) {
       await edit('figure.caption', field('input.v-field'))
       await press('Escape')
       await click(t('返回书桌', 'Back to desk'))
-      await practiceBook(p).getByRole('button', { name: t('管理论文', 'Manage paper'), exact: true }).click()
+      await practiceBook(p)
+        .getByRole('button', { name: t('管理论文', 'Manage paper'), exact: true })
+        .click()
       for (const [i, id] of ['title', 'author', 'subtitle'].entries())
         await edit('paper.' + id, p.locator('dialog .field input').nth(i))
       await press('Escape')

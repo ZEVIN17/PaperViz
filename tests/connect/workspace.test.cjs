@@ -109,11 +109,19 @@ test('first run is read-only until approval; creates and verifies an independent
   fs.appendFileSync(file, '\nMy earlier thoughts.\n')
   store.patch(id, { metadata: { page: 7, anchor: { text: 'private anchor' } } })
   changed('patch', { id, patch: { metadata: { page: 7 } } })
-  for (let n = 0; n < 50 && !read(file).includes('?page=7)'); n++) await delay(70)
-  assert.match(read(file), /[?]page=7\)/)
-  assert.doesNotMatch(read(file), /private anchor/)
-  assert(read(file).endsWith('My earlier thoughts.\n'))
-  assert(section(read(file), id).valid)
+  // The worker moves the previous note aside before publishing the new revision.
+  // Wait for its receipt instead of opening the path in the middle of the move.
+  const previous = rows.items[0].updatedAt
+  for (let n = 0; n < 100; n++) {
+    const current = await call('mirrorPaper', { paper: id })
+    if (current.state === 'synced' && current.updatedAt > previous) break
+    await delay(70)
+  }
+  const updated = read(file)
+  assert.match(updated, /[?]page=7\)/)
+  assert.doesNotMatch(updated, /private anchor/)
+  assert(updated.endsWith('My earlier thoughts.\n'))
+  assert(section(updated, id).valid)
   await call('workspaceReveal')
   await call('obsidian', { note: rows.items[0].note })
   assert.deepEqual(opened, [vault, 'obsidian://open?path=' + encodeURIComponent(file)])
