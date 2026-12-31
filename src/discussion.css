@@ -1,0 +1,86 @@
+.composer .pv-recap {
+  font-size: 0.85rem;
+  color: var(--accent);
+  min-height: 28px;
+  padding: 3px 6px;
+}
+.pv-recap svg {
+  height: 15px;
+  width: 15px;
+}
+.pv-discussion {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 9px;
+  height: min(520px, 62vh);
+}
+.pv-discussion > .search {
+  width: 100%;
+  margin: 0;
+}
+.pv-discussion > small,
+.pv-outline-turn > span,
+.pv-outline-turn > small {
+  color: var(--muted);
+}
+.pv-discussion > .scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-block-start: 1px solid var(--border);
+}
+.pv-outline-turn {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 14px 9px;
+  text-align: start;
+  background: transparent;
+  border-radius: 0;
+  width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border: none;
+  border-block-end: 1px solid var(--border);
+  outline-offset: -2px;
+}
+.pv-outline-turn small {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+}
+.pv-outline-turn b {
+  color: var(--accent);
+}
+.pv-outline-turn strong {
+  font: 600 1.06rem/1.38 var(--serif);
+}
+.pv-outline-turn > span {
+  font-size: 0.9rem;
+  line-height: 1.46;
+}
+.pv-outline-turn:hover,
+.pv-outline-turn:focus-visible {
+  background: var(--wash);
+}
+.chat .turn[data-turn]:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+.pv-text-gaps {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-size: 0.86rem;
+  color: var(--muted);
+  margin: 4px 0;
+}
+.pv-text-gaps button {
+  font: inherit;
+  color: var(--accent);
+  padding: 2px;
+  min-height: 24px;
+}

@@ -1,0 +1,10 @@
+# PDF cross-reference entries intentionally end with a space.
+*.pdf binary
+# Public source never contains local builds, QA dependencies or production takes.
+/tmp export-ignore
+/.private export-ignore
+/dist export-ignore
+/release export-ignore
+/node_modules export-ignore
+/site/dist export-ignore
+/site/.env-qa export-ignore

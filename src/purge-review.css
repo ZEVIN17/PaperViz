@@ -1,0 +1,50 @@
+.purge-review {
+  font-size: 0.93rem;
+  line-height: 1.55;
+}
+.purge-review p {
+  margin: 6px 0 14px;
+  color: var(--muted);
+}
+.purge-review ul {
+  list-style: none;
+  padding: 0 13px;
+  margin: 0 0 15px;
+  background: var(--wash);
+  border-radius: 12px;
+  max-height: min(25vh, 190px);
+}
+.purge-review li {
+  padding: 10px 0;
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.purge-review li + li {
+  border-top: 1px solid var(--border);
+}
+.purge-review li b {
+  font-weight: 570;
+}
+.purge-review li span {
+  color: var(--muted);
+}
+.purge-review label {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin-bottom: 10px;
+}
+.purge-review input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--red);
+  transform: translateY(2px);
+}
+.purge-review footer {
+  margin-top: 16px;
+  padding-top: 14px;
+  justify-content: flex-end;
+}

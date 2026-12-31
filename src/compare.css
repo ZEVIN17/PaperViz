@@ -1,0 +1,92 @@
+.compare-sources {
+  margin-block: 6px 3px;
+  border-block: 1px solid var(--border);
+  padding-block: 6px;
+  overflow-wrap: anywhere;
+}
+.compare-policy,
+.compare-results small {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.compare-search,
+.compare-preview,
+.compare-source-links {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.compare-search {
+  color: var(--muted);
+}
+.compare-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  background: transparent;
+  border: 0;
+  font-size: 0.85rem;
+  color: var(--ink);
+}
+.compare-sources .icon {
+  min-height: 27px;
+  padding: 3px 4px;
+}
+.compare-preview {
+  margin-top: 5px;
+  align-items: start;
+  font-size: 0.83rem;
+}
+.compare-preview > .grow {
+  min-width: 0;
+}
+.compare-sources strong {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 550;
+}
+.compare-quote,
+.compare-results {
+  max-height: min(15vh, 128px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.compare-quote {
+  max-height: min(10vh, 92px);
+  margin-top: 4px;
+  white-space: pre-wrap;
+  line-height: 1.55;
+}
+.compare-results button {
+  width: 100%;
+  padding: 6px;
+  text-align: left;
+  display: block;
+  white-space: normal;
+  font-size: 0.8rem;
+}
+.compare-results span {
+  display: block;
+  overflow-wrap: anywhere;
+  font-weight: 400;
+}
+.compare-results mark {
+  background: var(--chosen);
+  color: var(--strong);
+  font-weight: 600;
+}
+.turn .compare-link {
+  min-height: 22px;
+  display: inline;
+  padding: 0 2px;
+  line-height: inherit;
+  vertical-align: baseline;
+}
+.compare-source-links {
+  margin-block: 4px;
+}

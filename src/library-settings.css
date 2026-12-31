@@ -1,0 +1,63 @@
+.emergency-copies {
+  padding: 14px;
+  margin: 16px 0;
+  border-radius: 14px;
+  background: var(--wash);
+  font-size: 0.93rem;
+}
+.emergency-copies strong {
+  color: var(--accent);
+}
+.emergency-copies p {
+  margin: 8px 0;
+}
+.emergency-copies ul {
+  padding: 0;
+  max-height: 132px;
+  margin: 8px 0;
+}
+.emergency-copies li {
+  display: flex;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  padding: 7px 0;
+}
+.emergency-copies li span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.emergency-copies [role='status'] {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.emergency-copies summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.library-access {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border-inline-start: 2px solid var(--accent);
+  background: var(--wash);
+}
+.library-access p {
+  margin: 0 0 8px;
+}
+.restore-separate,
+.library-copy {
+  margin: 14px 0 4px;
+}
+.restore-separate summary,
+.library-copy summary {
+  cursor: pointer;
+  font-weight: 500;
+  color: var(--accent);
+}
+.library-copy [role='alert'] {
+  color: var(--red);
+}
+.library-copy p span {
+  color: var(--ink);
+  user-select: text;
+}

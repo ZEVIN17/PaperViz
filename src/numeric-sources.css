@@ -1,0 +1,55 @@
+.turn button.source-number {
+  display: inline;
+  vertical-align: baseline;
+  font: inherit;
+  color: inherit;
+  padding: 0;
+  margin: 0;
+  min-height: 0;
+  border: 0;
+  border-radius: 2px;
+  text-decoration: underline dotted var(--accent);
+  text-underline-offset: 0.2em;
+  user-select: text;
+  cursor: pointer;
+}
+.number-sources p {
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+.number-sources button {
+  display: grid;
+  width: 100%;
+  grid-template-columns: auto 1fr;
+  padding: 12px 9px;
+  gap: 1rem;
+  align-items: baseline;
+  border-radius: 8px;
+  text-align: left;
+  font: 1rem/1.55 var(--serif);
+}
+.number-sources button span:first-child {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--accent);
+  font: 500 0.86rem var(--sans);
+}
+.number-sources button span:last-child {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.number-sources mark {
+  color: var(--strong);
+  background: var(--chosen);
+  font-weight: bold;
+  text-decoration: underline;
+}
+.number-sources .source-cell {
+  display: block;
+  margin-bottom: 0.42rem;
+  font: 500 0.875rem/1.5 var(--sans);
+  color: var(--strong);
+  white-space: normal;
+}

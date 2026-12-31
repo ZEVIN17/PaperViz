@@ -1,0 +1,66 @@
+'use strict'
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const { bridge } = require('../../desktop/connect/agent.cjs')
+const { create } = require('../../desktop/connect/index.cjs')
+
+function temp(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pv-issued-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const root = path.join(dir, 'connections')
+  fs.mkdirSync(root)
+  const state = path.join(root, 'session.json')
+  const make = (owns = false) => bridge(root, () => ({}), fs.writeFileSync, owns)
+  return { dir, root, state, make }
+}
+test('only the owner opening a profile clears a leftover session even when tools remain disabled', async (t) => {
+  const { dir, state, make } = temp(t)
+  fs.writeFileSync(state, 'stale fixture')
+  await assert.rejects(make().start(), /busy/)
+  assert.equal(fs.readFileSync(state, 'utf8'), 'stale fixture')
+  const client = create({ dir, electron: { app: { hasSingleInstanceLock: () => true } }, send: () => {} })
+  t.after(() => client.close())
+  assert(!fs.existsSync(state))
+  assert.equal((await client.invoke('connect.status')).agent, false)
+})
+test('a later replacement descriptor survives shutdown of an older bridge', async (t) => {
+  const { root, state, make } = temp(t)
+  const client = make()
+  t.after(() => client.close())
+  await client.start()
+  await assert.rejects(make().start(), /busy/)
+  const staged = path.join(root, 'stage')
+  fs.writeFileSync(staged, 'replacement')
+  fs.renameSync(staged, state)
+  client.close()
+  assert.equal(fs.readFileSync(state, 'utf8'), 'replacement')
+})
+test(
+  'a redirected directory, skill path or session file cannot trigger setup writes or cleanup',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const { dir, root, state, make } = temp(t)
+    const ordinary = path.join(dir, 'ordinary')
+    fs.writeFileSync(ordinary, 'keep')
+    fs.symlinkSync(ordinary, state)
+    await assert.rejects(make(true).start(), /linked/)
+    assert(fs.lstatSync(state).isSymbolicLink())
+    fs.unlinkSync(state)
+    fs.linkSync(ordinary, state)
+    await assert.rejects(make(true).start(), /linked/)
+    assert(fs.existsSync(state))
+    fs.unlinkSync(state)
+    fs.symlinkSync(dir, path.join(root, 'paperviz'), 'dir')
+    await assert.rejects(make(true).start(), /linked/)
+    assert(!fs.existsSync(path.join(dir, 'SKILL.md')))
+    fs.renameSync(root, root + '-target')
+    fs.symlinkSync(root + '-target', root, 'dir')
+    fs.writeFileSync(state, 'redirected')
+    await assert.rejects(make(true).start(), /linked/)
+    assert.equal(fs.readFileSync(state, 'utf8'), 'redirected')
+    assert.equal(fs.readFileSync(ordinary, 'utf8'), 'keep')
+  },
+)

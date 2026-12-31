@@ -1,0 +1,298 @@
+{
+  "input": "0143f52c118d7fd04b488254864fbebf2bc141657c2ff007dbbba469ea6f856a",
+  "pdf": "35f9bcfe16cdb90dcbafd06a57aa151fe068b42d904845c7be9617a564b7a4cc",
+  "pages": [
+    [
+      {
+        "text": "P A P E R V I Z / R E A D I N G S T U D I E S",
+        "translation": "P A P E R V I Z / 阅 读 研 究"
+      },
+      {
+        "text": "FIELD NOTE 01",
+        "translation": "田野笔记 01"
+      },
+      {
+        "text": "The Reading Gap",
+        "translation": "阅读断点"
+      },
+      {
+        "text": "Finding a sentence again after a detour to a figure",
+        "translation": "转去查看插图后如何重新找到原先读到的句子"
+      },
+      {
+        "text": "PaperViz Studio / Methods & Materials",
+        "translation": "PaperViz Studio / 方法与材料"
+      },
+      {
+        "text": "ABSTRACT",
+        "translation": "摘要"
+      },
+      {
+        "text": "A return anchor marks the sentence a reader left before inspecting a figure. We compare it with a page number in a simulated reading task (see Fig. 1). Faster returns alone cannot establish better comprehension.",
+        "translation": "返回锚点标记读者在查看图之前离开时所读的句子。我们在模拟阅读任务中将其与页码进行比较（见 Fig. 1）。仅凭返回速度更快无法证明理解得更好。"
+      },
+      {
+        "text": "1 Where did I stop?",
+        "translation": "1 我读到哪儿了？"
+      },
+      {
+        "text": "A result on page three can change how we read the first paragraph. To check the claim we need both pages, yet looking away has a cost. A reader who knows the page may still have to scan the whole column.",
+        "translation": "第三页上的一项结果可能会改变我们对第一段的理解。要核实这一论断，我们需要对照这两页，但移开视线是有代价的。即使熟悉该页内容，读者也可能仍需扫读整栏。"
+      },
+      {
+        "text": "In this example the same page has two plausible starting points. The second contains the qualification that limits the claim. Returning to the first may hide that distinction.",
+        "translation": "在这个例子中，同一页上有两处看起来都可能是继续阅读的起点。第二处包含限定该论断适用范围的条件。回到第一处可能会让读者忽略这一区别。"
+      },
+      {
+        "text": "What would count as evidence of understanding?",
+        "translation": "什么样的表现可以作为理解的证据？"
+      },
+      {
+        "text": "We separate the time needed to find a sentence from the ability to explain it. The simulated observations concern only the first outcome.",
+        "translation": "我们将找到一个句子所需的时间与解释该句子的能力区分开来。模拟观测仅涉及前者。"
+      },
+      {
+        "text": "Illustrative paper / Simulated data / CC0",
+        "translation": "示例论文 / 模拟数据 / CC0"
+      },
+      {
+        "text": "01",
+        "translation": "01"
+      }
+    ],
+    [
+      {
+        "text": "P A P E R V I Z / R E A D I N G S T U D I E S",
+        "translation": "P A P E R V I Z / 阅 读 研 究"
+      },
+      {
+        "text": "FIELD NOTE 01",
+        "translation": "田野笔记 01"
+      },
+      {
+        "text": "2 A paired reading task",
+        "translation": "2 配对阅读任务"
+      },
+      {
+        "text": "Each trial begins with a highlighted sentence. The reader visits the comparison on page three, checks one value and returns to the text. The timer stops at the original sentence.",
+        "translation": "每次试验均从一个高亮显示的句子开始。读者查看第三页的对比内容，核对一个数值，然后返回正文。回到原句时，计时器停止计时。"
+      },
+      {
+        "text": "2.1 Two routes",
+        "translation": "2.1 两条路径"
+      },
+      {
+        "text": "The page condition stores the document and page number. The anchor condition also stores a short quotation and its location. Both conditions show the same figure at the same size.",
+        "translation": "页面条件下，系统存储文档和页码。锚点条件下，系统还存储一段简短的引文及其位置。两种条件下均以相同的尺寸显示同一幅图。"
+      },
+      {
+        "text": "2.2 Measuring the gap",
+        "translation": "2.2 测量差值"
+      },
+      {
+        "text": "Let P be the time to return using the page and A the time using the anchor. A positive difference means that the second route was faster.",
+        "translation": "设 P 为使用页面返回所需的时间，A 为使用锚点返回所需的时间。差值为正表示第二条路径更快。"
+      },
+      {
+        "text": "D = P - A",
+        "translation": "D = P - A"
+      },
+      {
+        "text": "(1)",
+        "translation": "(1)"
+      },
+      {
+        "text": "All four pairs are constructed for this example. No people participated. The numbers illustrate how to check the arithmetic in Table 1.",
+        "translation": "所有四对数据均为本示例构造而成。无人参与试验。这些数字用于说明如何核对表 1 中的算术运算。"
+      },
+      {
+        "text": "Illustrative paper / Simulated data / CC0",
+        "translation": "示例论文 / 模拟数据 / CC0"
+      },
+      {
+        "text": "02",
+        "translation": "02"
+      }
+    ],
+    [
+      {
+        "text": "P A P E R V I Z / R E A D I N G S T U D I E S",
+        "translation": "P A P E R V I Z / 阅 读 研 究"
+      },
+      {
+        "text": "FIELD NOTE 01",
+        "translation": "田野笔记 01"
+      },
+      {
+        "text": "3 Two ways back",
+        "translation": "3 两种返回方式"
+      },
+      {
+        "text": "Page number",
+        "translation": "页码"
+      },
+      {
+        "text": ">",
+        "translation": ">"
+      },
+      {
+        "text": ">",
+        "translation": ">"
+      },
+      {
+        "text": "Return anchor",
+        "translation": "返回锚点"
+      },
+      {
+        "text": ">",
+        "translation": ">"
+      },
+      {
+        "text": ">",
+        "translation": ">"
+      },
+      {
+        "text": "Fig. 1. The page is the same. The landing line differs.",
+        "translation": "图 1. 页面相同。定位到的行不同。"
+      },
+      {
+        "text": "Table 1. Return time in seconds (simulated)",
+        "translation": "表 1. 返回时间（单位：秒，模拟数据）"
+      },
+      {
+        "text": "Route",
+        "translation": "路径"
+      },
+      {
+        "text": "Trial 1",
+        "translation": "试验 1"
+      },
+      {
+        "text": "Trial 2",
+        "translation": "试验 2"
+      },
+      {
+        "text": "Trial 3",
+        "translation": "试验 3"
+      },
+      {
+        "text": "Trial 4",
+        "translation": "试验 4"
+      },
+      {
+        "text": "Mean",
+        "translation": "平均值"
+      },
+      {
+        "text": "Page number",
+        "translation": "页码"
+      },
+      {
+        "text": "12",
+        "translation": "12"
+      },
+      {
+        "text": "14",
+        "translation": "14"
+      },
+      {
+        "text": "10",
+        "translation": "10"
+      },
+      {
+        "text": "12",
+        "translation": "12"
+      },
+      {
+        "text": "12",
+        "translation": "12"
+      },
+      {
+        "text": "Return anchor",
+        "translation": "返回锚点"
+      },
+      {
+        "text": "5",
+        "translation": "5"
+      },
+      {
+        "text": "7",
+        "translation": "7"
+      },
+      {
+        "text": "6",
+        "translation": "6"
+      },
+      {
+        "text": "6",
+        "translation": "6"
+      },
+      {
+        "text": "6",
+        "translation": "6"
+      },
+      {
+        "text": "The mean difference is 6 seconds. This comparison changes the entire return mechanism. It cannot isolate the effect of the quotation from the effect of position.",
+        "translation": "平均差值为 6 秒。这一比较改变了整个返回机制。它无法将引文的影响与位置的影响区分开来。"
+      },
+      {
+        "text": "Illustrative paper / Simulated data / CC0",
+        "translation": "示例论文 / 模拟数据 / CC0"
+      },
+      {
+        "text": "03",
+        "translation": "03"
+      }
+    ],
+    [
+      {
+        "text": "P A P E R V I Z / R E A D I N G S T U D I E S",
+        "translation": "P A P E R V I Z / 阅 读 研 究"
+      },
+      {
+        "text": "FIELD NOTE 01",
+        "translation": "田野笔记 01"
+      },
+      {
+        "text": "4 What the table leaves out",
+        "translation": "4 表格未呈现的内容"
+      },
+      {
+        "text": "The shorter route in Fig. 1 locates the sentence more quickly. A shorter search might help a reader keep a question in mind. That possibility remains untested.",
+        "translation": "图 1 中较短的路径能更快地定位句子。较短的搜索过程或许有助于读者将问题记在心中。这种可能性尚未得到检验。"
+      },
+      {
+        "text": "A different experiment",
+        "translation": "另一种实验"
+      },
+      {
+        "text": "To test comprehension, ask readers to explain an unfamiliar qualification without looking back. Score answers independently of search time. To isolate location, keep the quotation fixed and vary only the landing point.",
+        "translation": "要测试理解能力，请读者在不回看原文的情况下解释一个陌生的限定条件。对答案进行评分时，不考虑搜索时间。要单独考察位置的影响，请保持引文不变，仅改变落点。"
+      },
+      {
+        "text": "Limits of the example",
+        "translation": "示例的局限性"
+      },
+      {
+        "text": "Four constructed pairs cannot support a population estimate. The figure is a schematic, not a recording of eye movements. Neither route has been tested on scans or lost originals in this example.",
+        "translation": "四组人为构造的配对数据不足以支持总体估计。该图是示意图，而非眼动记录。在本示例中，两条路径均未在扫描件或原件遗失的情况下进行过测试。"
+      },
+      {
+        "text": "References",
+        "translation": "参考文献"
+      },
+      {
+        "text": "[1] PaperViz Studio. Paired trial data. Table 1 of this example, p. 3.",
+        "translation": "[1] PaperViz Studio. 配对试验数据. 本示例的表 1，第 3 页。"
+      },
+      {
+        "text": "Illustrative paper / Simulated data / CC0",
+        "translation": "示例论文 / 模拟数据 / CC0"
+      },
+      {
+        "text": "04",
+        "translation": "04"
+      }
+    ]
+  ]
+}

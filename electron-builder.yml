@@ -1,0 +1,42 @@
+appId: org.paperviz.community
+productName: PaperViz
+asar: true
+directories:
+  output: release
+files:
+  - dist/**/*
+  - desktop/**/*.cjs
+  - desktop/lexicon-data/**/*
+  - integrations/**/*
+  - sample/PaperViz-Guide-*.pdf
+  - THIRD_PARTY.md
+  - LICENSE
+  - "!**/node_modules/**"
+protocols:
+  - name: PaperViz Citation
+    schemes:
+      - paperviz
+fileAssociations:
+  - ext: pdf
+    name: PDF Document
+    role: Viewer
+    rank: Alternate
+mac:
+  category: public.app-category.education
+  icon: build/icon.icns
+  target: dmg
+  hardenedRuntime: true
+  artifactName: PaperViz-V0.0-mac-arm64.${ext}
+win:
+  icon: build/icon.ico
+  target: nsis
+  artifactName: PaperViz-V0.0-win-x64.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  deleteAppDataOnUninstall: false
+  createDesktopShortcut: true
+
+toolsets:
+  nsis: "1.2.1"

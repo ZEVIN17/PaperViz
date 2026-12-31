@@ -1,0 +1,103 @@
+{
+  "version": "0.0.0",
+  "repo": "ZEVIN17/PaperViz",
+  "prefix": "https://zevin17.github.io/PaperViz/",
+  "downloads": [],
+  "catalog": {
+    "zh": {
+      "guide": "PaperViz-Guide-zh.pdf",
+      "screens": {
+        "welcome": "screens/zh-welcome.png",
+        "space": "screens/zh-space.png",
+        "agent": "screens/zh-agent.png",
+        "desk": "screens/zh-desk.png",
+        "translate": "screens/zh-translate.png",
+        "note": "screens/zh-note.png",
+        "chat": "screens/zh-chat.png",
+        "vision": "screens/zh-vision.png"
+      },
+      "sizes": {
+        "welcome": {
+          "width": 1440,
+          "height": 869
+        },
+        "space": {
+          "width": 1440,
+          "height": 869
+        },
+        "agent": {
+          "width": 1440,
+          "height": 869
+        },
+        "desk": {
+          "width": 1440,
+          "height": 869
+        },
+        "translate": {
+          "width": 1440,
+          "height": 869
+        },
+        "note": {
+          "width": 1440,
+          "height": 869
+        },
+        "chat": {
+          "width": 1440,
+          "height": 869
+        },
+        "vision": {
+          "width": 1440,
+          "height": 869
+        }
+      }
+    },
+    "en": {
+      "guide": "PaperViz-Guide-en.pdf",
+      "screens": {
+        "welcome": "screens/en-welcome.png",
+        "space": "screens/en-space.png",
+        "agent": "screens/en-agent.png",
+        "desk": "screens/en-desk.png",
+        "translate": "screens/en-translate.png",
+        "note": "screens/en-note.png",
+        "chat": "screens/en-chat.png",
+        "vision": "screens/en-vision.png"
+      },
+      "sizes": {
+        "welcome": {
+          "width": 1440,
+          "height": 869
+        },
+        "space": {
+          "width": 1440,
+          "height": 869
+        },
+        "agent": {
+          "width": 1440,
+          "height": 869
+        },
+        "desk": {
+          "width": 1440,
+          "height": 869
+        },
+        "translate": {
+          "width": 1440,
+          "height": 869
+        },
+        "note": {
+          "width": 1440,
+          "height": 869
+        },
+        "chat": {
+          "width": 1440,
+          "height": 869
+        },
+        "vision": {
+          "width": 1440,
+          "height": 869
+        }
+      }
+    }
+  },
+  "missing": []
+}

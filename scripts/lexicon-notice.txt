@@ -1,0 +1,30 @@
+PaperViz offline English–Chinese lexicon / PaperViz 离线英中词典
+This adapted data, including PaperViz research vocabulary and corrections, is
+available under Creative Commons Attribution-ShareAlike 4.0 International.
+https://creativecommons.org/licenses/by-sa/4.0/
+Separate license notices below apply to their respective contributions.
+The reader and lookup implementation have their own software license.
+以下所列词典数据按 CC BY-SA 4.0 分发，保留各来源声明。程序代码另行授权。
+
+Credits and changes
+* Daniel Gregorini and koreader-dicts contributors, en-zh v1.5.0.
+  https://github.com/DanielGregorini/koreader-dicts/releases/tag/v1.5.0
+  Includes Chinese Open Wordnet via Open Multilingual Wordnet, WordNet 3.0
+  and English Wiktionary. Original compilation notices are included below.
+* English and Chinese Wiktionary contributors, CC BY-SA 4.0.
+  Entry and contributor histories for each uninflected headword (use underscores for spaces)
+  https://en.wiktionary.org/wiki/HEADWORD
+  https://zh.wiktionary.org/wiki/HEADWORD
+  Follow the History tab of each entry for author credits.
+  Additional Chinese glosses from the Chinese Wiktionary dump dated 2026-12-01,
+  extracted on 2026-12-18 by Wiktextract via https://kaikki.org/zhwiktionary/
+  See Tatu Ylonen (2022), Wiktextract, https://aclanthology.org/2022.lrec-1.140/
+* CMU Pronouncing Dictionary, Carnegie Mellon University and contributors.
+  https://github.com/cmusphinx/cmudict/tree/74790861f652b15e4ac49015a90074ad62a27690
+* Simplified character conversion during preparation uses OpenCC data,
+  BYVoid and contributors, Apache 2.0. https://github.com/BYVoid/OpenCC/tree/ver.1.1.9
+* PaperViz contributors filtered entries to Chinese glosses, condensed senses,
+  normalized spelling and script, added academic vocabulary, mapped inflections,
+  converted fallback pronunciations to broad IPA and reorganized entries into indexed chunks.
+  These modifications are independent. No source endorses this product.
+

@@ -1,0 +1,120 @@
+.original.find-active {
+  container: original find-source / inline-size;
+}
+.find-active .paper-find {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 14px;
+  box-shadow: 2px 0 8px #2713020a;
+  border-inline-end: 1px solid var(--border);
+}
+.find-head {
+  padding-left: 4px;
+}
+.find-head h3 {
+  font-size: 1.08rem;
+}
+.find-tools {
+  gap: 2px;
+}
+.find-tools input {
+  margin: 8px 4px 8px 0;
+  flex: 1;
+  width: 0;
+}
+.find-tools button.icon {
+  width: 32px;
+}
+.find-meta {
+  justify-content: space-between;
+  font-size: 0.81rem;
+  min-height: 26px;
+  margin: 0 5px 5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.find-rows {
+  flex: 1;
+}
+.find-rows .result {
+  gap: 10px;
+  font-weight: 400;
+  text-wrap: pretty;
+  padding: 12px 8px;
+  align-items: baseline;
+  line-height: 1.55;
+}
+.find-rows .result b {
+  min-width: 2ch;
+  flex: none;
+  color: var(--muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.find-rows .result b small {
+  display: block;
+  font-size: 0.65rem;
+}
+.find-rows .result[aria-current] {
+  background: var(--wash);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.find-rows .result[aria-current] b {
+  color: var(--accent);
+}
+.find-rows mark {
+  color: inherit;
+  background: #edaa353d;
+  border-radius: 3px;
+  font-weight: 600;
+}
+.find-rows .find-turn {
+  width: 100%;
+  color: var(--accent);
+}
+.textLayer ::highlight(paper-match) {
+  background-color: #ffc84969;
+}
+.textLayer ::highlight(paper-current) {
+  background-color: #ff822178;
+  text-decoration: underline 2px #ae511b;
+}
+@container find-source (width >= 720px) {
+  .find-active .drawer {
+    width: clamp(285px, 31cqw, 342px);
+  }
+  .find-active .viewport {
+    margin-inline-start: clamp(285px, 31cqw, 342px);
+  }
+}
+@container find-source (width < 720px) {
+  .find-active .paper-find {
+    position: relative;
+    inset: auto;
+    order: 2;
+    flex: 0 0 42%;
+    min-height: 0;
+    width: 100%;
+    padding: 5px 12px;
+    border-block-start: 1px solid var(--border);
+    box-shadow: none;
+  }
+  .find-head {
+    position: absolute;
+    right: 8px;
+    top: 7px;
+  }
+  .find-head h3 {
+    display: none;
+  }
+  .find-tools {
+    padding-inline-end: 35px;
+  }
+  .find-tools input {
+    margin-block: 2px;
+  }
+  .find-meta {
+    margin-block-end: 0;
+  }
+}

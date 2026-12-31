@@ -1,0 +1,424 @@
+'use strict'
+const fs = require('node:fs')
+const path = require('node:path')
+const { randomUUID } = require('node:crypto')
+const { bridge, createAgent } = require('./agent.cjs')
+const { createVault } = require('./vault.cjs')
+const { createMirror } = require('./mirror.cjs')
+const { discoverLibraries } = require('./libraries.cjs')
+const { createWorkspace, layouts } = require('./workspace.cjs')
+const { createCollections, restoreCollection } = require('./zotero-collections.cjs')
+const { createZotero } = require('./zotero.cjs')
+const { createReferences } = require('./zotero-references.cjs')
+const { detect, routes, native } = require('./detect.cjs')
+const { configure, defaults, createAI } = require('./ai.cjs')
+const { inspectPair } = require('./compare.cjs')
+const { restoreBindings } = require('./session-route.cjs')
+
+function atomic(file, bytes) {
+  const temporary = file + '.' + randomUUID() + '.tmp'
+  try {
+    fs.writeFileSync(temporary, bytes, { mode: 0o600, flag: 'wx', flush: true })
+    fs.renameSync(temporary, file)
+  } finally {
+    fs.rmSync(temporary, { force: true })
+  }
+}
+
+function create({ dir, electron, send, agent, store, zoteroRequest }) {
+  const root = path.join(dir, 'connections')
+  const cwd = path.join(root, 'isolated')
+  fs.mkdirSync(root, { recursive: true, mode: 0o700 })
+  fs.mkdirSync(cwd, { recursive: true, mode: 0o700 })
+  const file = path.join(root, 'providers.json')
+  let state = { ...structuredClone(defaults), agentScope: 'selection' },
+    closed = false,
+    issue = ''
+  try {
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8'))
+    if (
+      !saved ||
+      typeof saved !== 'object' ||
+      Array.isArray(saved) ||
+      ['linked', 'agent'].some((k) => k in saved && typeof saved[k] !== 'boolean') ||
+      ['vault', 'note'].some((k) => k in saved && typeof saved[k] !== 'string') ||
+      ['api', 'local'].some(
+        (k) =>
+          k in saved &&
+          (!saved[k] ||
+            typeof saved[k].model !== 'string' ||
+            typeof saved[k].base !== 'string' ||
+            'key' in saved),
+      )
+    )
+      throw new Error('Invalid connection settings.')
+    const validated = configure(state, saved)
+    validated.bindings = restoreBindings(saved.bindings)
+    // Preserve active v1 automation. A disabled or unknown configuration
+    // does not grant library-wide access when first enabled after upgrade.
+    validated.agentScope =
+      saved.agentScope === 'library' || (saved.agentScope === undefined && saved.agent === true)
+        ? 'library'
+        : 'selection'
+    if (typeof saved.api?.secret === 'string') validated.api.secret = saved.api.secret
+    const mirror =
+      /^[a-f0-9]{64}$/.test(saved.mirror?.key) && typeof saved.mirror?.zh === 'boolean'
+        ? {
+            key: saved.mirror.key,
+            zh: saved.mirror.zh,
+            ...(layouts.includes(saved.mirror.layout) && { layout: saved.mirror.layout }),
+          }
+        : null
+    const referenceWatch =
+      /^[0-9a-f]{64}$/.test(saved.referenceWatch?.library) &&
+      typeof saved.referenceWatch?.server === 'string' &&
+      /^[a-zA-Z0-9_-]{1,128}$/.test(saved.referenceWatch.server)
+        ? { library: saved.referenceWatch.library, server: saved.referenceWatch.server }
+        : null
+    state = {
+      ...validated,
+      vault: saved.vault || '',
+      note: saved.note || '',
+      mirror,
+      referenceWatch,
+      collection: restoreCollection(saved.collection),
+    }
+  } catch (e) {
+    if (e.code !== 'ENOENT') issue = '配置损坏，请检查备份 · Configuration unreadable. Check backups.'
+  }
+  function set(partial) {
+    if (closed) throw new Error('已关闭 · Closed')
+    const next = { ...state, ...partial }
+    if (issue && fs.existsSync(file))
+      fs.copyFileSync(file, file + '.' + randomUUID() + '.bak', fs.constants.COPYFILE_EXCL)
+    atomic(file, JSON.stringify(next))
+    issue = ''
+    state = next
+  }
+  const config = () => state
+  const mirror = createMirror({ store, root, config, set, send })
+  const vault = createVault({
+    config,
+    set: (data) => {
+      set(data)
+      if ('vault' in data) {
+        workspace.reset()
+        mirror.stop()
+      }
+    },
+    electron,
+  })
+  const workspace = createWorkspace({ dir, store, electron, config, mirror, vault })
+  const linked = (id) => mirror.changed('patch', { id, patch: { metadata: { zotero: true } } })
+  const collections = createCollections({
+    request: zoteroRequest,
+    config,
+    set,
+    electron,
+    store,
+    changed: linked,
+  })
+  const zotero = createZotero({ electron, request: zoteroRequest })
+  const references = createReferences({
+    store,
+    client: zotero,
+    config,
+    set,
+    send,
+    changed: linked,
+  })
+  const ai = createAI({
+    store,
+    electron,
+    cwd,
+    config,
+    send: (event) => {
+      if (!closed) send(event)
+    },
+  })
+  const client = bridge(
+    root,
+    (op, data) => agent(op, data, state.agentScope),
+    atomic,
+    electron.app?.hasSingleInstanceLock?.() === true,
+  )
+  const ready = state.agent
+    ? client.start().catch(() => {
+        issue = '代理启动失败，请重新启用 · Agent startup failed. Re-enable the connection.'
+      })
+    : Promise.resolve()
+
+  function status() {
+    const { vault, note, provider, translation, api, local, linked } = state
+    const { command, cli } = client.setup()
+    const installed = detect()
+    const status = ai.describe(state)
+    for (const name of native) if (!installed[name]) status.routes[name].ready = false
+    if (native.includes(provider) && !installed[provider]) status.ready = false
+    if (native.includes(translation) && !installed[translation]) status.translationReady = false
+    return {
+      vault,
+      note,
+      mirror: mirror.enabled(),
+      workspaceLayout: state.mirror?.layout || '',
+      collection: state.collection || null,
+      mirrorLanguage: mirror.enabled() ? (state.mirror.zh ? 'zh' : 'en') : null,
+      provider,
+      translation,
+      api: { base: api.base, model: api.model, hasKey: !!api.secret },
+      local: { base: local.base, model: local.model },
+      linked,
+      codex: installed.codex,
+      installed,
+      ...status,
+      agent: client.active(),
+      agentScope: state.agentScope,
+      command,
+      cli,
+      issue,
+    }
+  }
+  async function update(data) {
+    const snapshot = state
+    const next = configure(snapshot, data, electron.safeStorage)
+    if (data.agentScope !== undefined) {
+      if (!['library', 'selection'].includes(data.agentScope)) throw Error('Invalid agent scope.')
+      next.agentScope = data.agentScope
+    }
+    const revoke = data.agent === false
+    const started = !client.active() && next.agent
+    if (started) await client.start(() => !closed && state === snapshot)
+    try {
+      if (started && snapshot !== state)
+        throw new Error('连接设置已更新，请重试 · Connection settings changed. Retry.')
+      set({
+        ...next,
+        vault: state.vault,
+        note: state.note,
+        mirror: state.mirror,
+        referenceWatch: state.referenceWatch,
+        collection: state.collection,
+      })
+    } catch (e) {
+      if (started) client.close()
+      throw e
+    }
+    if (!state.agent) client.close()
+    if (revoke && agent) await agent('revokeSelection', {})
+    if (data.linked === false) ai.disconnect('codex')
+    return status()
+  }
+  async function disconnect(provider) {
+    switch (provider) {
+      case 'codex':
+        return update({ linked: false, choices: { codex: null } })
+      case 'claude':
+      case 'opencode':
+      case 'dsh':
+        ai.disconnect(provider)
+        return update({ choices: { [provider]: null } })
+      case 'agent':
+        return update({ agent: false })
+      case 'vault':
+        workspace.reset()
+        vault.reset()
+        set({ vault: '', note: '', mirror: null })
+        mirror.stop()
+        break
+      case 'api':
+      case 'local':
+        ai.disconnect(provider)
+        return update({
+          [provider]: { ...defaults[provider], ...(provider === 'api' ? { key: '' } : {}) },
+          choices: { [provider]: null },
+        })
+      case 'collection':
+        collections.disconnect()
+        break
+      case 'zotero':
+        references.disable()
+        break
+      default:
+        throw new Error('没有该连接 · Unknown connection.')
+    }
+    return status()
+  }
+  async function invoke(op, data = {}) {
+    await ready
+    if (closed) throw new Error('已关闭 · Closed')
+    switch (op) {
+      case 'connect.status':
+        return status()
+      case 'connect.discover':
+        return detect()
+      case 'connect.usage':
+        return ai.usage()
+      case 'connect.models':
+        return ai.models(data.provider, data)
+      case 'connect.save':
+        return update(data)
+      case 'connect.disconnect':
+        return disconnect(data.provider)
+      case 'connect.test': {
+        const kind = data.provider
+        const target = { zotero, vault, agent: client }[kind]
+        if (target?.test) return { ok: true, detail: await target.test() }
+        if (![...native, 'api', 'local'].includes(kind)) throw new Error('没有该连接 · Unknown connection.')
+        return { ok: true, detail: await ai.test(kind) }
+      }
+      case 'connect.share':
+        return agent('shareSelection', data)
+      case 'connect.selectionStatus':
+        return agent('selectionStatus')
+      case 'connect.shareContext':
+        return agent('shareContext', data)
+      case 'connect.clearSelection':
+        return agent('revokeSelection')
+      case 'connect.setup':
+        return client.setup()
+      case 'connect.install':
+        if (!Object.hasOwn(routes, data.provider || 'codex')) throw new Error('Unknown guide.')
+        await electron.shell.openExternal(routes[data.provider || 'codex'])
+        return status()
+      case 'connect.login':
+        return ai.login()
+      case 'connect.compare':
+        return inspectPair(store, data)
+      case 'connect.ask':
+        return ai.start(data)
+      case 'connect.stop':
+        return ai.stop(data.id)
+      case 'connect.translate':
+        return ai.start(data, true)
+      case 'connect.libraries':
+        return discoverLibraries({ electron, dir })
+      case 'connect.workspacePlans':
+        return workspace.plans()
+      case 'connect.workspaceEnable':
+        await workspace.enable(data)
+        return status()
+      case 'connect.workspaceCancel':
+        return workspace.cancel(data)
+      case 'connect.workspaceReveal':
+        return workspace.reveal()
+      case 'connect.vault': {
+        const paths = data.candidate ? (await discoverLibraries({ electron, dir })).vaults : []
+        await vault.selectVault(paths.includes(data.candidate) ? data.candidate : undefined)
+        return status()
+      }
+      case 'connect.mirrorEnable':
+        workspace.reset()
+        await mirror.enable(data)
+        return status()
+      case 'connect.mirrorDisable':
+        workspace.reset()
+        set({ mirror: null })
+        mirror.stop()
+        return status()
+      case 'connect.mirrorPaper':
+        return mirror.paperStatus(data.paper)
+      case 'connect.mirrorStatus':
+        return mirror.overview()
+      case 'connect.mirrorSync':
+        return mirror.sync()
+      case 'connect.mirrorAdditions':
+        if (!data.vault || state.vault !== data.vault) throw Error('Vault changed.')
+        return mirror.request('additions', { paper: data.paper, note: data.note })
+      case 'connect.mirrorReview':
+        return mirror.request('review', { paper: data.paper })
+      case 'connect.mirrorRecover':
+        if (data.confirm !== true) throw Error('Approval required.')
+        return mirror.request('recover', { paper: data.paper })
+      case 'connect.mirrorVersion':
+        return mirror.request('version', { paper: data.paper, prior: data.prior })
+      case 'connect.mirrorResolve':
+        return mirror.request('resolve', { paper: data.paper, approval: data.approval })
+      case 'connect.note':
+        await vault.selectNote(data)
+        return status()
+      case 'connect.preview':
+        return vault.preview(data)
+      case 'connect.write':
+        return vault.write(data)
+      case 'connect.obsidian':
+        return vault.open(data)
+      case 'connect.zoteroLinks':
+        return references.overview(data)
+      case 'connect.zoteroDetail':
+        return references.detail(data)
+      case 'connect.zoteroCheck':
+        return references.check(data)
+      case 'connect.zoteroVerify':
+        return references.verify(data)
+      case 'connect.zoteroAlternatives':
+        return references.alternatives(data)
+      case 'connect.zoteroApply':
+        return references.apply(data)
+      case 'connect.zoteroWatch':
+        return references.enable(data)
+      case 'connect.collectionPlan':
+        return collections.plan()
+      case 'connect.collectionConnect':
+        await collections.connect(data)
+        return status()
+      case 'connect.collectionCancel':
+        return collections.cancel(data)
+      case 'connect.collectionVerify':
+        await collections.verify()
+        return status()
+      case 'connect.collectionAdd':
+        return collections.add(data)
+      case 'connect.collectionOpen':
+        await collections.open()
+        return status()
+      case 'connect.zotero': {
+        const collection = data.collection ? await collections.verify() : null
+        if (collection && collection.key !== data.collection) throw Error('集合已变 · Collection changed.')
+        return zotero.search(data, collection)
+      }
+      case 'connect.attachments':
+        return zotero.attachments(data)
+      case 'connect.attachment':
+        return references.importable(await zotero.attachment(data))
+      case 'connect.backlink':
+        return references.backlink(data)
+      default:
+        throw new Error('未知操作 · Unknown connection action.')
+    }
+  }
+  function close() {
+    closed = true
+    workspace.reset()
+    collections.reset()
+    references.close()
+    mirror.stop()
+    ai.disconnect()
+    vault.reset()
+    client.close()
+  }
+  function changed(op, data, result) {
+    if (op === 'records' && data.reader === true) references.opened(data.id)
+    if (op === 'restore') references.reset()
+    if (op === 'connect.attachment' && result?.id) references.invalidate(result.id)
+    if (op === 'patch' && data.patch?.metadata?.zotero !== undefined) references.invalidate(data.id)
+    if (
+      op === 'purge' ||
+      (op === 'organize' && data.action === 'trash') ||
+      (op === 'patch' && data.patch?.deleted)
+    )
+      for (const id of data.ids || [data.id]) references.invalidate(id, op === 'purge')
+    if (
+      agent &&
+      (op === 'purge' ||
+        (op === 'patch' && data.patch?.deleted) ||
+        (op === 'organize' && data.action === 'trash'))
+    ) {
+      // Putting a paper back into the library cannot revive a prior share.
+      Promise.resolve(agent('revokeSelection', { paper: data.ids || data.id })).catch(() => {})
+    }
+    return mirror.changed(op, data, result)
+  }
+  return { invoke, close, changed }
+}
+
+module.exports = { create, createAgent }

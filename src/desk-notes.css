@@ -1,0 +1,69 @@
+.desk-note-context,
+.desk-note-status {
+  display: flex;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+.desk-note-context > * {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.desk-note-context b {
+  color: var(--accent);
+}
+.desk-note-list {
+  max-height: 54vh;
+  margin: 12px -8px;
+  padding: 5px;
+}
+.desk-note-hit {
+  justify-content: space-between;
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 12px;
+}
+.desk-note-hit + .desk-note-hit {
+  margin-top: 4px;
+}
+.desk-note-hit > span {
+  min-width: 0;
+}
+.desk-note-hit b,
+.desk-note-hit small,
+.desk-note-hit span span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.desk-note-hit small {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.desk-note-hit small,
+.desk-note-hit svg {
+  color: var(--accent);
+}
+.desk-note-hit b {
+  margin: 4px 0;
+  font-weight: 600;
+}
+.desk-note-hit span span {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.desk-note-hit mark {
+  background: var(--wash);
+  color: var(--strong);
+  font-weight: 600;
+}
+.editor::highlight(note-match) {
+  color: #412b11;
+  background: #ffdf8a;
+}

@@ -1,0 +1,95 @@
+name: Desktop verification
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: Use protected platform signing credentials
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            target: mac
+          - os: windows-2025
+            target: win
+    runs-on: ${{ matrix.os }}
+    environment: ${{ inputs.sign && 'desktop-signing' || 'desktop-tests' }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - if: ${{ !inputs.sign }}
+        run: node scripts/pack.cjs ${{ matrix.target }}
+      - name: Sign and notarize on macOS
+        if: inputs.sign && runner.os == 'macOS'
+        env:
+          PV_SIGN: '1'
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -eu
+          : "${CSC_LINK:?}" "${CSC_KEY_PASSWORD:?}" "${APPLE_ID:?}" "${APPLE_APP_SPECIFIC_PASSWORD:?}" "${APPLE_TEAM_ID:?}"
+          node scripts/pack.cjs mac
+          app=release/mac-arm64/PaperViz.app
+          xcrun stapler validate "$app"
+          spctl --assess -vv --type execute "$app"
+          for disk in release/*.dmg; do
+            xcrun notarytool submit "$disk" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --wait --output-format json | jq -e '.status == "Accepted"'
+            xcrun stapler staple "$disk"
+            xcrun stapler validate "$disk"
+          done
+      - name: Sign Windows installer
+        if: inputs.sign && runner.os == 'Windows'
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          if (!$env:WIN_CSC_LINK -or !$env:WIN_CSC_KEY_PASSWORD) { throw 'Missing Windows identity' }
+          node scripts/pack.cjs win
+          if ($LASTEXITCODE) { throw 'Build failed' }
+          foreach ($f in (Get-Item release/*.exe,release/win-unpacked/PaperViz.exe)) {
+            if ((Get-AuthenticodeSignature $f.FullName).Status -ne 'Valid') { throw 'Invalid Authenticode signature' }
+          }
+      - name: Copy from DMG and exercise installed application
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p tmp
+          bash scripts/install-test.sh release/*.dmg tmp/native
+          export PV_APP="$PWD/tmp/native/PaperViz.app/Contents/MacOS/PaperViz"
+          node tests/reader.cjs
+          node tests/connect/editing-focus.cjs --installed
+          node tests/control-motion.cjs --new
+      - name: Install, exercise, uninstall and reinstall
+        if: runner.os == 'Windows'
+        run: ./scripts/windows-test.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PaperViz-${{ matrix.target }}
+          if-no-files-found: error
+          path: |
+            release/*.dmg
+            release/*.exe
+            evidence/nightly/release/installed-reader.json
+            evidence/screens
+            tmp/editing-focus/installed
+            evidence/nightly/release/windows-native.json

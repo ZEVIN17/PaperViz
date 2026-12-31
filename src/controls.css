@@ -1,0 +1,217 @@
+/* Native semantics, top-layer menus. No React remount between press and choice. */
+:root {
+  --pv-spring: linear(0, 0.315 11%, 0.678 25%, 0.902 40%, 1.013 59%, 1.018 72%, 1);
+  --pv-out: cubic-bezier(0.2, 0.78, 0.2, 1);
+  --pv-focus: color-mix(in srgb, var(--accent) 76%, var(--ink));
+}
+@supports (appearance: base-select) {
+  select,
+  select::picker(select) {
+    appearance: base-select;
+  }
+  select {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    min-block-size: 2.29rem;
+    max-inline-size: 100%;
+    border-radius: 10px;
+    font-weight: 500;
+    padding: 0.4rem 0.68rem;
+    border: 1px solid transparent;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--raised) 92%, white), var(--raised));
+    box-shadow: var(--rest-shadow);
+    transition:
+      box-shadow 0.14s var(--pv-out),
+      background-color 0.14s,
+      border-color 0.14s;
+  }
+  select:hover:not(:disabled),
+  select:open {
+    background: var(--chosen);
+    box-shadow: var(--chosen-shadow);
+  }
+  select:disabled {
+    cursor: default;
+    opacity: 0.55;
+  }
+  select::picker-icon {
+    content: '';
+    flex: none;
+    inline-size: 13px;
+    block-size: 13px;
+    background: var(--muted);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.9' d='M4.3 5.8 8 2.4l3.7 3.4M4.3 10.2 8 13.6l3.7-3.4'/%3E%3C/svg%3E")
+      center/100% no-repeat;
+    transition: scale 0.16s var(--pv-spring);
+  }
+  select:open::picker-icon {
+    scale: 0.88;
+    background: var(--accent);
+  }
+  select::picker(select) {
+    box-sizing: border-box;
+    font: inherit;
+    font-size: 0.93rem;
+    font-weight: 450;
+    background: color-mix(in srgb, var(--raised) 97%, transparent);
+    color: var(--ink);
+    border-radius: 15px;
+    border: 1px solid color-mix(in srgb, var(--muted) 26%, transparent);
+    padding: 5px;
+    margin-block: 5px;
+    min-inline-size: min(9rem, 90vw);
+    max-inline-size: min(30rem, 92vw);
+    max-block-size: min(48vh, 26rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    box-shadow:
+      0 12px 34px #391f1326,
+      0 2px 5px #29140312;
+    opacity: 0;
+    scale: 0.985;
+    transform-origin: 50% 0;
+    pointer-events: none;
+    transition:
+      opacity 0.12s var(--pv-out),
+      scale 0.18s var(--pv-spring),
+      display 0.12s allow-discrete,
+      overlay 0.12s allow-discrete;
+  }
+  select:open::picker(select) {
+    opacity: 1;
+    scale: 1;
+    pointer-events: auto;
+  }
+  @starting-style {
+    select:open::picker(select) {
+      opacity: 0;
+      scale: 0.985;
+    }
+  }
+  select option {
+    min-height: 2.1rem;
+    border-radius: 9px;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+    white-space: normal;
+    padding: 6px 12px 6px 8px;
+    display: flex;
+    align-items: center;
+    gap: 0.52rem;
+    cursor: pointer;
+    line-height: 1.38;
+  }
+  select option::checkmark {
+    content: '✓';
+    width: 1em;
+    color: var(--strong);
+    font-weight: 650;
+  }
+  select option:checked {
+    background-color: var(--wash);
+    color: var(--strong);
+    font-weight: 580;
+  }
+  select option:is(:hover, :focus-visible) {
+    background: var(--strong);
+    color: var(--paper);
+    outline: 0;
+  }
+  select option:is(:hover, :focus-visible)::checkmark {
+    color: inherit;
+  }
+  select option:disabled {
+    opacity: 0.52;
+    cursor: default;
+  }
+}
+/* Low specificity keeps the native focus fallback from overriding editors.
+   Chromium also matches :focus-visible on a pointer-focused text field. */
+:focus-visible,
+:where(:root[data-input='keyboard'] :is(button, select, [tabindex], input)):focus {
+  outline: 2px solid var(--pv-focus);
+  outline-offset: 2px;
+}
+/* The Lens track leaves 3px before the scrolling toolbar clips descendants.
+   Keep the 2px keyboard outline visible against either forced or regular colors. */
+:root[data-input='keyboard'] .lens-switch > button:focus {
+  outline-offset: 0;
+  z-index: 1;
+}
+:root[data-input='keyboard'] .viewport:focus {
+  outline-offset: -3px;
+}
+button:active:not(:disabled) {
+  transition-duration: 70ms;
+}
+button.primary:hover:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+}
+@media (prefers-reduced-motion: reduce) {
+  select::picker(select),
+  select::picker-icon {
+    transition: none !important;
+  }
+  button:is(:hover, :active) {
+    transform: none !important;
+  }
+}
+@media (forced-colors: none) {
+  /* When a picker opens, focus moves to its option while the select stays open. */
+  :root[data-input='pointer']
+    :is(button, select, option, dialog, [tabindex], input, a[href]):is(:focus, :active, :open) {
+    outline: 0;
+  }
+
+  /* Editing is independent of how focus arrived, including Tab and autofocus.
+     Leave the notebook paper uninterrupted, with the caret as its insertion cue. */
+  :is(
+    input:read-write,
+    input[readonly],
+    textarea,
+    [contenteditable]:not([contenteditable='false']),
+    [role='textbox']
+  ):focus {
+    outline: 0;
+    caret-color: var(--accent);
+  }
+  .noteTitle:focus::placeholder,
+  .editor:focus:empty::before {
+    color: var(--pv-focus);
+  }
+
+  /* One surface per control. A nested input casts no second shadow, and a
+     button inside a field never lights up the entire container. */
+  :where(input:read-write, input[readonly], textarea):not(
+    .noteTitle,
+    .search *,
+    .lens-field *,
+    .composer *
+  ),
+  :is(.search, .lens-field, .composer) {
+    border-color: transparent;
+    box-shadow: var(--rest-shadow);
+    transition:
+      box-shadow 0.15s var(--pv-out),
+      background-color 0.15s var(--pv-out);
+    &:focus,
+    &:has(> :is(input, textarea):focus) {
+      background-color: color-mix(in srgb, var(--accent) 5%, var(--raised));
+      box-shadow: var(--chosen-shadow);
+    }
+  }
+}
+@media (forced-colors: active) {
+  :focus-visible,
+  :is(input, textarea, [contenteditable], [role='textbox']):focus {
+    outline: 2px solid Highlight !important;
+  }
+  button:is([aria-pressed='true'], [aria-expanded='true']),
+  .book.selected {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

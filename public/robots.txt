@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://zevin17.github.io/PaperViz/sitemap.xml

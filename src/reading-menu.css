@@ -1,0 +1,264 @@
+.original {
+  container: original / inline-size;
+}
+.bar.pv-read-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 0;
+  padding-inline: 12px;
+  overflow: visible;
+}
+.pv-read-bar > .row {
+  gap: 3px;
+}
+.pv-read-bar > .row:last-child {
+  justify-self: end;
+}
+.bar.pv-read-bar .pageNav {
+  gap: 3px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.pv-read-bar .pageNav input {
+  width: 4.2ch;
+  min-height: 28px;
+  border: 1px solid transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+  padding: 3px 0;
+  font-weight: 550;
+  border-radius: 7px;
+}
+.pv-read-bar .pageNav input:is(:hover, :focus) {
+  background: var(--raised);
+  border-color: transparent;
+  box-shadow:var(--rest-shadow);
+}
+.pv-read-bar .pageNav .page-total {
+  padding-right: 6px;
+  user-select: none;
+}
+.pv-read-bar .zoom-value {
+  min-width: 4.6ch;
+  font-variant-numeric: tabular-nums;
+}
+.pv-menu,
+.pv-menu > button {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+.pv-menu > button[aria-expanded='true'] {
+  color: var(--strong);
+  background: var(--wash);
+}
+.pv-menu > button:has(.zoom-value) {
+  padding-inline: 6px;
+  gap: 3px;
+}
+.pv-menu > button:has(.zoom-value) svg {
+  width: 12px;
+  height: 12px;
+  color: var(--muted);
+}
+.pv-pop {
+  position: fixed;
+  margin: 0;
+  inset: auto;
+  padding: 5px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+  background: var(--raised);
+  box-shadow:
+    0 12px 35px #2113071f,
+    0 2px 6px var(--shade),
+    inset 0 1px #ffffff15;
+  color: var(--ink);
+  overflow: auto;
+  font-size: 0.9rem;
+  overscroll-behavior: contain;
+  user-select: none;
+}
+.pv-pop:popover-open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+}
+.pv-pop hr {
+  height: 1px;
+  margin: 4px 8px;
+  border: 0;
+  background: var(--border);
+}
+.bar .pv-pop button {
+  width: 100%;
+  min-height: 35px;
+  justify-content: flex-start;
+  border-radius: 9px;
+  box-shadow: none;
+  padding: 6px 9px;
+  gap: 10px;
+  font-size: 0.87rem;
+  white-space: normal;
+  text-align: left;
+}
+.pv-pop button svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.pv-pop button kbd {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+.bar .pv-pop .chosen {
+  margin-left: auto;
+  color: var(--accent);
+}
+.bar .pv-pop button:focus-visible {
+  outline-offset: -2px;
+}
+.pv-pop.pv-options {
+  padding: 14px;
+  gap: 10px;
+}
+.pv-options label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.86rem;
+}
+.pv-options.pv-pop select {
+  max-width: 70%;
+  min-width: 7rem;
+}
+.pv-options.pv-pop textarea {
+  width: 100%;
+  resize: vertical;
+  font-size: 0.9rem;
+  min-height: 5rem;
+}
+.pv-options.pv-pop button {
+  background: var(--wash);
+  overflow-wrap: anywhere;
+}
+.pv-options.pv-pop button:hover {
+  color: var(--strong);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pv-pop:popover-open {
+    animation: pv-pop-show 175ms var(--pv-spring);
+  }
+  @keyframes pv-pop-show {
+    from {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+.bar .pv-pop .pv-outline-compact {
+  display: none;
+}
+@container original (width < 380px) {
+  .bar.pv-read-bar {
+    padding-inline: 5px;
+  }
+  .bar.pv-read-bar > .row {
+    gap: 0;
+  }
+  .bar.pv-read-bar button.icon {
+    width: 27px;
+    padding: 4px;
+  }
+  .pv-read-bar .pageNav .page-total {
+    padding-right: 1px;
+  }
+  .bar.pv-read-bar .pageNav {
+    gap: 0;
+  }
+  .pv-menu > button:has(.zoom-value) {
+    padding-inline: 3px;
+  }
+}
+@container original (width < 320px) {
+  .pv-outline-main {
+    display: none;
+  }
+  .bar .pv-pop .pv-outline-compact {
+    display: flex;
+  }
+  .bar.pv-read-bar {
+    grid-template-columns: auto 1fr auto;
+  }
+  .bar.pv-read-bar .pageNav {
+    justify-self: center;
+  }
+  .pv-menu > button:has(.zoom-value) svg {
+    display: none;
+  }
+}
+@container original (width < 248px) {
+  .pv-read-bar .page-total {
+    display: none;
+  }
+}
+@container original (width < 375px) {
+  .pv-read-bar .row:has(> button:nth-child(3)) > .pv-outline-main {
+    display: none;
+  }
+  .pv-read-bar:has(.row > button:nth-child(3)) .pv-pop .pv-outline-compact {
+    display: flex;
+  }
+}
+
+/* Extra page names never displace the PDF ordinal or the zoom controls. */
+.pv-read-bar .pageNav { position: relative }
+.pv-read-bar .page-folio {
+  display: none;
+  position: absolute;
+  inset-inline-start: calc(100% + 6px);
+  color: var(--muted);
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
+  max-width: min(10rem, 17cqw);
+}
+.pv-read-bar .page-folio span { overflow: hidden; text-overflow: ellipsis }
+@container (width >= 44rem) {
+  .pv-read-bar button.page-folio { display: inline-flex }
+}
+.page-how {
+  display: none;
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 7;
+  width: min(24rem, 85cqw);
+  padding: .65rem .9rem;
+  border: 1px solid var(--border);
+  background: var(--paper);
+  box-shadow: var(--rest-shadow);
+  color: var(--muted);
+  border-radius: 10px;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.page-how b { display: block; color: var(--ink) }
+.pv-read-bar .pageNav input:focus ~ .page-how { display: block }
+@container (width < 44rem) {
+  .bar.pv-read-bar { position: relative }
+  .pv-read-bar .pageNav { position: static }
+  .pv-read-bar .page-how { top: 100% }
+}

@@ -1,0 +1,172 @@
+.pv-vault,
+.pv-mirror-report,
+.pv-mirror-permission,
+.pv-mirror-review,
+.pv-vault-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.pv-vault-picker {
+  width: 100%;
+  gap: 4px;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+.pv-vault-picker select {
+  min-width: 0;
+  width: 100%;
+  color: var(--ink);
+}
+.pv-vault details summary,
+.pv-mirror-history summary {
+  cursor: pointer;
+  font-size: 0.91rem;
+  color: var(--strong);
+  padding-block: 8px;
+}
+.pv-mirror-permission {
+  border-top: 1px solid var(--border);
+  padding-block: 13px 5px;
+}
+.pv-mirror-permission strong,
+.pv-mirror-report .row span {
+  font-weight: 550;
+  color: var(--strong);
+}
+.pv-mirror-report {
+  border-block: 1px solid var(--border);
+  padding-block: 8px;
+  gap: 3px;
+  font-size: 0.91rem;
+}
+.pv-mirror-report button.pv-mirror-row {
+  justify-content: flex-start;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 9px;
+  text-align: start;
+  width: 100%;
+  padding: 9px 6px;
+}
+.pv-mirror-row > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pv-mirror-row small,
+.pv-mirror-review small {
+  color: var(--muted);
+}
+.pv-mirror-review {
+  align-content: start;
+  max-height: 70vh;
+  padding: 5px 8px 14px;
+  user-select: text;
+}
+.pv-mirror-review pre {
+  max-height: 25vh;
+  font-size: 0.84rem;
+}
+.pv-mirror-review p {
+  margin: 0;
+}
+.pv-mirror-copies {
+  margin: 3px 0;
+  padding: 10px 12px 10px 34px;
+  background: var(--wash);
+  border-radius: 8px;
+  font-size: 0.91rem;
+}
+.pv-mirror-copies li + li {
+  margin-top: 7px;
+}
+.pv-mirror-copies li::marker {
+  color: var(--muted);
+}
+.pv-mirror-history .row {
+  justify-content: space-between;
+}
+.pv-mirror-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 12px;
+}
+.pv-mirror-compare h4 {
+  margin: 0 0 0.35rem;
+  font-weight: 550;
+}
+.pv-mirror-compare pre {
+  margin: 0;
+  font: inherit;
+  background: var(--wash);
+}
+.pv-mirror-compare section:last-child pre {
+  background: var(--chosen);
+}
+.pv-vault-path {
+  user-select: text;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.pv-vault-path summary,
+.pv-vault details.pv-vault-path summary {
+  color: var(--ink);
+  cursor: pointer;
+  padding-block: 0;
+}
+.pv-vault-path span {
+  font-size: 0.82rem;
+}
+.settings .result:has(small) {
+  display: grid;
+  gap: 4px;
+}
+.settings .result small {
+  color: var(--muted);
+}
+.mirror-preview {
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.mirror-preview p {
+  font-size: 0.9rem;
+  color: var(--muted);
+  margin-block: 12px;
+}
+.mirror-preview small {
+  display: block;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.mirror-preview input[type='search'] {
+  width: 100%;
+  margin-block: 5px;
+}
+.mirror-preview .mirror-example,
+.mirror-preview .mirror-list {
+  max-height: min(48vh, 480px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.mirror-preview .mirror-example {
+  margin-top: 13px;
+  user-select: text;
+  font-size: 0.87rem;
+  white-space: pre-wrap;
+}
+.mirror-list button {
+  white-space: normal;
+  text-align: start;
+  padding-block: 11px;
+  width: 100%;
+}
+.mirror-list button > span {
+  flex: 1;
+  min-width: 0;
+}

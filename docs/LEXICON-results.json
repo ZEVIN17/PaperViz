@@ -1,0 +1,103 @@
+{
+  "recordedAt": "2026-12-29T14:10:03.925Z",
+  "platform": "darwin",
+  "arch": "arm64",
+  "node": "v25.2.1",
+  "engine": "91a5ed350509bce734e6444c44d531a9fead05064d9e85069823e5366213c1b2",
+  "manifest": "fd5fd363200b8ceedbc87052d33bea0edd1ad2ea8abab9e5326c03ab02a7cc3e",
+  "packagedBytes": 3906773,
+  "headwords": 116868,
+  "headKeys": 114826,
+  "original": 860,
+  "withIPA": 39467,
+  "phrases": 43917,
+  "abbreviations": 285,
+  "aliases": 120094,
+  "chunks": 294,
+  "cold": {
+    "samples": 12,
+    "medianMs": 19.7422,
+    "p95Ms": 22.1293,
+    "p99Ms": 22.1293,
+    "maxMs": 22.1293,
+    "below10ms": 0
+  },
+  "sample": {
+    "pdf": "0143f52c118d7fd04b488254864fbebf2bc141657c2ff007dbbba469ea6f856a",
+    "tokens": {
+      "tokens": 562,
+      "hits": 556,
+      "rate": 0.9893238434163701,
+      "ipa": 556,
+      "latency": {
+        "samples": 562,
+        "medianMs": 0.6601,
+        "p95Ms": 3.005,
+        "p99Ms": 6.8432,
+        "maxMs": 8.8518,
+        "below10ms": 562
+      }
+    },
+    "unique": {
+      "tokens": 231,
+      "hits": 229,
+      "rate": 0.9913419913419913,
+      "ipa": 229,
+      "latency": {
+        "samples": 231,
+        "medianMs": 0.8398,
+        "p95Ms": 2.9604,
+        "p99Ms": 5.7389,
+        "maxMs": 6.1833,
+        "below10ms": 231
+      }
+    }
+  },
+  "repeated": {
+    "tokens": 2000,
+    "hits": 2000,
+    "rate": 1,
+    "ipa": 2000,
+    "latency": {
+      "samples": 2000,
+      "medianMs": 0.0017,
+      "p95Ms": 0.0036,
+      "p99Ms": 0.0154,
+      "maxMs": 0.8834,
+      "below10ms": 2000
+    }
+  },
+  "frequency": {
+    "url": "https://raw.githubusercontent.com/hermitdave/FrequencyWords/525f9b560de45753a5ea01069454e72e9aa541c6/content/2018/en/en_50k.txt",
+    "sha256": "5351ff405b1126ef555791dd4d9798a48e3e9a501a9fc481a9da957752cfb458",
+    "top1000": {
+      "tokens": 1000,
+      "hits": 972,
+      "rate": 0.972,
+      "ipa": 968,
+      "latency": {
+        "samples": 1000,
+        "medianMs": 0.781,
+        "p95Ms": 2.1447,
+        "p99Ms": 4.8235,
+        "maxMs": 12.3068,
+        "below10ms": 999
+      }
+    },
+    "top10000": {
+      "tokens": 10000,
+      "hits": 9119,
+      "rate": 0.9119,
+      "ipa": 8980,
+      "latency": {
+        "samples": 10000,
+        "medianMs": 0.5757,
+        "p95Ms": 0.9542,
+        "p99Ms": 3.481,
+        "maxMs": 15.696,
+        "below10ms": 9987
+      }
+    }
+  },
+  "boundary": "Cold includes requiring the module in each fresh Node process. Excludes process startup. OS cache retained. Timings include the real path, integrity verification, decompression, parsing, cache and any alias lookup. No UI rendering or IPC. Coverage measures presence of Chinese glosses, not semantic accuracy."
+}

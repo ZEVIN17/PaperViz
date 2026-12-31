@@ -1,0 +1,68 @@
+.draft.agent-draft {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 14px;
+  min-height: 0;
+  max-height: min(40vh, 320px);
+  border-block: 1px solid var(--border);
+  background: var(--wash);
+  font-size: 0.88rem;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.agent-draft > .row {
+  flex: none;
+  gap: 4px;
+}
+.agent-draft button,
+.agent-draft button.secondary {
+  min-height: 30px;
+  padding: 3px 9px;
+  font-size: 0.85rem;
+}
+.agent-draft button.secondary {
+  background: var(--raised);
+  color: var(--strong);
+}
+.agent-paging {
+  display: flex;
+  align-items: center;
+}
+.agent-paging button.icon {
+  padding: 1px;
+  width: 29px;
+}
+.agent-proposal {
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  user-select: text;
+  min-height: 3.2em;
+}
+.agent-proposal blockquote {
+  margin: 0 0 5px;
+  padding-inline: 8px;
+  border-inline-start: 2px solid var(--accent);
+  font: 1rem/1.45 var(--serif);
+}
+.agent-proposal small {
+  color: var(--muted);
+}
+.agent-proposal [role='alert'] {
+  color: var(--red);
+}
+.agent-proposal p {
+  white-space: pre-wrap;
+}
+.agent-quote-preview {
+  overflow-wrap: anywhere;
+}
+.agent-quote-preview blockquote {
+  border-inline-start: 2px solid var(--accent);
+  margin: 14px 0;
+  padding-inline: 12px;
+  max-height: min(34vh, 300px);
+  overflow: auto;
+  font: 1.05rem/1.55 var(--serif);
+  user-select: text;
+}

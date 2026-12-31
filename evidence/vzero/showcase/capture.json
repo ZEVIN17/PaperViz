@@ -1,0 +1,32 @@
+{
+  "version": "0.0.0",
+  "packaged": true,
+  "asar": "30107d1a71086a24b673b6c5e0039ef22bcea982e3986ad1e84d709b56881c75",
+  "sources": {
+    "2020.acl-main.119": "72f46e741d698d52dcb41a91351851b3c7d81f28d9dec61ecc0ebf1571892b15",
+    "P18-1031": "357805f5bbe6b0672e9cceabce4ccbdcb09943d7e1d567de0cea1f593aca1352",
+    "N18-1202": "7539c5dbcabadd66a3096dd59cb4275e5ce1c44a1161d5775cea38bdd0914e23",
+    "P19-1285": "2438bdcddc0db3328a78d108df6438c180f97ef6a12c555eb10a5d6e0e4d734b",
+    "2020.acl-main.703": "3562c723fe7bebb8b362533122b3ca5c065037c8e8d67460654cf3740652bb59",
+    "N19-1423": "987545ffb087f1ece898142c403a516baeabeb70ce19089397fac6f7db12c3d4"
+  },
+  "screens": {
+    "zh-welcome.png": "a48da2f94bd4036e2ef972e2f52a5f39146b4831c329cc85d750144e08fdcf9a",
+    "zh-space.png": "48f69c397e56b0e8038c4ef5074e724b78fb51faab7d5786dfecc8d5b496b3b3",
+    "zh-agent.png": "81ea12e8ec85f3f5cb3dadc4ac3cafde7d9a6f07ad46da8274b4c3f40b0d0951",
+    "zh-note.png": "1f5c5327697f93c448eb7bd2c80ea6696a915a425376fb759ea57270a501f115",
+    "zh-vision.png": "0576f5e6e6cd10d09f0db827e25f59d0de2d67199e027d606339ae3c4ee94c40",
+    "zh-chat.png": "f80a4bced4fcd23df9422fe7f28fb1abdb8e798b3c9454155bf5c24c8d5f44b9",
+    "zh-translate.png": "a4302c8cdc6de3aecd895a4c4f0a5ac75f47af344935763f823ba81821e67b4a",
+    "zh-desk.png": "ffd22ae6beb89dd712078799c9de74d0ee46d0ed43af6b1136190743fe15ca7a",
+    "en-welcome.png": "83e322c8bf3fae0a4aebc962a7c5febcd4c2f5841e544ef61bdbfb8d199b9f7e",
+    "en-space.png": "360fb4dbac9387f83e9840b587c477bd4abe0a5489c8b73c79dd4c06cdd3fbb1",
+    "en-agent.png": "81e87c81023c2329598ab7fb19cb5cfc588f022b7963ec4fdc0ece9dbdf4005d",
+    "en-note.png": "27269359b8d9413cfaa4e89d9681ffbb3d660c50fe76b6d71dbba65a4f37d5c7",
+    "en-vision.png": "17cd95679a88310d4205924d9774b263eed44d76ab56dade3b98933c6ea7df35",
+    "en-chat.png": "fa906803c57817ec6676ac5ac4d18e4ae895ca35cf32b1b26fd5016b4bcb567d",
+    "en-translate.png": "1f2a2f9c1fedecdc4795a00a30bca43fe50dd1b49b3649c57e284a72708dfc84",
+    "en-desk.png": "6d5390976ad6961e94c824202501f206c38aacebb012902d61f31a3ed9cc76ba"
+  },
+  "passed": true
+}

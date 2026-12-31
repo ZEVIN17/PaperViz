@@ -1,0 +1,863 @@
+# Original PaperViz research and reading vocabulary. CC BY-SA 4.0.
+# headword | definitions (one grammatical group per separator) | ... 
+ablation|n. 消融，去除某个组成部分以检验其作用|n. 切除，烧蚀，消融
+ablation study|n. 消融实验，分别移除或替换组件以评估其贡献
+ablation experiment|n. 消融实验
+abstract|n. 摘要|adj. 抽象的|v. 提取，概括
+accuracy|n. 准确率，准确性
+acknowledgment|n. 致谢，确认
+acknowledgement|n. 致谢，确认
+across|prep. 横跨，在……范围内|adv. 从一边到另一边
+activation|n. 激活，活化
+activation function|n. 激活函数
+adapter|n. 适配器，适配模块
+alignment|n. 对齐，校准，一致性
+algorithm|n. 算法
+alternative|n. 替代方案，其他选择|adj. 可供替代的
+analysis|n. 分析，解析
+analyze|v. 分析，分解
+analyse|v. 分析，分解
+annotation|n. 标注，注释
+appendix|n. 附录，附篇
+application|n. 应用，用途，应用程序
+approach|n. 方法，思路|v. 接近，着手处理
+architecture|n. 架构，体系结构，建筑
+area under the curve|n. 曲线下面积
+argument|n. 论点，论证，争论，实参
+artifact|n. 人工产物，伪影，实验生成物
+assess|v. 评估，衡量
+assessment|n. 评估，评价
+assumption|n. 假设，前提
+attention|n. 注意力，关注
+attention mechanism|n. 注意力机制
+attribution|n. 归因，署名
+autonomous|adj. 自主的，自治的
+average|n. 平均值|adj. 平均的，普通的|v. 取平均值
+backbone|n. 主干网络，骨干，脊柱
+background|n. 背景，研究背景
+backpropagation|n. 反向传播
+baseline|n. 基线，作为比较参照的方法或结果
+batch|n. 批次，一批样本|v. 分批处理
+batch normalization|n. 批归一化
+batch size|n. 批大小，每批包含的样本数
+benchmark|n. 基准，评测基准|v. 做基准测试
+bias|n. 偏差，偏见，偏置|v. 使产生偏差
+binary|adj. 二元的，二进制的
+binary classification|n. 二分类
+block|n. 模块，块，段落|v. 阻止
+bootstrap|n. 自助抽样法，引导过程|v. 自举
+bound|n. 界，边界|v. 限制|adj. 受约束的
+calibration|n. 校准，标定
+candidate|n. 候选项，候选者|adj. 候选的
+caption|n. 图注，表题，说明文字|v. 给……添加说明
+case study|n. 案例研究
+causal|adj. 因果的
+causality|n. 因果关系，因果性
+chain of thought|n. 思维链，逐步推理过程
+challenge|n. 挑战，难题|v. 质疑，挑战
+chapter|n. 章，篇章
+characteristic|n. 特征，特性|adj. 典型的
+chart|n. 图表|v. 用图表表示
+checkpoint|n. 检查点，可恢复的模型或运行状态
+citation|n. 引文，引用，文献出处
+cite|v. 引用，援引
+classification|n. 分类
+classifier|n. 分类器
+classify|v. 分类，归类
+clinical trial|n. 临床试验
+clustering|n. 聚类，成簇
+coefficient|n. 系数
+cohort|n. 队列，同一时期具有共同特征的群体
+compare|v. 比较，对照
+comparison|n. 比较，对照
+component|n. 组成部分，组件
+comprehension|n. 理解，理解力
+compute|v. 计算|n. 计算资源
+computational complexity|n. 计算复杂度
+computer vision|n. 计算机视觉
+concatenate|v. 拼接，串联
+conclusion|n. 结论，结尾
+condition|n. 条件，状态|v. 以……为条件
+confidence|n. 置信度，信心
+confidence interval|n. 置信区间
+confounder|n. 混杂因素
+confounding|adj. 混杂的，造成混淆的
+confusion matrix|n. 混淆矩阵
+constraint|n. 约束，限制
+context|n. 上下文，语境，背景
+context window|n. 上下文窗口
+contribution|n. 贡献，作用
+control|n. 对照，控制|v. 控制
+control group|n. 对照组
+convergence|n. 收敛，趋同
+convolution|n. 卷积，盘绕
+convolutional neural network|n. 卷积神经网络
+corpus|n. 语料库，文集
+correlation|n. 相关性，相关关系
+corresponding author|n. 通讯作者
+cost|n. 成本，代价|v. 耗费
+cross entropy|n. 交叉熵
+cross validation|n. 交叉验证
+curve|n. 曲线|v. 弯曲
+data|n. 数据，资料
+data augmentation|n. 数据增强
+data set|n. 数据集
+dataset|n. 数据集
+datum|n. 一项数据，基准
+decoder|n. 解码器
+decoding|n. 解码
+deep learning|n. 深度学习
+definition|n. 定义，释义，清晰度
+demonstrate|v. 表明，展示，论证
+denominator|n. 分母
+density|n. 密度，浓度
+dependent variable|n. 因变量
+derive|v. 推导，源自，获得
+design|n. 设计，方案|v. 设计
+detail|n. 细节，详情|v. 详述
+detection|n. 检测，探测
+difference|n. 差异，差值
+diffusion model|n. 扩散模型
+dimension|n. 维度，尺寸
+discussion|n. 讨论，论述
+distance|n. 距离，间隔
+distribution|n. 分布，分配
+document|n. 文档，文献|v. 记录
+domain|n. 领域，域，定义域
+domain adaptation|n. 领域自适应
+downstream|adj. 下游的，后续的
+dropout|n. 随机失活，退出
+effect|n. 效果，效应，影响
+effect size|n. 效应量
+efficiency|n. 效率，效能
+embedding|n. 嵌入，嵌入表示
+empirical|adj. 实证的，以观察或实验为依据的
+encoder|n. 编码器
+encoding|n. 编码
+end to end|adj. 端到端的
+endpoint|n. 终点，终点指标，接口端点
+enhance|v. 增强，提高
+epoch|n. 训练轮次，时期
+equation|n. 方程，等式
+error|n. 误差，错误
+estimate|v. 估计，估算|n. 估计值
+evaluate|v. 评估，评价，求值
+evaluation|n. 评估，评价，求值
+evidence|n. 证据，依据
+example|n. 样例，例子
+experiment|n. 实验，试验|v. 做实验
+experimental|adj. 实验的，试验性的
+explain|v. 解释，说明
+extraction|n. 提取，抽取
+feature|n. 特征，特点，功能|v. 以……为特色
+feature extraction|n. 特征提取
+figure|n. 图，插图，数字，人物|v. 估算，认为
+finding|n. 研究发现，调查结果
+fine tuning|n. 微调，针对特定数据继续训练模型
+fine tune|v. 微调
+finetuning|n. 微调
+framework|n. 框架，体系
+function|n. 函数，功能，作用|v. 起作用
+generalization|n. 泛化，概括
+generalize|v. 泛化，概括
+gradient|n. 梯度，斜率
+gradient descent|n. 梯度下降法
+graph|n. 图，图形，曲线图|v. 绘图
+ground truth|n. 真实标注，参照真值
+hallucination|n. 幻觉，模型生成缺乏依据的内容
+head|n. 头，注意力头，标题|v. 领导，朝向
+hidden layer|n. 隐藏层
+highlight|v. 突出显示，强调|n. 重点，标记
+hyperparameter|n. 超参数
+hypothesis|n. 假设，假说
+illustrate|v. 说明，图解
+impact|n. 影响，冲击|v. 影响
+implementation|n. 实现，实施
+improve|v. 改善，提高
+improvement|n. 改进，提升
+independent variable|n. 自变量
+index|n. 索引，指数，下标|v. 编入索引
+inference|n. 推理，推断
+input|n. 输入，输入数据|v. 输入
+instance|n. 实例，样本，情况
+instruction tuning|n. 指令微调
+interaction|n. 交互，相互作用
+interval|n. 区间，间隔
+introduction|n. 引言，介绍
+kernel|n. 核，内核，核心
+key|n. 键，关键|adj. 关键的
+keyword|n. 关键词
+knowledge distillation|n. 知识蒸馏
+knowledge graph|n. 知识图谱
+label|n. 标签，标注|v. 标记，分类
+language model|n. 语言模型
+large language model|n. 大语言模型
+latency|n. 延迟，潜伏期
+layer|n. 层，层次
+layer normalization|n. 层归一化
+learning|n. 学习
+learning rate|n. 学习率
+limitation|n. 局限性，限制
+linear regression|n. 线性回归
+literature|n. 文献，文学
+literature review|n. 文献综述
+logistic regression|n. 逻辑回归
+loss|n. 损失，损失值
+loss function|n. 损失函数
+machine learning|n. 机器学习
+mapping|n. 映射，对应关系
+matrix|n. 矩阵，基质
+mean|n. 均值，平均值|v. 意味着，表示|adj. 平均的，刻薄的
+measurement|n. 测量，测量值
+median|n. 中位数|adj. 居中的
+method|n. 方法，办法
+methodology|n. 方法论，研究方法体系
+metric|n. 指标，度量|adj. 公制的
+model|n. 模型，模式，模特|v. 建模，模拟
+module|n. 模块，组件
+multimodal|adj. 多模态的
+natural language processing|n. 自然语言处理
+network|n. 网络
+neural|adj. 神经的，神经系统的
+neural network|n. 神经网络
+normalization|n. 归一化，规范化
+novel|adj. 新颖的|n. 小说
+null hypothesis|n. 原假设，零假设
+objective|n. 目标，目的|adj. 客观的
+observation|n. 观察，观测值
+optimization|n. 优化，最优化
+optimizer|n. 优化器
+outcome|n. 结果，结局，结局指标
+output|n. 输出，产出|v. 输出
+overfitting|n. 过拟合
+page|n. 页，页面
+paper|n. 论文，文章，纸张，报纸
+paragraph|n. 段落
+parameter|n. 参数，参量
+performance|n. 性能，表现
+pipeline|n. 处理流程，流水线，管道
+population|n. 总体，人群，人口
+precision|n. 精确率，查准率，精度
+predict|v. 预测，预言
+prediction|n. 预测，预测值
+pretraining|n. 预训练
+pre training|n. 预训练
+probability|n. 概率，可能性
+procedure|n. 过程，步骤
+prompt|n. 提示词，提示|v. 促使，提示
+propose|v. 提出，建议
+proposed|adj. 提出的，拟议的
+protocol|n. 协议，规程，研究方案
+p value|n. p 值，显著性检验中的概率值
+qualitative|adj. 定性的，质性的
+quality|n. 质量，品质
+quantitative|adj. 定量的，量化的
+query|n. 查询，问题|v. 查询，质疑
+quotation|n. 引文，引用，报价
+randomized controlled trial|n. 随机对照试验
+reading|n. 阅读，读数，解读
+recall|n. 召回率，查全率，回忆|v. 回忆，召回
+recurrent neural network|n. 循环神经网络
+reference|n. 参考文献，引文，参照|v. 引用，参照
+regression|n. 回归，退化
+regularization|n. 正则化，规范化
+reinforcement learning|n. 强化学习
+related work|n. 相关工作，相关研究
+reliability|n. 可靠性，信度
+representation|n. 表示，表征，代表
+representation learning|n. 表征学习
+reproducibility|n. 可复现性
+reproduce|v. 复现，再现，复制
+research|n. 研究，科研|v. 研究，调查
+research question|n. 研究问题
+residual|n. 残差，剩余量|adj. 残余的
+result|n. 结果，实验结果|v. 导致，起因于
+retrieval|n. 检索，取回
+retrieval augmented generation|n. 检索增强生成
+review|n. 综述，评审，回顾|v. 审查，回顾
+robust|adj. 稳健的，鲁棒的，强健的
+robustness|n. 稳健性，鲁棒性
+sample|n. 样本，样例|v. 采样，抽样
+sample size|n. 样本量
+sampling|n. 采样，抽样
+score|n. 得分，分数|v. 评分，得分
+section|n. 节，部分，截面
+segmentation|n. 分割，分段
+selection|n. 选择，选区
+self attention|n. 自注意力
+sentence|n. 句子，判决
+sequence|n. 序列，顺序
+setting|n. 设置，配置，场景
+significance|n. 显著性，重要性
+significant|adj. 显著的，重要的
+significantly|adv. 显著地，明显地
+similarity|n. 相似度，相似性
+simulation|n. 模拟，仿真
+standard deviation|n. 标准差
+standard error|n. 标准误
+state of the art|adj. 当前最先进的|n. 当前先进水平
+statistical significance|n. 统计显著性
+statistically significant|adj. 具有统计显著性的
+study|n. 研究，学习|v. 研究，学习
+subject|n. 研究对象，受试者，主题|v. 使经受
+summary|n. 摘要，总结
+supervised learning|n. 监督学习
+supplementary material|n. 补充材料
+survey|n. 调查，综述|v. 调查，概述
+system|n. 系统，体系
+table|n. 表，表格，桌子|v. 提交讨论，搁置
+task|n. 任务，作业
+technique|n. 技术，技巧
+temperature|n. 温度，采样温度参数
+tensor|n. 张量
+test|n. 测试，检验，试验|v. 测试，检验
+test set|n. 测试集
+threshold|n. 阈值，门槛
+throughput|n. 吞吐量
+token|n. 词元，标记，令牌
+tokenization|n. 词元化，切分为词元的过程
+train|v. 训练，培训|n. 火车
+training|n. 训练，培训
+training data|n. 训练数据
+training set|n. 训练集
+transfer learning|n. 迁移学习
+transformer|n. 基于注意力机制的模型架构，变压器
+translation|n. 翻译，译文，平移
+uncertainty|n. 不确定性，不确定度
+unsupervised learning|n. 无监督学习
+validation|n. 验证，确认
+validation set|n. 验证集
+validity|n. 有效性，效度
+variable|n. 变量|adj. 可变的
+variance|n. 方差，差异
+vector|n. 向量，矢量，载体
+visualization|n. 可视化，直观呈现
+weight|n. 权重，重量|v. 加权
+zero shot|adj. 零样本的
+few shot|adj. 少样本的
+
+a|art. 一，一个，不定冠词
+an|art. 一，一个，用在以元音音素开头的单词前
+the|art. 定冠词，指特定的人或事物|adv. 越……越……
+and|conj. 和，并且，及
+or|conj. 或者，还是，否则
+but|conj. 但，但是|prep. 除……以外
+because|conj. 因为，由于
+if|conj. 如果，是否
+since|conj. 既然，因为，自从
+while|conj. 当……时，而，虽然|n. 一段时间
+when|adv. 何时|conj. 当……时
+where|adv. 哪里，在何处|conj. 在……的地方
+whether|conj. 是否，无论
+than|conj. 比，超过
+although|conj. 虽然，尽管
+though|conj. 虽然，尽管|adv. 不过，然而
+whereas|conj. 而，相比之下
+to|prep. 到，向，给，对，至|part. 用于动词原形前构成不定式
+of|prep. ……的，属于，关于
+in|prep. 在……之中，在……期间，以……方式|adv. 进入，在里面
+on|prep. 在……上，关于，在……时|adv. 继续，开着
+at|prep. 在，处于，以
+by|prep. 通过，由，在……旁，按照|adv. 经过
+with|prep. 与，和，带有，使用
+without|prep. 没有，不用
+as|prep. 作为，像|conj. 当……时，由于，正如|adv. 同样地
+for|prep. 为了，对于，持续|conj. 因为
+from|prep. 从，来自，根据
+into|prep. 进入，变成
+over|prep. 在……上方，超过，在……期间|adv. 结束
+under|prep. 在……下，低于，根据
+between|prep. 在……之间
+through|prep. 通过，穿过，贯穿
+about|prep. 关于|adv. 大约
+per|prep. 每，按照
+I|pron. 我
+we|pron. 我们
+our|det. 我们的
+us|pron. 我们，we 的宾格
+they|pron. 他们，她们，它们
+their|det. 他们的，她们的，它们的
+them|pron. 他们，她们，它们
+you|pron. 你，你们，您
+your|det. 你的，你们的，您的
+he|pron. 他
+she|pron. 她
+it|pron. 它，指前文提到的事物
+its|det. 它的
+this|det. 这个，本……|pron. 这
+that|pron. 那个，那|conj. 引导从句|det. 那个
+these|det. 这些|pron. 这些
+those|det. 那些|pron. 那些
+who|pron. 谁，……的人
+which|pron. 哪一个，……的事物|det. 哪一个
+what|pron. 什么，所……的事物
+how|adv. 怎样，如何，多么
+why|adv. 为什么
+there|adv. 那里|pron. 用于表示存在
+here|adv. 这里，在此
+be|v. 是，存在，处于|aux. 用于表示进行或被动
+do|v. 做，执行|aux. 用于疑问、否定或强调
+have|v. 有，具有，经历|aux. 用于构成完成时
+can|aux. 能够，可以，可能|n. 罐，罐头
+could|aux. 能够，可能，可以
+may|aux. 可能，可以
+might|aux. 可能，或许
+will|aux. 将，会，愿意|n. 意志，遗嘱
+would|aux. 会，将，愿意
+shall|aux. 将，应当
+should|aux. 应该，可能
+must|aux. 必须，一定
+not|adv. 不，没有
+no|det. 没有，无|adv. 不
+so|adv. 如此，这样|conj. 因此
+such|det. 这样的，此类的
+all|det. 所有，全部|adv. 完全
+each|det. 每一，各个
+any|det. 任何，一些
+only|adv. 仅，仅仅|adj. 唯一的
+more|adv. 更，更多|det. 更多的
+most|adv. 最，极其|det. 大多数，最多的
+both|det. 两者，双方
+also|adv. 也，还
+then|adv. 然后，当时，那么
+however|adv. 然而，不过
+thus|adv. 因此，如此
+therefore|adv. 因此，所以
+respectively|adv. 分别地，依次地
+allow|v. 允许，使得
+apply|v. 应用，适用于，申请
+based|adj. 以……为基础的
+compare with|phr. 与……比较
+compared with|phr. 与……相比
+compared to|phr. 与……相比
+according to|phr. 根据，按照
+as a result|phr. 因此，结果
+as well as|phr. 以及，也，还
+based on|phr. 基于，根据
+due to|phr. 由于，因为
+in contrast|phr. 相比之下
+in addition|phr. 此外，另外
+in order to|phr. 为了，以便
+in particular|phr. 尤其，特别是
+in terms of|phr. 就……而言，从……方面看
+in other words|phr. 换句话说
+in this paper|phr. 在本文中
+on the other hand|phr. 另一方面
+such as|phr. 例如，诸如
+for example|phr. 例如
+for instance|phr. 例如
+et al.|abbr. 等人，列举部分作者时使用
+e.g.|abbr. 例如
+i.e.|abbr. 即，也就是说
+etc.|abbr. 等等
+Fig.|abbr. 图，插图（figure）
+Figs.|abbr. 多幅图（figures）
+Eq.|abbr. 方程，式（equation）
+Eqs.|abbr. 多条公式（equations）
+Tab.|abbr. 表格（table）
+Sec.|abbr. 节（section），秒（second）
+vs.|abbr. 对，比，对比（versus）
+AI|abbr. 人工智能（artificial intelligence）
+API|abbr. 应用程序编程接口
+AUC|abbr. 曲线下面积
+BERT|abbr. 基于 Transformer 的双向编码表示模型
+BLEU|abbr. 常用于机器翻译的自动评测指标
+CNN|abbr. 卷积神经网络
+CPU|abbr. 中央处理器
+CV|abbr. 计算机视觉，交叉验证，变异系数，简历
+DNA|abbr. 脱氧核糖核酸
+DOI|abbr. 数字对象标识符
+F1|abbr. F1 分数，精确率与召回率的调和平均值
+F1 score|n. F1 分数，精确率与召回率的调和平均值
+GAN|abbr. 生成对抗网络
+GPU|abbr. 图形处理器
+GPT|abbr. 生成式预训练 Transformer 模型
+HCI|abbr. 人机交互
+HTTP|abbr. 超文本传输协议
+ID|abbr. 标识符，身份标识
+IoU|abbr. 交并比
+IR|abbr. 信息检索，红外线
+JSON|abbr. 一种轻量级数据交换格式
+KL divergence|n. 相对熵，库尔贝克–莱布勒散度
+LLM|abbr. 大语言模型
+LoRA|abbr. 低秩适配
+LSTM|abbr. 长短期记忆网络
+MAE|abbr. 平均绝对误差
+ML|abbr. 机器学习，最大似然
+MLP|abbr. 多层感知机
+MRI|abbr. 磁共振成像
+MSE|abbr. 均方误差
+NLP|abbr. 自然语言处理
+OCR|abbr. 光学字符识别
+PDF|abbr. 便携式文档格式，概率密度函数
+PCA|abbr. 主成分分析
+QA|abbr. 问答，质量保证
+RAG|abbr. 检索增强生成
+RCT|abbr. 随机对照试验
+ReLU|abbr. 修正线性单元
+RL|abbr. 强化学习
+RLHF|abbr. 基于人类反馈的强化学习
+RMSE|abbr. 均方根误差
+RNA|abbr. 核糖核酸
+RNN|abbr. 循环神经网络
+ROC|abbr. 受试者工作特征曲线
+SD|abbr. 标准差
+SOTA|abbr. 当前先进水平
+SVM|abbr. 支持向量机
+URL|abbr. 统一资源定位符，网址
+US|abbr. 美国
+UK|abbr. 英国
+VLM|abbr. 视觉语言模型
+artificial intelligence|n. 人工智能
+study design|n. 研究设计
+find|v. 发现，找到，认为
+show|v. 显示，表明，展示|n. 展示，演出
+run|v. 运行，跑，执行|n. 运行，跑步
+use|v. 使用，利用|n. 用途，使用
+read|v. 阅读，读取，理解
+write|v. 写，撰写，写入
+report|v. 报告，汇报|n. 报告，报道
+good|adj. 好的，良好的，有益的|n. 好处
+bad|adj. 坏的，不利的，差的
+better|adj. 更好的|adv. 更好地
+best|adj. 最好的|adv. 最好地
+go|v. 去，行进，变为
+take|v. 取，采用，花费，接受
+make|v. 制作，使得，形成
+get|v. 得到，取得，变得
+provide|v. 提供，供给
+present|v. 提出，展示，呈现|adj. 当前的，在场的|n. 现在，礼物
+time|n. 时间，次数，倍数|v. 计时
+second|n. 秒，第二名|adj. 第二的|adv. 其次
+anchor|n. 锚点，锚，定位标记|v. 锚定，固定
+return|n. 返回，回报，返回值|v. 返回，归还
+gap|n. 差距，间隙，缺口
+participant|n. 参与者，受试者
+participant group|n. 参与者组
+simulated|adj. 模拟的，仿真的
+simulate|v. 模拟，仿真
+mark|n. 标记，符号，分数|v. 标注，标示
+number|n. 数，数字，编号，数量|v. 编号
+figure number|n. 图号
+fig|n. 无花果
+Fig|abbr. 图，插图（figure）
+Figs|abbr. 多幅图（figures）
+Eq|abbr. 方程，式（equation）
+fast|adj. 快的，迅速的|adv. 快速地
+slow|adj. 缓慢的|adv. 缓慢地
+leave|v. 离开，留下，保留|n. 假期
+plausible|adj. 貌似合理的，可信的
+illustrative|adj. 用作说明的，示例性的
+untested|adj. 未经检验的，未经测试的
+difference in means|n. 均值之差
+proof|n. 证明，证据，校样
+theorem|n. 定理
+lemma|n. 引理，词元
+equivalent|adj. 等价的，相当的|n. 等价物
+overfit|v. 过拟合
+underfitting|n. 欠拟合
+algorithmic|adj. 算法的
+scalability|n. 可扩展性
+arbitrary|adj. 任意的，武断的
+assume|v. 假设，认为，承担
+generalisation|n. 泛化，概括
+hypothesis testing|n. 假设检验
+optimization problem|n. 优化问题
+attention span|n. 注意力持续时间
+linear|adj. 线性的，直线的
+nonlinear|adj. 非线性的
+large scale|adj. 大规模的
+high dimensional|adj. 高维的
+multi head attention|n. 多头注意力
+multimodal large language model|n. 多模态大语言模型
+random forest|n. 随机森林
+reinforcement|n. 强化，加固
+objective function|n. 目标函数
+machine translation|n. 机器翻译
+tokenizer|n. 分词器，词元切分器
+contextual|adj. 与语境相关的，上下文中的
+vocabulary|n. 词汇，词表
+researcher|n. 研究者，科研人员
+peer review|n. 同行评议
+reviewer|n. 审稿人，评审者
+author|n. 作者|v. 撰写
+citation count|n. 引用次数
+conference|n. 会议，学术会议
+conference paper|n. 会议论文
+journal|n. 期刊，杂志，日记
+publication|n. 出版物，发表
+supplement|n. 补充，增刊|v. 补充
+supplementary|adj. 补充的，附加的
+dataset shift|n. 数据集偏移
+training sample|n. 训练样本
+context length|n. 上下文长度
+token count|n. 词元数量
+gradient descent algorithm|n. 梯度下降算法
+reinforcement learning from human feedback|n. 基于人类反馈的强化学习
+convolutional|adj. 卷积的
+eigenvalue|n. 特征值
+eigenvector|n. 特征向量
+yield|v. 得出，产生，让步|n. 产量，收益率
+correspond|v. 对应，相符，通信
+support|v. 支持，支撑|n. 支持，支撑
+phenomenon|n. 现象
+criterion|n. 标准，准则
+LLaMA|abbr. 一类大语言模型
+TTS|abbr. 语音合成，文本转语音
+VRAM|abbr. 显存
+RAM|abbr. 随机存取存储器
+IT|abbr. 信息技术
+OR|abbr. 比值比，运筹学
+CI|abbr. 置信区间，持续集成
+NMT|abbr. 神经机器翻译
+RMS|abbr. 均方根
+IDF|abbr. 逆文档频率
+RMSNorm|abbr. 均方根层归一化
+batch processing|n. 批处理
+custom|adj. 定制的|n. 习惯，风俗
+negative|adj. 负的，阴性的，消极的|n. 负值，否定
+positive|adj. 正的，阳性的，积极的|n. 正值，正例
+include|v. 包括，包含
+perform|v. 执行，进行，表现
+predictive|adj. 预测的，有预测能力的
+robustness check|n. 稳健性检验
+efficient|adj. 高效的
+effective|adj. 有效的，生效的
+pretrained|adj. 预训练的
+trained|adj. 经过训练的
+pre trained|adj. 预训练的
+fine tuned|adj. 经过微调的
+fine tuning stage|n. 微调阶段
+method section|n. 方法部分
+relatively|adv. 相对而言，比较
+source|n. 来源，出处，源|v. 获取，溯源
+review article|n. 综述文章
+according|adv. 按照，依据
+formulation|n. 表述，公式化，制定
+general|adj. 一般的，通用的|n. 将军
+common|adj. 常见的，共同的
+material|n. 材料，资料|adj. 实质性的
+treatment|n. 处理，治疗
+trial|n. 试验，审判，试用
+intervention|n. 干预，介入
+prediction interval|n. 预测区间
+classification accuracy|n. 分类准确率
+subjective|adj. 主观的
+mean squared error|n. 均方误差
+root mean squared error|n. 均方根误差
+precision and recall|n. 精确率与召回率
+test data|n. 测试数据
+limited|adj. 有限的，受限制的
+contrastive learning|n. 对比学习
+control variable|n. 控制变量
+test time|n. 测试时，测试时间
+raw data|n. 原始数据
+as shown in|phr. 如……所示
+as shown|phr. 如图所示，如前所示
+as follows|phr. 如下
+in summary|phr. 总之，概括而言
+in conclusion|phr. 综上所述
+on average|phr. 平均而言
+in practice|phr. 在实践中，实际上
+to this end|phr. 为此
+with respect to|phr. 关于，相对于
+in comparison with|phr. 与……相比
+take into account|phr. 考虑，顾及
+in contrast to|phr. 与……形成对比
+i|pron. 我（I）|sym. 虚数单位，常用索引符号
+my|det. 我的
+him|pron. 他，he 的宾格
+her|pron. 她|det. 她的
+his|det. 他的
+me|pron. 我，I 的宾格
+yes|interj. 是，好的
+well|adv. 好地，充分地|adj. 健康的|n. 井
+right|adj. 正确的，右边的|n. 权利，右边
+left|adj. 左边的，剩余的|n. 左边
+like|v. 喜欢|prep. 像，例如
+see|v. 看见，参见，理解
+off|adv. 离开，关闭|prep. 离开，从……去掉
+thing|n. 事物，事情，东西
+year|n. 年，年度
+day|n. 天，日，白天
+work|n. 工作，作品，研究成果|v. 工作，起作用
+guy|n. 人，家伙
+sorry|adj. 抱歉的，难过的
+one|num. 一，一个|pron. 某人，某物
+reader|n. 读者，阅读器
+measure|v. 测量，衡量|n. 度量，措施
+list|n. 列表，目录|v. 列出
+group|n. 组，群体|v. 分组
+point|n. 点，要点，分数|v. 指向，指出
+control condition|n. 对照条件
+larger|adj. 更大的
+small|adj. 小的，少量的
+large|adj. 大的，大量的
+sample mean|n. 样本均值
+error rate|n. 错误率
+risk|n. 风险|v. 冒险
+key finding|n. 主要发现
+conclusion section|n. 结论部分
+term|n. 术语，项，期限
+condition number|n. 条件数
+point out|phr. 指出
+little|adj. 小的，很少的
+end|n. 结束，末端|v. 结束
+passage|n. 段落，通道，经过
+line|n. 行，线，线路
+text|n. 文本，正文
+important|adj. 重要的
+readability|n. 可读性
+qualitatively|adv. 定性地
+interruption|n. 中断，打断
+indexing|n. 索引建立，编制索引
+stable|adj. 稳定的
+story|n. 故事，叙述
+worth|adj. 值得的|n. 价值
+include in|phr. 纳入，包括在……之中
+significance level|n. 显著性水平
+mean difference|n. 均值差，平均差异
+going to|phr. 将要，打算
+gonna|contr. 将要，打算（非正式）
+statistic|n. 统计量，统计数字
+statistics|n. 统计学，统计数据
+statistical|adj. 统计的，统计学的
+statistically|adv. 在统计上，从统计学角度看
+statistician|n. 统计学家，统计人员
+statistical analysis|n. 统计分析
+statistical inference|n. 统计推断
+statistical test|n. 统计检验
+statistical power|n. 统计功效，检验效能
+statistical model|n. 统计模型
+test statistic|n. 检验统计量
+summary statistic|n. 汇总统计量
+summary statistics|n. 汇总统计量
+descriptive|adj. 描述性的
+descriptive statistics|n. 描述性统计
+inferential|adj. 推断的，推理的
+inferential statistics|n. 推断统计学
+probability distribution|n. 概率分布
+normal distribution|n. 正态分布
+Gaussian distribution|n. 高斯分布，正态分布
+binomial distribution|n. 二项分布
+Poisson distribution|n. 泊松分布
+uniform distribution|n. 均匀分布
+random variable|n. 随机变量
+random sample|n. 随机样本
+randomly|adv. 随机地
+randomization|n. 随机化
+quantile|n. 分位数
+quartile|n. 四分位数
+percentile|n. 百分位数
+interquartile range|n. 四分位距
+range|n. 范围，极差|v. 在一定范围内变动
+mode|n. 众数，模式，方式
+covariance|n. 协方差
+covariate|n. 协变量
+skew|n. 偏斜，偏态|v. 使偏斜
+skewness|n. 偏度
+kurtosis|n. 峰度
+outlier|n. 离群值，异常值
+residual error|n. 残差
+skewed|adj. 偏斜的，存在偏差的
+stochastic|adj. 随机的
+deterministic|adj. 确定性的
+continuous|adj. 连续的
+discrete|adj. 离散的，分立的
+categorical|adj. 类别的，明确的
+categorical variable|n. 分类变量
+continuous variable|n. 连续变量
+detectable|adj. 可检测的，可察觉的
+accurately|adv. 准确地，精确地
+estimator|n. 估计量，估计器
+estimation|n. 估计，估算
+estimand|n. 目标估计量，待估参数
+point estimate|n. 点估计，点估计值
+unbiased|adj. 无偏的，公正的
+unbiased estimator|n. 无偏估计量
+sampling error|n. 抽样误差
+resampling|n. 重抽样，再采样
+bias variance tradeoff|n. 偏差与方差的权衡
+likelihood|n. 似然，可能性
+log likelihood|n. 对数似然
+maximum likelihood|n. 最大似然
+maximum likelihood estimation|n. 最大似然估计
+odds|n. 事件发生与不发生的概率之比，胜算
+odds ratio|n. 比值比，优势比
+risk ratio|n. 风险比
+relative risk|n. 相对风险
+hazard ratio|n. 危险比，风险率之比
+sensitivity|n. 灵敏度，敏感性
+specificity|n. 特异度，特异性
+sensitivity analysis|n. 敏感性分析
+heterogeneity|n. 异质性
+homogeneity|n. 同质性，均匀性
+observational|adj. 观察性的
+observational study|n. 观察性研究
+longitudinal study|n. 纵向研究
+cross sectional study|n. 横断面研究
+data driven|adj. 数据驱动的
+reproducible|adj. 可复现的，可重复的
+empirically|adv. 通过实证方法，根据实验观察
+quantitatively|adv. 定量地
+held out|adj. 留出的，未参与拟合的
+unobserved|adj. 未观测到的
+conditional probability|n. 条件概率
+prior|n. 先验，先验分布|adj. 先前的
+posterior|n. 后验，后验分布|adj. 后部的
+Bayesian|adj. 贝叶斯的
+Bayesian inference|n. 贝叶斯推断
+correlation coefficient|n. 相关系数
+Pearson correlation|n. 皮尔逊相关
+Spearman correlation|n. 斯皮尔曼秩相关
+least squares|n. 最小二乘法
+ordinary least squares|n. 普通最小二乘法
+analysis of variance|n. 方差分析
+t test|n. t 检验
+paired t test|n. 配对 t 检验
+chi square test|n. 卡方检验
+standard normal distribution|n. 标准正态分布
+degrees of freedom|n. 自由度
+alternative hypothesis|n. 备择假设
+confidence level|n. 置信水平
+multiple comparisons|n. 多重比较
+false positive|n. 假阳性，误报
+false negative|n. 假阴性，漏报
+true positive|n. 真阳性
+true negative|n. 真阴性
+type I error|n. 第一类错误，原假设成立时错误拒绝它
+type II error|n. 第二类错误，原假设不成立时未能拒绝它
+false discovery rate|n. 错误发现率
+null distribution|n. 零假设下的分布
+significantly different|adj. 差异显著的
+nonparametric|adj. 非参数的
+parametric|adj. 参数化的，参数的
+non significant|adj. 未达统计显著性的
+nonsignificant|adj. 未达统计显著性的
+p values|n. 多个 p 值
+percentage|n. 百分比
+percentage point|n. 百分点
+proportion|n. 比例，比重
+arithmetic mean|n. 算术平均值
+geometric mean|n. 几何平均值
+weighted average|n. 加权平均值
+mean absolute error|n. 平均绝对误差
+generalized linear model|n. 广义线性模型
+explanatory variable|n. 解释变量
+response variable|n. 响应变量
+predictor|n. 预测变量，预测器
+random effect|n. 随机效应
+fixed effect|n. 固定效应
+observed|adj. 观测到的
+AIC|abbr. 赤池信息准则
+BIC|abbr. 贝叶斯信息准则
+ANOVA|abbr. 方差分析
+IQR|abbr. 四分位距
+FDR|abbr. 错误发现率
+MLE|abbr. 最大似然估计
+OLS|abbr. 普通最小二乘法
+SE|abbr. 标准误
+SEM|abbr. 均值标准误，结构方程模型，扫描电子显微镜
+RR|abbr. 风险比，相对风险
+HR|abbr. 危险比，心率
+IID|abbr. 独立同分布

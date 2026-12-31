@@ -1,0 +1,191 @@
+.passages {
+  display: grid;
+  grid-template-rows: auto auto auto minmax(80px, 1fr) auto;
+  gap: 10px;
+  height: min(64vh, 630px);
+  color: var(--ink);
+}
+.pass-find,
+.pass-line,
+.pass-hit,
+.pass-card,
+.pass-invite {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pass-find {
+  position: relative;
+}
+.pass-find svg {
+  position: absolute;
+  left: 14px;
+  color: var(--muted);
+}
+.pass-find input {
+  width: 100%;
+  padding-left: 42px;
+  height: 43px;
+  font-size: 1rem;
+}
+.pass-tray {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.pass-card,
+.pass-invite {
+  border-radius: 13px;
+  border: 1px solid var(--border);
+  background: var(--wash);
+  align-items: start;
+  padding: 4px;
+  max-height: min(22vh, 185px);
+  overflow: auto;
+  position: relative;
+}
+.pass-card .icon {
+  position: sticky;
+  top: 0;
+}
+.pass-invite {
+  justify-content: center;
+  background: transparent;
+  align-items: center;
+  border-style: dashed;
+  color: var(--muted);
+  padding: 12px;
+  font-size: 0.86rem;
+}
+.pass-invite svg {
+  flex: none;
+}
+.pass-line {
+  min-height: 35px;
+  grid-row: 3;
+}
+.pass-hits {
+  grid-row: 4;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 5px;
+  padding: 4px;
+}
+.pass-hit {
+  border-radius: 12px;
+  padding-right: 8px;
+  scroll-margin: 6px;
+}
+.pass-hit:hover,
+.pass-hit[data-current='true'] {
+  background: var(--wash);
+}
+.pass-hit[data-current='true'] {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.pass-hit .pass-source,
+.pass-card button:first-child {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  align-items: stretch;
+  cursor: pointer;
+  min-width: 0;
+  white-space: normal;
+  text-align: left;
+  padding: 10px 12px;
+  font: 1.03rem/1.44 var(--serif);
+  overflow-wrap: anywhere;
+}
+.passages small {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  color: var(--muted);
+  font: 0.81rem var(--sans);
+  gap: 0.35em;
+}
+.passages small strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--strong);
+  font-weight: 560;
+}
+.passages mark {
+  background: #ffe1a4;
+  color: #652f17;
+  border-radius: 3px;
+}
+.pass-once {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 14px;
+  color: var(--muted);
+  height: 100%;
+  text-align: center;
+}
+.pass-once b {
+  font: 520 1.35rem var(--serif);
+  color: var(--strong);
+}
+.pass-keys {
+  grid-row: 5;
+}
+@media (max-height: 640px) {
+  .passages {
+    height: 60vh;
+    gap: 5px;
+  }
+  .pass-card,
+  .pass-invite {
+    max-height: 16vh;
+  }
+  .passages .pass-keys {
+    display: none;
+  }
+  dialog:has(.passages) > section {
+    padding: 12px 18px;
+  }
+  dialog:has(.passages) header {
+    margin-bottom: 8px;
+  }
+}
+
+.passages .pass-line small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+@media (max-width: 650px) {
+  .passages .pass-keys {
+    display: none;
+  }
+  .passages .pass-line {
+    gap: 2px;
+  }
+  .passages .pass-line button.primary {
+    white-space: normal;
+    line-height: 1.15;
+  }
+}
+.pass-line button {
+  flex: none;
+}
+.passages {
+  container-type: inline-size;
+}
+@container (max-width: 650px) {
+  .pass-line .pass-copy span {
+    display: none;
+  }
+  .pass-line .pass-copy {
+    padding: 6px;
+  }
+  .passages small.pass-keys {
+    white-space: normal;
+  }
+}

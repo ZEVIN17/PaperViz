@@ -1,0 +1,50 @@
+.agent-sharing {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 14px;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.agent-sharing label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-weight: 550;
+}
+.agent-sharing select {
+  max-width: 100%;
+}
+.config .agent-sharing p {
+  margin: 0;
+  font-size: 0.9rem;
+}
+.agent-caution,
+.agent-sharing small,
+.agent-excerpt span,
+.agent-title {
+  color: var(--muted);
+}
+.agent-passage {
+  background: var(--wash);
+  padding: 6px 12px;
+  border-inline-start: 2px solid var(--accent);
+  border-radius: 0 9px 9px 0;
+  min-width: 0;
+}
+.agent-excerpt {
+  margin-block: 6px;
+  max-height: 7.5em;
+  font-family: var(--serif);
+  white-space: pre-wrap;
+}
+.agent-excerpt mark {
+  color: var(--strong);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.agent-title {
+  font-size: 0.83rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

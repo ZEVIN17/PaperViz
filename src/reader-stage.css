@@ -1,0 +1,28 @@
+.reader-stage {
+  display: contents;
+}
+.reader-stage[inert] {
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+.opening-paper {
+  position: fixed;
+  z-index: 9;
+  bottom: 2rem;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 6px 8px 6px 16px;
+  font-size: 0.91rem;
+  background: var(--paper);
+  box-shadow: 0 5px 28px #2316041c;
+}
+.opening-paper button {
+  color: var(--accent);
+}
