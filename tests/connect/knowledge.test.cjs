@@ -37,7 +37,14 @@ function fixture(t) {
       },
       send: (event) => events.push(event),
     })
-  const client = open()
+  let client = open()
+  async function restartAround(action) {
+    client.close()
+    await sleep(50)
+    action()
+    client = open()
+    return client
+  }
   const call = (op, data) => client.invoke('connect.' + op, data)
   const enable = async () => {
     await call('vault')
@@ -58,6 +65,7 @@ function fixture(t) {
     id,
     store,
     open,
+    restartAround,
     client,
     events,
     call,
@@ -252,7 +260,9 @@ test('managed edits, stale approvals and deletion are held for review, both vers
 })
 
 test('coalescing, external watcher, offline recovery, restart and revocation keep pending edits on the correct side', async (t) => {
-  const { id, client, call, enable, save, file, status, open, vault } = fixture(t)
+  const context = fixture(t)
+  const { id, call, enable, save, file, status, open, vault, restartAround } = context
+  let { client } = context
   await enable()
   for (let i = 0; i < 50; i++) {
     save('<p>Keystroke ' + i + '</p>')
@@ -264,7 +274,10 @@ test('coalescing, external watcher, offline recovery, restart and revocation kee
   fs.appendFileSync(note, 'External text')
   await waitFor(async () => (await status()).external)
   const lastWrite = (await status()).updatedAt
-  fs.renameSync(vault, vault + '.offline')
+  const disconnect = () => fs.renameSync(vault, vault + '.offline')
+  // Windows cannot rename the parent of an actively watched directory.
+  if (process.platform === 'win32') client = await restartAround(disconnect)
+  else disconnect()
   save('While disconnected')
   client.changed('save', { paper: id, kind: 'note' })
   assert((await call('mirrorSync')).error)

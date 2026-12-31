@@ -6,7 +6,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 if (
   workerData?.interruptAt &&
-  workerData.vault.startsWith(fs.realpathSync(require('node:os').tmpdir()) + path.sep)
+  workerData.vault.startsWith(fs.realpathSync.native(require('node:os').tmpdir()) + path.sep)
 ) {
   const inside = (file) =>
     file.startsWith(workerData.vault + path.sep + 'PaperViz' + path.sep + 'Notes' + path.sep)
