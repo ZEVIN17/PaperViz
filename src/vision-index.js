@@ -207,51 +207,72 @@ function pageIndex(page) {
 export function catalogue(pages) {
   const entries = [],
     mentions = new Map(),
-    blocks = []
+    parts = []
   for (const page of pages) {
     if (!page) continue
     const part = pageIndex(page)
     for (const e of part.entries) entries.push(e)
-    for (const b of part.blocks) blocks.push(b)
+    parts.push(part.blocks)
     for (const [tag, refs] of part.mentions) {
-      if (!mentions.has(tag)) mentions.set(tag, [])
       const group = mentions.get(tag)
-      for (const ref of refs) group.push(ref)
+      if (!group) mentions.set(tag, refs.slice())
+      else for (const ref of refs) group.push(ref)
     }
   }
-  const explicit = new Set(
-    entries.filter((e) => e.tag && /[:：]/.test(e.text.slice(0, e.label.length + 2))).map((e) => e.tag),
-  )
+
+  const explicit = new Set()
+  for (const e of entries)
+    if (e.tag && /[:：]/.test(e.text.slice(0, e.label.length + 2))) explicit.add(e.tag)
   const filtered = entries.filter((e) => {
     if (!explicit.has(e.tag) || !/^\.\s/.test(e.text.slice(e.label.length))) return true
     if (!mentions.has(e.tag)) mentions.set(e.tag, [])
     mentions.get(e.tag).push(e)
     return false
   })
+  // Bound argument count when combining a very long document.
+  if (parts.length < 1024) return { entries: filtered, mentions, blocks: [].concat(...parts) }
+  const blocks = new Array(parts.reduce((n, part) => n + part.length, 0))
+  let at = 0
+  for (const part of parts) for (const block of part) blocks[at++] = block
   return { entries: filtered, mentions, blocks }
 }
 const clamp = (a, lo, hi) => Math.max(lo, Math.min(hi, a))
 export function frameFor(item, lines) {
   const y = item.y || 0
   if (!item.kind || item.kind === 'ref' || !lines?.length) return null
-  const nearest = lines
-    .filter((l) => Math.abs(l.y - y) < 0.018 && Math.abs(l.x - item.x) < 0.035)
-    .sort((a, b) => Math.abs(a.y - y) - Math.abs(b.y - y))[0]
-  const parts = lines.filter((l) => l.y < y && l.y > y - 0.4 && /^\([a-h]\)\s/i.test(l.text))
-  const multipart = item.kind === 'fig' && parts.length > 1
+
+  // Match the earlier stable sort on equal distances. Collect potential
+  // subfigure labels and check for a neighbouring column in the same pass.
+  let nearest,
+    distance = 0.018,
+    other = false
+  const parts = []
+  for (const l of lines) {
+    const delta = Math.abs(l.y - y)
+    if (delta < distance && Math.abs(l.x - item.x) < 0.035) {
+      nearest = l
+      distance = delta
+    }
+    if (item.kind === 'fig' && l.y < y && l.y > y - 0.4 && /^\([a-h]\)\s/i.test(l.text)) parts.push(l)
+    if (delta < 0.16 && l.x >= 0.47 && l.x < 0.67 && l.w > 0.21) other = true
+  }
+  const multipart = parts.length > 1
   const across = multipart || (nearest && nearest.x < 0.41 && nearest.x + nearest.w > 0.57)
-  const other = lines.some((l) => l.x >= 0.47 && l.x < 0.67 && l.w > 0.21 && Math.abs(l.y - y) < 0.16)
   const single = !other || across
   const left = single ? 0.025 : item.x >= 0.475 ? 0.493 : 0.045,
     right = single ? 0.975 : item.x >= 0.475 ? 0.965 : 0.51
-  const column = lines.filter((l) => l.x >= left - 0.01 && l.x < right - 0.018)
   let top, bottom
   if (item.kind === 'eq') {
     top = y - 0.042
     bottom = (item.bottom || y) + 0.037
   } else {
-    const above = column.filter((l) => l.bottom < y - 0.003 && l.bottom > y - 0.62)
-    const below = column.filter((l) => l.y >= (item.bottom || y) - 0.001 && l.y < y + 0.6)
+    const above = [],
+      below = []
+    for (const l of lines) {
+      if (!(l.x >= left - 0.01 && l.x < right - 0.018)) continue
+      if (l.bottom < y - 0.003 && l.bottom > y - 0.62) above.push(l)
+      if (l.y >= (item.bottom || y) - 0.001 && l.y < y + 0.6) below.push(l)
+    }
     const prose = (l) => l.text.trim().length > 42 && l.w > 0.23 && !/\d+(?:\.\d+)?\s+\d+/.test(l.text)
     const barrier = (l) => prose(l) || figure.test(l.text) || l.bottom - l.y > 0.032
     const before = Math.max(

@@ -99,7 +99,7 @@ export function matchesTranslation(mark, block) {
 // Retain legacy standalone highlights that have no associated mark.
 export function translationHighlights(high, marks, blocks) {
   const active = {}
-  for (const [key, value] of Object.entries(high)) if (value === true) active[key] = true
+  for (const key in high) if (high[key] === true && Object.hasOwn(high, key)) active[key] = true
   for (const mark of marks) {
     if (mark.translationKey && matchesTranslation(mark, blocks.get(mark.translationKey)))
       active[mark.translationKey] = 'linked'
@@ -120,14 +120,17 @@ export function editionAt(index, block) {
 
 // Keep a sheet's layout stable while translations arrive on other pages.
 export function editionProjection(indexed, companion) {
-  const cache = new Map()
+  // The reader creates a new projection for each immutable page index.
+  // Keep its traversal order and page state together across incoming edits.
+  const cache = Array.from(indexed, ([page, blocks]) => ({ page, blocks, view: undefined }))
   let previous = {}
   return (index) => {
     const pages = new Map()
     let count = 0
     let marksChanged = false
-    for (const [page, blocks] of indexed) {
-      let view = cache.get(page)
+    for (const entry of cache) {
+      const { page, blocks } = entry
+      let view = entry.view
       if (!view || view.bucket !== index[page]) {
         const prior = view?.high
         view = { bucket: index[page], count: 0, values: [] }
@@ -144,7 +147,7 @@ export function editionProjection(indexed, companion) {
             oldKeys.length !== Object.keys(view.high || {}).length ||
             oldKeys.some((key) => prior[key] !== view.high[key])
         }
-        cache.set(page, view)
+        entry.view = view
       }
       pages.set(page, view.values)
       count += view.count
@@ -153,7 +156,7 @@ export function editionProjection(indexed, companion) {
     // when a new translation leaves that page’s marks untouched.
     if (marksChanged) {
       const high = {}
-      for (const view of cache.values()) if (view.high) Object.assign(high, view.high)
+      for (const { view } of cache) if (view.high) Object.assign(high, view.high)
       previous = high
     }
     return { count, pages, high: previous }
@@ -193,7 +196,8 @@ export function adjacentPassage(indexed, pages, center, block, step, offset = 0)
   const page = block && Math.abs(block.page - center) <= 1 ? block.page : center
   const group = indexed.get(page)
   if (group?.length) {
-    const i = group.findIndex((b) => b.key === block?.key)
+    const at = group.indexOf(block)
+    const i = at >= 0 ? at : group.findIndex((b) => b.key === block?.key)
     if (i < 0) return group.find((b) => (b.bottom ?? b.y) >= offset) || group.at(-1)
     if (group[i + step]) return group[i + step]
   }

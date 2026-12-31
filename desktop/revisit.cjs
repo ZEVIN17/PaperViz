@@ -6,13 +6,16 @@ const { entries, replacements } = require('./entries.cjs')
 const valid = require('./record-id.cjs')
 const composer = require('./composer.cjs')
 
-function preview(kind, row) {
+function preview(kind, row, defer = false) {
   if (!row || row.deletedAt || row.archived || !valid(row.id)) return
   const { owner, id } = row
   const at = Number.isSafeInteger(row.updatedAt) ? row.updatedAt : 0
   const title = snippet(text(row.title))
   if (kind === 'note') {
     if (typeof row.html !== 'string') return
+    // A title alone qualifies a note for the recap. Delay cleaning large
+    // bodies until the two newest visible notes have been selected.
+    if (defer && title) return { kind, owner, id, at, title, excerpt: () => snippet(cleanText(row.html)) }
     const excerpt = snippet(cleanText(row.html))
     if (!title && !excerpt && !/<img\b/i.test(row.html)) return
     return { kind, owner, id, at, title, excerpt }
@@ -76,7 +79,7 @@ function revisit(db, { paper, entry }) {
       updatedAt: raw?.updatedAt || r.updated,
     }
     if (r.kind === 'chat' && replaced(row)) continue
-    const item = preview(r.kind, row)
+    const item = preview(r.kind, row, true)
     if (!item) continue
     const list = r.kind === 'chat' ? chat : note
     list.push(item)
@@ -84,6 +87,8 @@ function revisit(db, { paper, entry }) {
     if (list.length > 2) list.pop()
   }
   if (shared) note.splice(0, 0, shared)
-  return { chat, note: note.slice(0, 2) }
+  const visible = note.slice(0, 2)
+  for (const item of visible) if (typeof item.excerpt === 'function') item.excerpt = item.excerpt()
+  return { chat, note: visible }
 }
 module.exports = { revisit }

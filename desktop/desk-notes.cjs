@@ -67,7 +67,15 @@ function workerNotes(db) {
     order = ids
   }
   readers.set(db, { read, ordered })
-  db.function('pv_note_at', { directOnly: true }, (record, q) => Number(!!match(read(record), termFor(q))))
+  let previous, term
+  db.function('pv_note_at', { directOnly: true }, (record, q) => {
+    if (q.length > 1024) return Number(!!match(read(record), termFor(q)))
+    if (q !== previous) {
+      previous = q
+      term = termFor(q)
+    }
+    return Number(!!match(read(record), term))
+  })
   return () => {
     const current = revision.get().data_version
     if (version !== current) {

@@ -1,6 +1,7 @@
 // Keep the actual PDF page as the only stored address. Labels are an
 // additional, per-document way to reach it. Never extrapolate from a few
 // pages, unverified OCR or a recurrent number in the body of a table.
+const verifiedFooters = new WeakSet()
 export function pageLabels(pages, declared) {
   const inferred = footerSequence(pages)
   if (declared?.length === pages.length && declared.some((s, i) => s && s !== String(i + 1))) {
@@ -41,6 +42,9 @@ function footerSequence(pages) {
       return null
     labels.push(item.text)
   }
+  // Only freeze this newly derived sequence, never the PDF catalog
+  // or the caller's page records. Its verification then holds for life.
+  verifiedFooters.add(Object.freeze(labels))
   return labels
 }
 
@@ -52,9 +56,25 @@ export function destinationFor(input, count, index) {
   if (!index || !label) return null
   let found = null
   for (const series of [index.labels, index.alternate]) {
+    // Only footerSequence has verified every consecutive number. Declared
+    // labels may repeat, or conflict with this page in the other series.
+    if (verifiedFooters.has(series)) {
+      if (!/^[1-9]\d{0,5}$/.test(label)) continue
+      const offset = Number(label) - Number(series[0])
+      if (
+        Number.isSafeInteger(offset) &&
+        offset >= 0 &&
+        offset < series.length &&
+        series[offset] === label
+      ) {
+        if (found && found !== offset + 1) return null
+        found = offset + 1
+      }
+      continue
+    }
     const i = series?.indexOf(label) ?? -1
     if (i < 0) continue
-    if (series.lastIndexOf(label) !== i || (found && found !== i + 1)) return null
+    if (series.indexOf(label, i + 1) !== -1 || (found && found !== i + 1)) return null
     found = i + 1
   }
   return found

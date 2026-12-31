@@ -5,6 +5,10 @@ const unavailable =
 const isPage = (n) => Number.isSafeInteger(n) && n > 0
 const isPaper = (s) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s)
 
+// Only cache the prepared statement. Check live page text and deletion
+// status on every preview and every submission.
+const statements = new WeakMap()
+
 // Only read the two requested indexed pages. A comparison's stored reference
 // is a locator and excerpt, never authority to load the rest of either PDF.
 function checkPair(store, { paper, page, compare }) {
@@ -22,12 +26,17 @@ function checkPair(store, { paper, page, compare }) {
     return
   const quote = compare.text.replace(/^…|…$/gu, '')
   if (!quote.trim()) return
-  const row = store.db.prepare(
-    'SELECT p.body,a.title FROM pages p JOIN papers a ON a.id=p.paper WHERE p.paper=? AND p.num=? AND a.deleted=0',
-  )
-  const first = row.get(paper, page)
+  let row = statements.get(store.db)
+  if (!row) {
+    row = store.db.prepare(
+      'SELECT p.body,a.title FROM pages p JOIN papers a ON a.id=p.paper WHERE p.paper=? AND p.num=? AND a.deleted=0',
+    )
+    statements.set(store.db, row)
+  }
   const second = row.get(compare.paper, compare.page)
-  if (!first?.body?.trim() || !second?.body?.includes(quote)) return
+  if (!second?.body?.includes(quote)) return
+  const first = row.get(paper, page)
+  if (!first?.body?.trim()) return
   return { current: first.body, title: second.title }
 }
 

@@ -30,10 +30,11 @@ function savedPage(db, { q = '', offset = 0 }) {
   if (!Number.isSafeInteger(offset) || offset < 0 || offset % limit !== 0) throw Error('Invalid page')
   const items = []
   const meta = scan(db, q, (row, i) => {
-    if (i >= offset && items.length < limit) items.push(row)
+    // Keep the first page as the fallback until the requested row exists.
+    if (i === offset) items.length = 0
+    if (items.length < limit) items.push(row)
   })
-  if (offset && !items.length) return savedPage(db, { q })
-  return { q, items, offset, ...meta }
+  return { q, items, offset: offset >= meta.count ? 0 : offset, ...meta }
 }
 function exportSaved(db, { q = '', version, lang, file }) {
   const t = (zh, en) => (lang === 'zh' ? zh : en)

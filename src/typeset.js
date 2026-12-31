@@ -5,6 +5,7 @@ const serif = '"Songti SC","Noto Serif CJK SC","SimSun",Georgia,serif'
 const sans = '"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",Arial,sans-serif'
 const compact = (s) => s?.trim().replace(/\s+/gu, ' ')
 const styleFont = (b) => (b.italic ? 'italic ' : '') + (b.bold ? '600 ' : '') + '100px ' + b.family
+const prepared = new WeakMap()
 export function typography() {
   const ctx = document.createElement('canvas').getContext('2d')
   const cache = new Map()
@@ -14,7 +15,7 @@ export function typography() {
     painted,
     widths,
     count = 0
-  return (text, style) => {
+  function measure(text, style) {
     if (!face || face.family !== style.family || face.bold !== style.bold || face.italic !== style.italic) {
       face = { family: style.family, bold: style.bold, italic: style.italic, font: styleFont(style) }
       widths = cache.get(face.font)
@@ -26,6 +27,7 @@ export function typography() {
     const width = ctx.measureText(text).width / 100
     if (count >= 24000) {
       cache.clear()
+      prepared.set(measure, new Map())
       cache.set(face.font, (widths = new Map()))
       count = 0
     }
@@ -33,6 +35,8 @@ export function typography() {
     count++
     return width
   }
+  prepared.set(measure, new Map())
+  return measure
 }
 const punctuation = /^[!?,.。！？，、；：）】》」』%]/u
 const tokenPattern =
@@ -244,6 +248,24 @@ function balance(lines, tokens, area, style, measure) {
   }
   return lines
 }
+// A single changed translation can trigger a refit of the whole page.
+// Reuse only font-dependent measurements from this typography context.
+// Every fit still checks line widths, neighboring ink, and obstacles.
+function tokensFor(value, style, measure, multiple) {
+  const cache = multiple && value.length <= 768 && prepared.get(measure)
+  const key = cache && styleFont(style) + '\n' + value
+  if (cache && cache.has(key)) return cache.get(key)
+  const words = value.match(tokenPattern) || []
+  const groups = multiple && groupedWords(value, words)
+  const plain = tokenWidths(value, words, style, measure)
+  const grouped = groups && groups.length < words.length && tokenWidths(value, groups, style, measure)
+  const result = { plain, grouped }
+  if (cache) {
+    if (cache.size >= 48) cache.delete(cache.keys().next().value)
+    cache.set(key, result)
+  }
+  return result
+}
 function fit(item, value, geometry, measure, painted) {
   const { rows, runs } = item
   const style = {
@@ -271,12 +293,9 @@ function fit(item, value, geometry, measure, painted) {
     rows.every((row) =>
       /[.!?。！？]$/u.test(runs.filter((r) => Math.abs(r.y - row.y) < row.size * 0.35).at(-1)?.key || ''),
     )
-  const words = value.match(tokenPattern) || []
-  const plain = tokenWidths(value, words, style, measure)
+  const { plain, grouped } = tokensFor(value, style, measure, slots.length > 1)
   const sentences =
     preserve && snippets.map((s) => tokenWidths(s, s.match(tokenPattern) || [], style, measure))
-  const groups = slots.length > 1 && groupedWords(value, words)
-  const grouped = groups && groups.length < words.length && tokenWidths(value, groups, style, measure)
   const clear = (lines) =>
     lines.every((line, i) => {
       if (!i) return true

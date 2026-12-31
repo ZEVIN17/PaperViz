@@ -108,10 +108,10 @@ export function group(lines, height) {
       mark = ordered[i],
       part = ordered[i + 1]
     if (
+      mark.h < part.h * 0.8 &&
       /[a-z]{2}-$/i.test(prev.text.trim()) &&
       /^\d+(?:[,–-]\d+)*$/.test(mark.text.trim()) &&
       /^[a-z]{2,14}[).,;:]?$/.test(part.text.trim()) &&
-      mark.h < part.h * 0.8 &&
       Math.abs(prev.h - part.h) < 1.5 &&
       prev.y < mark.y &&
       mark.y < part.y &&

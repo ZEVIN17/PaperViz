@@ -11,19 +11,22 @@ export function historyFor(row, start) {
     if (a.role !== 'assistant' || u.role !== 'user') continue
     i--
     if (
-      [u, a].some(
-        (m) =>
-          m.partial ||
-          m.scope === 'compare' ||
-          m.compare != null ||
-          typeof m.content !== 'string' ||
-          !m.content.trim(),
-      )
+      u.partial ||
+      u.scope === 'compare' ||
+      u.compare != null ||
+      typeof u.content !== 'string' ||
+      !u.content.trim() ||
+      a.partial ||
+      a.scope === 'compare' ||
+      a.compare != null ||
+      typeof a.content !== 'string' ||
+      !a.content.trim()
     )
       continue
-    result.unshift({ role: u.role, content: u.content }, { role: a.role, content: a.content })
+    // Build the complete log backwards, then restore chronology once.
+    result.push({ role: a.role, content: a.content }, { role: u.role, content: u.content })
   }
-  return result
+  return result.reverse()
 }
 const pageNumber = (p, n) => Number.isSafeInteger(p) && p > 0 && p <= n
 // Page membership can be checked. It doesn't establish that an answer
@@ -36,7 +39,14 @@ export function citationInfo(message, count) {
       : message.scope === 'related' || message.scope === 'whole' || message.scope === 'readable'
         ? []
         : [message.page]
-  const approved = new Set(supplied.filter((n) => pageNumber(n, count)))
+  // The readable-pages scope commonly supplies hundreds of ascending
+  // page numbers but cites only a few. Verify the order and bounds before
+  // taking the array path. Fall back to the Set for longer citation lists.
+  let ordered = message.scope === 'readable' && supplied.length >= 16
+  for (let i = 0; ordered && i < supplied.length; i++)
+    ordered = pageNumber(supplied[i], count) && (!i || supplied[i] > supplied[i - 1])
+  let approved = ordered ? null : new Set(supplied.filter((n) => pageNumber(n, count)))
+  let checks = 0
   // Old questions saved all the selection rectangles but only the first
   // page number. Recover those origins on the question alone. Never grant
   // an old answer a citation that was not recorded on its own turn.
@@ -55,13 +65,21 @@ export function citationInfo(message, count) {
   const cites = new Set()
   const outside = new Set()
   if (message.scope !== 'compare') {
-    for (const match of String(message.content).matchAll(/\[p\.\s*(\d+)\]/g)) {
+    const text = String(message.content)
+    const label = /\[p\.\s*(\d+)\]/g
+    let match
+    while ((match = label.exec(text))) {
       const n = Number(match[1])
-      if (pageNumber(n, count) && (message.scope === 'whole' || approved.has(n))) cites.add(n)
+      if (!approved && ++checks > 8) approved = new Set(supplied)
+      if (
+        pageNumber(n, count) &&
+        (message.scope === 'whole' || (approved ? approved.has(n) : supplied.includes(n)))
+      )
+        cites.add(n)
       else outside.add(n)
     }
   }
-  return { context: [...approved], cites, outside }
+  return { context: approved ? [...approved] : supplied.slice(), cites, outside }
 }
 export function referencePages(message, count) {
   const { cites, context } = citationInfo(message, count)

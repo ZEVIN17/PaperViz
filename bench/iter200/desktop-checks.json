@@ -1,0 +1,816 @@
+{
+  "desk": {
+    "runtime": [
+      {
+        "version": "0.0.0",
+        "packaged": false,
+        "electron": "45.8.2"
+      },
+      {
+        "version": "0.0.0",
+        "packaged": false,
+        "electron": "45.8.2"
+      }
+    ],
+    "idleMs": {
+      "before": {
+        "n": 70,
+        "median": 8.3,
+        "p95": 8.4
+      },
+      "after": {
+        "n": 70,
+        "median": 8.3,
+        "p95": 8.4
+      },
+      "medianSpeedup": 1
+    },
+    "firstMs": {
+      "before": {
+        "n": 5,
+        "median": 33.3,
+        "p95": 34.9
+      },
+      "after": {
+        "n": 5,
+        "median": 33.8,
+        "p95": 34.3
+      },
+      "medianSpeedup": 0.985
+    },
+    "passageMs": {
+      "before": {
+        "n": 100,
+        "median": 16.7,
+        "p95": 17.4
+      },
+      "after": {
+        "n": 100,
+        "median": 16.7,
+        "p95": 17.4
+      },
+      "medianSpeedup": 1
+    },
+    "settledMs": {
+      "before": {
+        "n": 100,
+        "median": 17.7,
+        "p95": 25.3
+      },
+      "after": {
+        "n": 100,
+        "median": 18,
+        "p95": 25.5
+      },
+      "medianSpeedup": 0.983
+    }
+  },
+  "wheel": [
+    [
+      {
+        "key": "A",
+        "budget": 8.3,
+        "down": {
+          "distance": -48000,
+          "holes": 0,
+          "events": 401,
+          "pacing": {
+            "n": 410,
+            "min": 7.4,
+            "p50": 8.3,
+            "p95": 8.4,
+            "p99": 9.1,
+            "max": 9.3,
+            "mean": 8.333658536585377,
+            "sd": 0.1867273491348597,
+            "budget": 8.299999999999955,
+            "excess": 60.487804878090365,
+            "droppedIntervalFraction": 0
+          }
+        },
+        "reverse": {
+          "distance": 20800,
+          "holes": 0,
+          "events": 66,
+          "pacing": {
+            "n": 74,
+            "min": 7.5,
+            "p50": 8.3,
+            "p95": 8.4,
+            "p99": 9.3,
+            "max": 9.3,
+            "mean": 8.333783783783781,
+            "sd": 0.1757432302544755,
+            "budget": 8.299999999999955,
+            "excess": 55.40540540544772,
+            "droppedIntervalFraction": 0
+          }
+        }
+      },
+      {
+        "key": "S",
+        "budget": 8.3,
+        "down": {
+          "distance": -48000,
+          "holes": 0,
+          "events": 399,
+          "pacing": {
+            "n": 408,
+            "min": 7.4,
+            "p50": 8.3,
+            "p95": 8.7,
+            "p99": 9.2,
+            "max": 16.7,
+            "mean": 8.353921568627458,
+            "sd": 0.4738084267096449,
+            "budget": 8.300000000000182,
+            "excess": 92.15686274502687,
+            "droppedIntervalFraction": 0.0024509803921568627
+          }
+        },
+        "reverse": {
+          "distance": 20800,
+          "holes": 0,
+          "events": 65,
+          "pacing": {
+            "n": 73,
+            "min": 7.4,
+            "p50": 8.3,
+            "p95": 8.7,
+            "p99": 9,
+            "max": 9,
+            "mean": 8.334246575342465,
+            "sd": 0.21847489939659873,
+            "budget": 8.300000000000182,
+            "excess": 76.71232876704612,
+            "droppedIntervalFraction": 0
+          }
+        }
+      }
+    ],
+    [
+      {
+        "key": "S",
+        "budget": 8.3,
+        "down": {
+          "distance": -48000,
+          "holes": 0,
+          "events": 401,
+          "pacing": {
+            "n": 410,
+            "min": 7.3,
+            "p50": 8.3,
+            "p95": 9.3,
+            "p99": 9.3,
+            "max": 9.4,
+            "mean": 8.333414634146347,
+            "sd": 0.483261832561016,
+            "budget": 8.299999999999955,
+            "excess": 187.07317073173775,
+            "droppedIntervalFraction": 0
+          }
+        },
+        "reverse": {
+          "distance": 20800,
+          "holes": 0,
+          "events": 65,
+          "pacing": {
+            "n": 73,
+            "min": 7.4,
+            "p50": 8.3,
+            "p95": 9.3,
+            "p99": 9.3,
+            "max": 9.3,
+            "mean": 8.324657534246569,
+            "sd": 0.46457546445035436,
+            "budget": 8.299999999999955,
+            "excess": 173.97260273975616,
+            "droppedIntervalFraction": 0
+          }
+        }
+      },
+      {
+        "key": "A",
+        "budget": 8.3,
+        "down": {
+          "distance": -48000,
+          "holes": 0,
+          "events": 400,
+          "pacing": {
+            "n": 409,
+            "min": 7.4,
+            "p50": 8.3,
+            "p95": 8.4,
+            "p99": 9.2,
+            "max": 9.4,
+            "mean": 8.333496332518353,
+            "sd": 0.20465905958727032,
+            "budget": 8.299999999999955,
+            "excess": 63.08068459661878,
+            "droppedIntervalFraction": 0
+          }
+        },
+        "reverse": {
+          "distance": 20800,
+          "holes": 0,
+          "events": 65,
+          "pacing": {
+            "n": 73,
+            "min": 7.4,
+            "p50": 8.3,
+            "p95": 9,
+            "p99": 9.2,
+            "max": 9.2,
+            "mean": 8.334246575342464,
+            "sd": 0.37277896718924824,
+            "budget": 8.299999999999955,
+            "excess": 143.83561643839005,
+            "droppedIntervalFraction": 0
+          }
+        }
+      }
+    ],
+    [
+      {
+        "key": "A",
+        "budget": 8.3,
+        "down": {
+          "distance": -48000,
+          "holes": 0,
+          "events": 401,
+          "pacing": {
+            "n": 410,
+            "min": 7.4,
+            "p50": 8.3,
+            "p95": 9,
+            "p99": 9.2,
+            "max": 9.4,
+            "mean": 8.333414634146335,
+            "sd": 0.3379717823125178,
+            "budget": 8.300000000000182,
+            "excess": 116.585365853587,
+            "droppedIntervalFraction": 0
+          }
+        },
+        "reverse": {
+          "distance": 20800,
+          "holes": 0,
+          "events": 66,
+          "pacing": {
+            "n": 74,
+            "min": 7.4,
+            "p50": 8.3,
+            "p95": 9.2,
+            "p99": 9.3,
+            "max": 9.3,
+            "mean": 8.333783783783783,
+            "sd": 0.3666049597233934,
+            "budget": 8.300000000000182,
+            "excess": 133.78378378371008,
+            "droppedIntervalFraction": 0
+          }
+        }
+      },
+      {
+        "key": "S",
+        "budget": 8.3,
+        "down": {
+          "distance": -48000,
+          "holes": 0,
+          "events": 401,
+          "pacing": {
+            "n": 410,
+            "min": 7.3,
+            "p50": 8.3,
+            "p95": 9,
+            "p99": 9.3,
+            "max": 9.3,
+            "mean": 8.333414634146349,
+            "sd": 0.3345627634879142,
+            "budget": 8.299999999999955,
+            "excess": 115.85365853662134,
+            "droppedIntervalFraction": 0
+          }
+        },
+        "reverse": {
+          "distance": 20800,
+          "holes": 0,
+          "events": 64,
+          "pacing": {
+            "n": 75,
+            "min": 7.5,
+            "p50": 8.3,
+            "p95": 8.6,
+            "p99": 9.3,
+            "max": 9.3,
+            "mean": 8.334666666666667,
+            "sd": 0.22597541655872413,
+            "budget": 8.299999999999955,
+            "excess": 69.33333333337504,
+            "droppedIntervalFraction": 0
+          }
+        }
+      }
+    ],
+    [
+      {
+        "key": "S",
+        "budget": 8.3,
+        "down": {
+          "distance": -48000,
+          "holes": 0,
+          "events": 399,
+          "pacing": {
+            "n": 409,
+            "min": 7.5,
+            "p50": 8.3,
+            "p95": 8.6,
+            "p99": 9.1,
+            "max": 16.6,
+            "mean": 8.355256723716389,
+            "sd": 0.44466739319647763,
+            "budget": 8.300000000000182,
+            "excess": 83.12958435200585,
+            "droppedIntervalFraction": 0.0024449877750611247
+          }
+        },
+        "reverse": {
+          "distance": 20800,
+          "holes": 0,
+          "events": 65,
+          "pacing": {
+            "n": 76,
+            "min": 7.5,
+            "p50": 8.3,
+            "p95": 8.6,
+            "p99": 9.3,
+            "max": 9.3,
+            "mean": 8.332894736842103,
+            "sd": 0.22848940888430502,
+            "budget": 8.300000000000182,
+            "excess": 68.42105263151204,
+            "droppedIntervalFraction": 0
+          }
+        }
+      },
+      {
+        "key": "A",
+        "budget": 8.3,
+        "down": {
+          "distance": -48000,
+          "holes": 0,
+          "events": 401,
+          "pacing": {
+            "n": 409,
+            "min": 7.3,
+            "p50": 8.3,
+            "p95": 9.2,
+            "p99": 9.3,
+            "max": 16.9,
+            "mean": 8.35378973105135,
+            "sd": 0.5956579356685063,
+            "budget": 8.299999999999955,
+            "excess": 171.88264058682972,
+            "droppedIntervalFraction": 0.0024449877750611247
+          }
+        },
+        "reverse": {
+          "distance": 20800,
+          "holes": 0,
+          "events": 66,
+          "pacing": {
+            "n": 74,
+            "min": 7.4,
+            "p50": 8.3,
+            "p95": 9.3,
+            "p99": 9.4,
+            "max": 9.4,
+            "mean": 8.32162162162162,
+            "sd": 0.5181229819235683,
+            "budget": 8.299999999999955,
+            "excess": 200.00000000002592,
+            "droppedIntervalFraction": 0
+          }
+        }
+      }
+    ],
+    [
+      {
+        "key": "A",
+        "budget": 8.3,
+        "down": {
+          "distance": -48000,
+          "holes": 0,
+          "events": 401,
+          "pacing": {
+            "n": 409,
+            "min": 7.3,
+            "p50": 8.3,
+            "p95": 9,
+            "p99": 9.3,
+            "max": 16.9,
+            "mean": 8.35427872860636,
+            "sd": 0.5197681734150381,
+            "budget": 8.300000000000182,
+            "excess": 121.02689486545519,
+            "droppedIntervalFraction": 0.0024449877750611247
+          }
+        },
+        "reverse": {
+          "distance": 20800,
+          "holes": 0,
+          "events": 66,
+          "pacing": {
+            "n": 74,
+            "min": 7.6,
+            "p50": 8.3,
+            "p95": 8.9,
+            "p99": 9.1,
+            "max": 9.1,
+            "mean": 8.321621621621622,
+            "sd": 0.3076810696380044,
+            "budget": 8.300000000000182,
+            "excess": 104.05405405398774,
+            "droppedIntervalFraction": 0
+          }
+        }
+      },
+      {
+        "key": "S",
+        "budget": 8.3,
+        "down": {
+          "distance": -48000,
+          "holes": 0,
+          "events": 400,
+          "pacing": {
+            "n": 409,
+            "min": 7.4,
+            "p50": 8.3,
+            "p95": 8.6,
+            "p99": 9.3,
+            "max": 17.6,
+            "mean": 8.353789731051357,
+            "sd": 0.5118560738953348,
+            "budget": 8.299999999999955,
+            "excess": 89.73105134478476,
+            "droppedIntervalFraction": 0.0024449877750611247
+          }
+        },
+        "reverse": {
+          "distance": 20800,
+          "holes": 0,
+          "events": 65,
+          "pacing": {
+            "n": 73,
+            "min": 8.1,
+            "p50": 8.3,
+            "p95": 8.4,
+            "p99": 8.6,
+            "max": 8.6,
+            "mean": 8.332876712328765,
+            "sd": 0.07595022616783066,
+            "budget": 8.299999999999955,
+            "excess": 39.72602739730442,
+            "droppedIntervalFraction": 0
+          }
+        }
+      }
+    ]
+  ],
+  "live": [
+    [
+      {
+        "model": "gpt-6-luna",
+        "effort": "medium",
+        "ms": 17398,
+        "firstProgress": 8,
+        "high": 200,
+        "blocks": 200,
+        "issues": {
+          "unit": [
+            "zh-1-2",
+            "zh-5-7",
+            "zh-5-9",
+            "zh-5-23",
+            "zh-5-27"
+          ],
+          "formula": [
+            "zh-2-2",
+            "zh-3-2",
+            "zh-4-2",
+            "zh-5-2",
+            "zh-6-2",
+            "zh-7-2",
+            "zh-8-2",
+            "zh-9-2",
+            "zh-10-2",
+            "zh-11-2"
+          ],
+          "number": [
+            "zh-6-4"
+          ]
+        }
+      },
+      {
+        "model": "gpt-6-luna",
+        "effort": "medium",
+        "ms": 28075,
+        "firstProgress": 7,
+        "high": 200,
+        "blocks": 200,
+        "issues": {
+          "unit": [
+            "zh-1-2",
+            "zh-5-7",
+            "zh-5-9",
+            "zh-5-23",
+            "zh-5-27"
+          ],
+          "formula": [
+            "zh-2-2",
+            "zh-3-2",
+            "zh-4-2",
+            "zh-5-2",
+            "zh-6-2",
+            "zh-7-2",
+            "zh-8-2",
+            "zh-9-2",
+            "zh-10-2",
+            "zh-11-2"
+          ],
+          "number": [
+            "zh-6-4"
+          ]
+        }
+      }
+    ],
+    [
+      {
+        "model": "gpt-6-luna",
+        "effort": "medium",
+        "ms": 22778,
+        "firstProgress": 5,
+        "high": 200,
+        "blocks": 200,
+        "issues": {
+          "unit": [
+            "zh-1-2",
+            "zh-5-7",
+            "zh-5-9",
+            "zh-5-23",
+            "zh-5-27"
+          ],
+          "formula": [
+            "zh-2-2",
+            "zh-3-2",
+            "zh-4-2",
+            "zh-5-2",
+            "zh-6-2",
+            "zh-7-2",
+            "zh-8-2",
+            "zh-9-2",
+            "zh-10-2",
+            "zh-11-2"
+          ],
+          "number": [
+            "zh-6-4",
+            "zh-9-12"
+          ]
+        }
+      },
+      {
+        "model": "gpt-6-luna",
+        "effort": "medium",
+        "ms": 28393,
+        "firstProgress": 12,
+        "high": 200,
+        "blocks": 200,
+        "issues": {
+          "unit": [
+            "zh-1-2",
+            "zh-5-7",
+            "zh-5-9",
+            "zh-5-23",
+            "zh-5-27"
+          ],
+          "formula": [
+            "zh-2-2",
+            "zh-3-2",
+            "zh-4-2",
+            "zh-5-2",
+            "zh-6-2",
+            "zh-7-2",
+            "zh-8-2",
+            "zh-9-2",
+            "zh-10-2",
+            "zh-11-2"
+          ],
+          "number": [
+            "zh-6-4"
+          ]
+        }
+      }
+    ],
+    [
+      {
+        "model": "gpt-6-luna",
+        "effort": "medium",
+        "ms": 24077,
+        "firstProgress": 7,
+        "high": 200,
+        "blocks": 200,
+        "issues": {
+          "unit": [
+            "zh-1-2",
+            "zh-5-7",
+            "zh-5-9",
+            "zh-5-23",
+            "zh-5-27"
+          ],
+          "formula": [
+            "zh-2-2",
+            "zh-3-2",
+            "zh-4-2",
+            "zh-5-2",
+            "zh-6-2",
+            "zh-7-2",
+            "zh-8-2",
+            "zh-9-2",
+            "zh-10-2",
+            "zh-11-2"
+          ],
+          "number": [
+            "zh-6-4"
+          ]
+        }
+      },
+      {
+        "model": "gpt-6-luna",
+        "effort": "medium",
+        "ms": 18456,
+        "firstProgress": 6,
+        "high": 200,
+        "blocks": 200,
+        "issues": {
+          "unit": [
+            "zh-1-2",
+            "zh-5-7",
+            "zh-5-9",
+            "zh-5-23",
+            "zh-5-27"
+          ],
+          "formula": [
+            "zh-2-2",
+            "zh-3-2",
+            "zh-4-2",
+            "zh-5-2",
+            "zh-6-2",
+            "zh-7-2",
+            "zh-8-2",
+            "zh-9-2",
+            "zh-10-2",
+            "zh-11-2"
+          ],
+          "number": [
+            "zh-6-4"
+          ]
+        }
+      }
+    ]
+  ],
+  "simulation": {
+    "codex": {
+      "requests": 17,
+      "commits": 18,
+      "peak": 8,
+      "inputs": "de2646a5002f75f48c283a1f97ea8311b92d64eb94cf3fc2812e8ce85dee1dde",
+      "outputs": "328eedebfb6076a3a7c20dba8e6de7abcad9dfbef0b7738df95716747cac3f90",
+      "samples": [
+        [
+          146,
+          145,
+          143
+        ],
+        [
+          145,
+          144,
+          143
+        ]
+      ]
+    },
+    "claude": {
+      "requests": 17,
+      "commits": 18,
+      "peak": 2,
+      "inputs": "de2646a5002f75f48c283a1f97ea8311b92d64eb94cf3fc2812e8ce85dee1dde",
+      "outputs": "328eedebfb6076a3a7c20dba8e6de7abcad9dfbef0b7738df95716747cac3f90",
+      "samples": [
+        [
+          529,
+          531,
+          532
+        ],
+        [
+          528,
+          528,
+          537
+        ]
+      ]
+    },
+    "opencode": {
+      "requests": 17,
+      "commits": 18,
+      "peak": 2,
+      "inputs": "de2646a5002f75f48c283a1f97ea8311b92d64eb94cf3fc2812e8ce85dee1dde",
+      "outputs": "328eedebfb6076a3a7c20dba8e6de7abcad9dfbef0b7738df95716747cac3f90",
+      "samples": [
+        [
+          527,
+          527,
+          525
+        ],
+        [
+          527,
+          531,
+          533
+        ]
+      ]
+    },
+    "dsh": {
+      "requests": 17,
+      "commits": 18,
+      "peak": 2,
+      "inputs": "de2646a5002f75f48c283a1f97ea8311b92d64eb94cf3fc2812e8ce85dee1dde",
+      "outputs": "328eedebfb6076a3a7c20dba8e6de7abcad9dfbef0b7738df95716747cac3f90",
+      "samples": [
+        [
+          570,
+          529,
+          524
+        ],
+        [
+          551,
+          551,
+          523
+        ]
+      ]
+    },
+    "api": {
+      "requests": 17,
+      "commits": 18,
+      "peak": 4,
+      "inputs": "de2646a5002f75f48c283a1f97ea8311b92d64eb94cf3fc2812e8ce85dee1dde",
+      "outputs": "328eedebfb6076a3a7c20dba8e6de7abcad9dfbef0b7738df95716747cac3f90",
+      "samples": [
+        [
+          294,
+          294,
+          294
+        ],
+        [
+          296,
+          296,
+          295
+        ]
+      ]
+    },
+    "local": {
+      "requests": 17,
+      "commits": 18,
+      "peak": 2,
+      "inputs": "de2646a5002f75f48c283a1f97ea8311b92d64eb94cf3fc2812e8ce85dee1dde",
+      "outputs": "328eedebfb6076a3a7c20dba8e6de7abcad9dfbef0b7738df95716747cac3f90",
+      "samples": [
+        [
+          525,
+          533,
+          532
+        ],
+        [
+          531,
+          533,
+          536
+        ]
+      ]
+    },
+    "repeated": {
+      "requests": 1,
+      "commits": 29,
+      "peak": 1,
+      "inputs": "68b106b2fa54616f4e1557a65a11b6fac86f7201bc4199cdff2615ca99a22251",
+      "outputs": "7c05dc151206da7861acd9be234d2295af522c99e762736954c8afda6ea35a6f",
+      "samples": [
+        [
+          45,
+          45,
+          45
+        ],
+        [
+          44,
+          44,
+          44
+        ]
+      ]
+    }
+  }
+}

@@ -112,6 +112,9 @@ export function verifiedPassage(source, translated) {
 // underbraces and limits. Keep the original glyphs. The normalized string
 // below is a recognition aid only, never saved or sent to a provider.
 export function verbatim(text) {
+  // Plain Latin prose with no operators, grouping or mathematical glyphs.
+  // Preserve the special arg min / arg max forms, including padded spaces.
+  if (/^(?!arg)[a-zA-Z][a-zA-Z0-9 .,;:'"!?]*$/.test(text)) return false
   if (standaloneNotation(text)) return true
   const s = text.trim()
   if (/^(?:arg\s*(?:min|max)|[|{\[]\s*\{?[a-zA-Z]\s*\}?|\+\s*[A-Z][a-z])$/u.test(s)) return true
@@ -126,7 +129,17 @@ export function verbatim(text) {
 }
 
 function formulaPieces(items) {
-  const fixed = new Set(items.filter((b) => verbatim(b.text)))
+  const fixed = new Set()
+  const known = new Map()
+  for (const b of items) {
+    const text = b.text
+    let keep = text.length <= 16 ? known.get(text) : undefined
+    if (keep === undefined) {
+      keep = verbatim(text)
+      if (text.length <= 16 && known.size < 256) known.set(text, keep)
+    }
+    if (keep) fixed.add(b)
+  }
   // A detached variable beside a displayed equation can be a subscript.
   // Never infer this for an isolated label, OCR, or prose on a nearby page.
   const anchors = new Map()
@@ -146,20 +159,18 @@ function formulaPieces(items) {
   return fixed
 }
 export function segments(items, maxChars = 2400) {
+  let current, currentPage
   let groups = [],
     length = 0
   for (const block of items) {
     const size = block.text.length
-    if (
-      !groups.length ||
-      length + size > maxChars ||
-      groups.at(-1).length >= 14 ||
-      groups.at(-1)[0].page !== block.page
-    ) {
-      groups.push([])
+    if (!current || length + size > maxChars || current.length >= 14 || currentPage !== block.page) {
+      currentPage = block.page
+      current = []
+      groups.push(current)
       length = 0
     }
-    groups.at(-1).push(block)
+    current.push(block)
     length += size
   }
   return groups
@@ -168,6 +179,7 @@ export function segments(items, maxChars = 2400) {
 // phrase, row label or figure caption is insufficient evidence. Exact geometry
 // includes the page size and line height, plus any supplied font/style fields.
 function repeatedImprints(items, getPriority) {
+  if (!items.some((b) => b.bottom <= 0.07 || b.y >= 0.925)) return new Map()
   const pages = new Map()
   for (const b of items) {
     if (!Number.isInteger(b.page) || b.page < 1) continue

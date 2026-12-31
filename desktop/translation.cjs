@@ -15,6 +15,9 @@ const changed = '原文已变化，请重新打开论文 · Source changed. Reop
 // Never overwrite the selectable original with an OCR interpretation.
 // A re-recognition can have different text at the same page and ordinal.
 // Only modified OCR keys need to load their associated earlier variants.
+// Re-read the row inside every transaction. Only skip parsing when its
+// complete serialized value still matches the last small page in this DB.
+const layouts = new WeakMap()
 function bindSources(db, paper, base, delta) {
   const lookup = db.prepare('SELECT layout FROM pages WHERE paper=? AND num=?')
   const pages = new Map()
@@ -23,7 +26,15 @@ function bindSources(db, paper, base, delta) {
     const [, page, index] = key.exec(id)
     if (!pages.has(page)) {
       const row = lookup.get(paper, Number(page))
-      pages.set(page, row && JSON.parse(row.layout))
+      const last = layouts.get(db)
+      if (row && last?.paper === paper && last.page === page && last.raw === row.layout)
+        pages.set(page, last.parsed)
+      else {
+        const parsed = row && JSON.parse(row.layout)
+        pages.set(page, parsed)
+        if (row && typeof row.layout === 'string' && row.layout.length <= 262144)
+          layouts.set(db, { paper, page, raw: row.layout, parsed })
+      }
     }
     const layout = pages.get(page)
     check(

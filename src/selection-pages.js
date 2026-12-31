@@ -6,14 +6,14 @@ export { splitSelection }
 export function selectedText(spans) {
   const chunks = []
   for (const { page, text } of spans) {
-    if (chunks.at(-1)?.page !== page) chunks.push({ page, parts: [] })
-    chunks.at(-1).parts.push(text)
+    if (chunks.at(-1)?.page !== page) chunks.push({ page, parts: '' })
+    chunks.at(-1).parts += text ?? ''
   }
   let text = ''
   const sourcePages = [],
     pageBreaks = []
   for (const chunk of chunks) {
-    let part = chunk.parts.join('')
+    let part = chunk.parts
     if (!text) part = part.trimStart()
     if (part.trim()) {
       if (sourcePages.length) pageBreaks.push(text.length)
@@ -29,8 +29,20 @@ export function selectionPages(s, total) {
   // A stored selection predating pageBreaks may carry just the first page
   // in sourcePages but still have selection rectangles for additional pages.
   const pages = Array.isArray(s?.sourcePages) ? s.sourcePages : [s?.page]
-  const rects = Array.isArray(s?.rects) && !s.image ? s.rects.map((r) => r?.page) : []
-  return [...new Set([...pages, ...rects].filter((p) => Number.isSafeInteger(p) && p > 0 && p <= total))]
+
+  // Multi-line quotes can contain hundreds of consecutive rectangles on one page.
+  const seen = new Set()
+  let last
+  function include(p) {
+    if (p === last) return
+    last = p
+    if (Number.isSafeInteger(p) && p > 0 && p <= total) {
+      seen.add(p)
+    }
+  }
+  for (const p of pages) include(p)
+  if (Array.isArray(s?.rects) && !s.image) for (const r of s.rects) include(r?.page)
+  return [...seen]
 }
 
 export function multiPageText(selection, pages, lang) {

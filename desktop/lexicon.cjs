@@ -20,6 +20,7 @@ const index = async () =>
 
 function normalize(raw) {
   if (typeof raw !== 'string' || raw.length > 320) return ''
+  if (raw.length <= 140 && /^[a-z]+$/i.test(raw)) return raw
   const clean = raw
     .normalize('NFKC')
     .replace(/[\u00ad\u200b\u2060\ufeff]/g, '')

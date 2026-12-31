@@ -91,10 +91,25 @@ export function paperMatcher(input) {
   }
 }
 
+const orderedGroups = new WeakMap()
 export function resultSlice(results, from, limit) {
   const items = []
   if (!results) return items
-  for (const { page, positions, first } of results.groups.values()) {
+  let groups = orderedGroups.get(results)
+  if (!groups) {
+    groups = Array.from(results.groups.values())
+    orderedGroups.set(results, groups)
+  }
+  let left = 0,
+    right = groups.length
+  while (left < right) {
+    const middle = (left + right) >>> 1
+    if (groups[middle].first <= from) left = middle + 1
+    else right = middle
+  }
+  let row = Math.max(0, left - 1)
+  for (; row < groups.length; row++) {
+    const { page, positions, first } = groups[row]
     if (first >= from + limit) break
     for (let i = Math.max(0, from - first); i < positions.length / 2 && items.length < limit; i++) {
       const start = positions[i * 2],

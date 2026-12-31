@@ -16,6 +16,16 @@ function glyphDigits(font) {
   return 0
 }
 
+// The glyph matcher has already accepted only hex digits and normalized
+// them to uppercase. Avoid allocating a substring per glyph in dense pages.
+function readHex(s, offset, digits) {
+  let value = 0
+  for (let k = offset; k < offset + digits; k++) {
+    const c = s.charCodeAt(k)
+    value = value * 16 + (c <= 57 ? c - 48 : c - 55)
+  }
+  return value
+}
 export function mapPrintedHan(doc) {
   const uses = new Map()
   const unsupported = new Set()
@@ -69,7 +79,7 @@ export function mapPrintedHan(doc) {
             const codes = glyph.toUpperCase()
             const value = codes.length === digits ? expected : null
             for (let i = 0; i < codes.length; i += digits) {
-              const key = codes.slice(i, i + digits)
+              const key = readHex(codes, i, digits)
               const prior = table.get(key)
               // A conflict or unmarked use permanently rules out a repair.
               if (prior === undefined) table.set(key, value)
@@ -103,7 +113,7 @@ export function mapPrintedHan(doc) {
       digits === 2 ? /<([A-Fa-f0-9]{2})>\s*<([A-Fa-f0-9]{4})>/g : /<([A-Fa-f0-9]{4})>\s*<([A-Fa-f0-9]{4})>/g
     const result = src.replace(/beginbfchar[\s\S]*?endbfchar/g, (section) =>
       section.replace(pair, (match, code, target) => {
-        const actual = codes.get(code.toUpperCase()),
+        const actual = codes.get(parseInt(code, 16)),
           u = parseInt(target, 16)
         if (!actual || u < 0x2e80 || u > 0x2fdf) return match
         count++

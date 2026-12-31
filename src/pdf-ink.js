@@ -120,23 +120,29 @@ function selective(run, op, mask) {
     .map((n) => ({ ...slices[n], advance: run.cells[n].advance, segment: true }))
 }
 function rewrite(stream, data, replacements, context, embedding) {
-  const pieces = []
-  let pos = 0,
-    size = 0
+  // Only numeric offsets and fixed ASCII syntax are inserted. Their
+  // character count is also their byte count, unlike the original PDF text.
+  const encoder = new TextEncoder()
+  const shifts = []
+  let length = data.length
   for (const { start, end, advance, segment } of replacements) {
     const shift = Number(advance.toFixed(5))
-    const bytes = new TextEncoder().encode(segment ? ' ' + shift + ' ' : '[' + shift + '] TJ')
-    pieces.push(data.subarray(pos, start), bytes)
-    size += start - pos + bytes.length
-    pos = end
+    const text = segment ? ' ' + shift + ' ' : '[' + shift + '] TJ'
+    length += text.length - (end - start)
+    shifts.push(text)
   }
-  pieces.push(data.subarray(pos))
-  const output = new Uint8Array(size + data.length - pos)
-  pos = 0
-  for (const part of pieces) {
-    output.set(part, pos)
-    pos += part.length
+  const output = new Uint8Array(length)
+  let from = 0,
+    pos = 0
+  for (let i = 0; i < replacements.length; i++) {
+    const { start, end } = replacements[i]
+    output.set(data.subarray(from, start), pos)
+    pos += start - from
+    const text = shifts[i]
+    pos += encoder.encodeInto(text, output.subarray(pos)).written
+    from = end
   }
+  output.set(data.subarray(from), pos)
   // An embedded page is immediately decoded and compressed by pdf-lib.
   // Keep its top-level contents transient. Saved pages and reusable Form
   // XObjects still require registered, compressed streams.

@@ -30,18 +30,35 @@ function failureMessage(error, t) {
 }
 
 function pageBlocks(p, target) {
+  const prefix = target + '-' + p.num + '-'
+  if (!p.ocrVersion)
+    return p.blocks.map((block, i) => ({
+      ...block,
+      page: p.num,
+      pageWidth: p.width,
+      pageHeight: p.height,
+      key: prefix + i,
+    }))
   return p.blocks.map((block, i) => ({
     ...block,
     page: p.num,
-    ...(p.ocrVersion && { ocrVersion: p.ocrVersion, ocrActive: p.ocrActive }),
+    ocrVersion: p.ocrVersion,
+    ocrActive: p.ocrActive,
     pageWidth: p.width,
     pageHeight: p.height,
-    key: target + '-' + p.num + '-' + i,
+    key: prefix + i,
   }))
 }
 
+// Keep the argument list bounded for long books and scan collections.
+function flattenPages(chunks) {
+  return chunks.length < 8192 ? [].concat(...chunks) : chunks.flat()
+}
+
 export function translationBlocks(pages, target) {
-  return pages.flatMap((p) => (p?.blocks?.length ? pageBlocks(p, target) : []))
+  const chunks = []
+  for (const p of pages) if (p?.blocks?.length) chunks.push(pageBlocks(p, target))
+  return flattenPages(chunks)
 }
 
 // Links already encode both coordinates. Look up only marked passages
@@ -52,21 +69,31 @@ export function translationView() {
   const groups = new WeakMap()
   return (pages, target) => {
     const indexed = new Map()
-    const all = pages.flatMap((p) => {
-      if (!p?.blocks?.length) return []
+    const chunks = []
+    for (const p of pages) {
+      if (!p?.blocks?.length) continue
       let entry = groups.get(p)
       if (!entry || entry.target !== target) {
         entry = { target, group: pageBlocks(p, target) }
         groups.set(p, entry)
       }
       indexed.set(p.num, entry.group)
-      return entry.group
-    })
+      chunks.push(entry.group)
+    }
+    const all = flattenPages(chunks)
     const blocks = {
       get(key) {
         if (typeof key !== 'string') return
-        const [, page, i] = key.split('-')
-        const block = indexed.get(Number(page))?.[Number(i)]
+        // These are lookup hints only. Require an exact key match below.
+        let page = 0,
+          i = 0
+        for (let j = key.indexOf('-') + 1; j < key.length; j++) {
+          if (key[j] === '-') {
+            page = i
+            i = 0
+          } else i = i * 10 + key.charCodeAt(j) - 48
+        }
+        const block = indexed.get(page)?.[i]
         if (block?.key === key) return block
       },
     }

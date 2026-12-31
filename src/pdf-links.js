@@ -21,6 +21,9 @@ async function linksFor(pdf, p, view) {
   if (pages.has(num)) return pages.get(num)
   const data = p.getAnnotations({ intent: 'display' }).then(async (annotations) => {
     const output = []
+    // Cache successful destinations only for this source page. Repeated
+    // references share a target, never their annotation or hit box.
+    const positions = new Map()
     for (const item of annotations) {
       if (
         item.subtype !== 'Link' ||
@@ -33,13 +36,21 @@ async function linksFor(pdf, p, view) {
         continue
       const box = boxFor(view, item.rect)
       if (!box) continue
+      const known = positions.get(item.dest)
+      if (known) {
+        output.push({ ...box, ...known })
+        continue
+      }
       try {
         const dest = typeof item.dest === 'string' ? await pdf.getDestination(item.dest) : item.dest
         if (!Array.isArray(dest) || !dest.length) continue
-        const page = (Number.isSafeInteger(dest[0]) ? dest[0] : await pdf.getPageIndex(dest[0])) + 1
+        const page = Number.isSafeInteger(dest[0])
+          ? dest[0] + 1
+          : (pdf.cachedPageNumber?.(dest[0]) ?? (await pdf.getPageIndex(dest[0])) + 1)
         if (page < 1 || page > pdf.numPages || !Number.isSafeInteger(page)) continue
         const top =
           dest[1]?.name === 'XYZ' ? dest[3] : ['FitH', 'FitBH'].includes(dest[1]?.name) ? dest[2] : null
+        if (typeof item.dest === 'string') positions.set(item.dest, { page, topPoint: top })
         output.push({ ...box, page, topPoint: top })
       } catch {
         /* Skip an individual malformed annotation. */
@@ -66,11 +77,24 @@ export async function mountLinks(pdf, p, view, session, navigate) {
     }
     if (!session.closed) navigate.current?.(link.page, y)
   }
+  // Keep the PDF's hit order at overlaps and include both edges of
+  // each annotation. Bound the extra references on unusually dense pages.
+  const bandCount = 64
+  const bands = links.length >= 32 && links.length <= 4096 ? new Map() : null
+  const band = (y) => Math.floor((y / view.height) * bandCount)
+  if (bands)
+    for (const link of links) {
+      for (let k = band(link.top); k <= band(link.bottom); k++) {
+        if (!bands.has(k)) bands.set(k, [])
+        bands.get(k).push(link)
+      }
+    }
   const at = (e) => {
     const r = surface.getBoundingClientRect()
     const x = ((e.clientX - r.x) * view.width) / r.width
     const y = ((e.clientY - r.y) * view.height) / r.height
-    return links.find((l) => x >= l.left && y >= l.top && x <= l.right && y <= l.bottom)
+    const near = bands ? bands.get(band(y)) : links
+    return near?.find((l) => x >= l.left && y >= l.top && x <= l.right && y <= l.bottom)
   }
   const buttons = links.map((link, i) => {
     const b = document.createElement('button')

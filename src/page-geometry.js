@@ -277,12 +277,18 @@ export function nearbyRuns(geometry, top, bottom) {
   // unbounded range of empty bins.
   if (!(end - start < 256) || !Number.isSafeInteger(start) || !Number.isSafeInteger(end))
     return geometry.atoms || geometry.runs
+  // Adjacent table cells usually request the same bands. Keep one
+  // combined range per page and leave callers free to reorder their copy.
+  if (index.start === start && index.end === end) return index.hits.slice()
   const hits = []
   for (let n = start; n <= end; n++) {
     const bucket = index.bins.get(n)
     if (bucket) for (const r of bucket) hits.push(r)
   }
-  return hits
+  index.start = start
+  index.end = end
+  index.hits = hits
+  return hits.slice()
 }
 function rowsOf(runs) {
   const lines = []

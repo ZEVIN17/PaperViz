@@ -63,12 +63,16 @@ function opening(db, paper, kind, preferred, defer) {
   const head = db
     .prepare(
       `SELECT id,octet_length(value) bytes FROM records
-    WHERE paper=? AND kind=? ORDER BY updated DESC,rowid DESC`,
+    WHERE paper=? AND kind=? ORDER BY updated DESC,rowid DESC${defer ? ' LIMIT 25' : ''}`,
     )
     .all(paper, kind)
   if (head.length < 3 || (head.length <= 24 && head.reduce((sum, r) => sum + r.bytes, 0) < 2 * 1024 * 1024))
     return { entries: entries(db, paper, kind), partial: false }
-  const selected = preferred && head.find((x) => x.id === preferred)
+  let selected = preferred && head.find((x) => x.id === preferred)
+  if (defer && head.length === 25 && !selected && validKey(preferred))
+    selected = db
+      .prepare('SELECT id,octet_length(value) bytes FROM records WHERE paper=? AND kind=? AND id=?')
+      .get(paper, kind, preferred)
   const candidates = selected ? [selected, ...head.filter((x) => x !== selected)] : head
   const replaced = replacements(db)
   const loaded = []
@@ -188,6 +192,12 @@ function history(db, { kind, paper, q = '', scope, includeHome = false }) {
   if (scope === 'project' && folder) {
     where.push("json_extract(p.metadata,'$.folder')=?")
     params.push(folder)
+  }
+  // Only a remote note with linkedPapers can belong to this paper.
+  // Resolve actual members in JS as before, including escaped identities.
+  if (scope === 'paper' && kind === 'note') {
+    where.push("(r.paper=? OR NOT json_valid(r.value) OR json_type(r.value,'$.linkedPapers') IS NOT NULL)")
+    params.push(paper)
   }
   const query = db.prepare(`SELECT r.rowid,r.*,p.title as ownerTitle FROM records r
     JOIN papers p ON p.id=r.paper WHERE ${where.join(' AND ')}`)

@@ -1,0 +1,2294 @@
+[
+  {
+    "id": 101,
+    "task": "页面阅读顺序",
+    "candidate": "就地排序本页新建行",
+    "before": 0.65633,
+    "after": 0.60642,
+    "p95": [
+      0.99563,
+      0.84871
+    ],
+    "wins": 13,
+    "halves": [
+      0.93493,
+      0.86773
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "跨前后半组的收益不稳定",
+    "sample": "英文指南+两栏及密表 / 中文指南+逆序两栏及宽表",
+    "size": 4,
+    "secondary": {
+      "before": 1.09387,
+      "after": 0.98121,
+      "p95": [
+        1.189,
+        1.49087
+      ],
+      "wins": 6,
+      "halves": [
+        1.11239,
+        0.99449
+      ]
+    },
+    "hashes": [
+      "be1153153d5fb986",
+      "2ba15dfbd61c4b7e"
+    ],
+    "incumbent": "cf06e245af75b496",
+    "source": "98d65e31ff5da4a9"
+  },
+  {
+    "id": 102,
+    "task": "页面阅读顺序",
+    "candidate": "单列行跳过横坐标排序",
+    "before": 0.69567,
+    "after": 0.60175,
+    "p95": [
+      0.84242,
+      1.36842
+    ],
+    "wins": 17,
+    "halves": [
+      0.99591,
+      0.91681
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "跨前后半组的收益不稳定",
+    "sample": "英文指南+两栏及密表 / 中文指南+逆序两栏及宽表",
+    "size": 4,
+    "secondary": {
+      "before": 1.00746,
+      "after": 1.06229,
+      "p95": [
+        1.38729,
+        2.2995
+      ],
+      "wins": 5,
+      "halves": [
+        1.20961,
+        0.90938
+      ]
+    },
+    "hashes": [
+      "be1153153d5fb986",
+      "2ba15dfbd61c4b7e"
+    ],
+    "incumbent": "cf06e245af75b496",
+    "source": "83870a79f5753eef"
+  },
+  {
+    "id": 103,
+    "task": "页面阅读顺序",
+    "candidate": "逐行展开并复用横向比较器",
+    "before": 0.71733,
+    "after": 0.62987,
+    "p95": [
+      1.19154,
+      1.00288
+    ],
+    "wins": 16,
+    "halves": [
+      0.90855,
+      0.78486
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "跨前后半组的收益不稳定",
+    "sample": "英文指南+两栏及密表 / 中文指南+逆序两栏及宽表",
+    "size": 4,
+    "secondary": {
+      "before": 1.11262,
+      "after": 0.73646,
+      "p95": [
+        1.85267,
+        3.72721
+      ],
+      "wins": 8,
+      "halves": [
+        0.55439,
+        1.03056
+      ]
+    },
+    "hashes": [
+      "be1153153d5fb986",
+      "2ba15dfbd61c4b7e"
+    ],
+    "incumbent": "cf06e245af75b496",
+    "source": "bc70d82df4c0ce06"
+  },
+  {
+    "id": 104,
+    "task": "页面阅读顺序",
+    "candidate": "表格判断在三个短单元后停止",
+    "before": 0.67621,
+    "after": 0.72825,
+    "p95": [
+      1.71167,
+      1.03992
+    ],
+    "wins": 17,
+    "halves": [
+      0.98423,
+      0.87779
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "中位耗时没有下降",
+    "sample": "英文指南+两栏及密表 / 中文指南+逆序两栏及宽表",
+    "size": 4,
+    "secondary": {
+      "before": 1.05737,
+      "after": 1.02587,
+      "p95": [
+        1.60604,
+        2.16137
+      ],
+      "wins": 8,
+      "halves": [
+        1.19303,
+        0.92265
+      ]
+    },
+    "hashes": [
+      "be1153153d5fb986",
+      "2ba15dfbd61c4b7e"
+    ],
+    "incumbent": "cf06e245af75b496",
+    "source": "524c5531b6c9de8d"
+  },
+  {
+    "id": 105,
+    "task": "页面阅读顺序",
+    "candidate": "单次扫描统计左右栏",
+    "before": 0.77108,
+    "after": 0.77179,
+    "p95": [
+      1.70308,
+      1.22608
+    ],
+    "wins": 16,
+    "halves": [
+      1.0003,
+      0.68909
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "中位耗时没有下降",
+    "sample": "英文指南+两栏及密表 / 中文指南+逆序两栏及宽表",
+    "size": 4,
+    "secondary": {
+      "before": 1.01467,
+      "after": 0.62558,
+      "p95": [
+        3.57604,
+        2.26554
+      ],
+      "wins": 12,
+      "halves": [
+        0.63774,
+        0.54365
+      ]
+    },
+    "hashes": [
+      "be1153153d5fb986",
+      "2ba15dfbd61c4b7e"
+    ],
+    "incumbent": "cf06e245af75b496",
+    "source": "e1f7d14f9f2270c5",
+    "production": {
+      "pairs": 40,
+      "equal": true,
+      "before": 0.52783,
+      "after": 0.59479,
+      "p95": [
+        0.87208,
+        0.88079
+      ],
+      "wins": 18,
+      "speedup": 0.88742,
+      "secondary": {
+        "before": 0.50325,
+        "after": 0.50229,
+        "p95": [
+          0.60221,
+          0.58575
+        ],
+        "wins": 22,
+        "speedup": 1.00191
+      }
+    }
+  },
+  {
+    "id": 106,
+    "task": "段落与断词",
+    "candidate": "先排除等高上标再检查断词",
+    "before": 0.28808,
+    "after": 0.19567,
+    "p95": [
+      0.43208,
+      0.41308
+    ],
+    "wins": 21,
+    "halves": [
+      0.7955,
+      0.66837
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "keep",
+    "reason": "全量输出一致，主样本与独立样本均达到保留条件",
+    "sample": "英文指南与表 / 中文指南与倒序行，含跨行上标",
+    "size": 6,
+    "secondary": {
+      "before": 0.23471,
+      "after": 0.18913,
+      "p95": [
+        0.36217,
+        0.26546
+      ],
+      "wins": 12,
+      "halves": [
+        0.83505,
+        0.80579
+      ]
+    },
+    "hashes": [
+      "86074925fe5fc61b",
+      "5746c3628921c4f5"
+    ],
+    "incumbent": "cf06e245af75b496",
+    "source": "21f672b4cb282bf4"
+  },
+  {
+    "id": 107,
+    "task": "段落与断词",
+    "candidate": "仅在确实换序时复制行表",
+    "before": 0.21121,
+    "after": 0.19862,
+    "p95": [
+      0.37304,
+      0.39729
+    ],
+    "wins": 12,
+    "halves": [
+      0.94104,
+      1.02742
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "主样本降幅不足 7%",
+    "sample": "英文指南与表 / 中文指南与倒序行，含跨行上标",
+    "size": 6,
+    "secondary": {
+      "before": 0.21967,
+      "after": 0.2235,
+      "p95": [
+        0.32,
+        0.47933
+      ],
+      "wins": 8,
+      "halves": [
+        0.81722,
+        1.13803
+      ]
+    },
+    "hashes": [
+      "86074925fe5fc61b",
+      "5746c3628921c4f5"
+    ],
+    "incumbent": "97b3fc1df033c415",
+    "source": "0ef451263f4c9bf0"
+  },
+  {
+    "id": 108,
+    "task": "段落与断词",
+    "candidate": "可合并时才取上一段引用",
+    "before": 0.20725,
+    "after": 0.20392,
+    "p95": [
+      0.3805,
+      0.37817
+    ],
+    "wins": 14,
+    "halves": [
+      1.10191,
+      0.99348
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "主样本降幅不足 7%",
+    "sample": "英文指南与表 / 中文指南与倒序行，含跨行上标",
+    "size": 6,
+    "secondary": {
+      "before": 0.18225,
+      "after": 0.20671,
+      "p95": [
+        0.43492,
+        0.36946
+      ],
+      "wins": 3,
+      "halves": [
+        1.04048,
+        1.28226
+      ]
+    },
+    "hashes": [
+      "86074925fe5fc61b",
+      "5746c3628921c4f5"
+    ],
+    "incumbent": "97b3fc1df033c415",
+    "source": "c7ea362cd0822cce"
+  },
+  {
+    "id": 109,
+    "task": "段落与断词",
+    "candidate": "段尾只取末个字符判定连字符",
+    "before": 0.26142,
+    "after": 0.24742,
+    "p95": [
+      0.40812,
+      0.40937
+    ],
+    "wins": 9,
+    "halves": [
+      1.04616,
+      0.86754
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "主样本降幅不足 7%",
+    "sample": "英文指南与表 / 中文指南与倒序行，含跨行上标",
+    "size": 6,
+    "secondary": {
+      "before": 0.20221,
+      "after": 0.21342,
+      "p95": [
+        0.44504,
+        0.30363
+      ],
+      "wins": 4,
+      "halves": [
+        1.23311,
+        1.04856
+      ]
+    },
+    "hashes": [
+      "86074925fe5fc61b",
+      "5746c3628921c4f5"
+    ],
+    "incumbent": "97b3fc1df033c415",
+    "source": "abeaf90cde60f42e"
+  },
+  {
+    "id": 110,
+    "task": "段落与断词",
+    "candidate": "段落累加改为下标循环",
+    "before": 0.2135,
+    "after": 0.21183,
+    "p95": [
+      0.42017,
+      0.38717
+    ],
+    "wins": 17,
+    "halves": [
+      0.94675,
+      0.99219
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "主样本降幅不足 7%",
+    "sample": "英文指南与表 / 中文指南与倒序行，含跨行上标",
+    "size": 6,
+    "secondary": {
+      "before": 0.18604,
+      "after": 0.19538,
+      "p95": [
+        0.33458,
+        0.42392
+      ],
+      "wins": 4,
+      "halves": [
+        1.21438,
+        0.99744
+      ]
+    },
+    "hashes": [
+      "86074925fe5fc61b",
+      "5746c3628921c4f5"
+    ],
+    "incumbent": "97b3fc1df033c415",
+    "source": "78de4f1f360dc256",
+    "production": {
+      "pairs": 40,
+      "equal": true,
+      "before": 0.27771,
+      "after": 0.23575,
+      "p95": [
+        0.41029,
+        0.33613
+      ],
+      "wins": 38,
+      "speedup": 1.17799,
+      "secondary": {
+        "before": 0.21608,
+        "after": 0.18804,
+        "p95": [
+          0.30658,
+          0.28421
+        ],
+        "wins": 33,
+        "speedup": 1.14912
+      }
+    }
+  },
+  {
+    "id": 111,
+    "task": "PDF 文字绘制指令",
+    "candidate": "纯可见 ASCII 直接作匹配键",
+    "before": 0.73958,
+    "after": 0.58771,
+    "p95": [
+      1.10575,
+      3.50813
+    ],
+    "wins": 20,
+    "halves": [
+      0.91329,
+      0.78628
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "p95 增幅超过 7%",
+    "sample": "864 个拉丁标签含 288 对 TJ 单元 / 612 个中文标签含 204 对 TJ 单元",
+    "size": 3,
+    "secondary": {
+      "before": 0.54296,
+      "after": 0.54079,
+      "p95": [
+        1.41521,
+        3.56662
+      ],
+      "wins": 7,
+      "halves": [
+        0.9895,
+        2.27945
+      ]
+    },
+    "hashes": [
+      "e038eb81741f4be8",
+      "ef909b14eb865f08"
+    ],
+    "incumbent": "97b3fc1df033c415",
+    "source": "1aa98fe753997373"
+  },
+  {
+    "id": 112,
+    "task": "PDF 文字绘制指令",
+    "candidate": "遇到第一个大间隔再分配单元数组",
+    "before": 0.69517,
+    "after": 0.68933,
+    "p95": [
+      2.66921,
+      3.06404
+    ],
+    "wins": 15,
+    "halves": [
+      0.97461,
+      0.99722
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "主样本降幅不足 7%",
+    "sample": "864 个拉丁标签含 288 对 TJ 单元 / 612 个中文标签含 204 对 TJ 单元",
+    "size": 3,
+    "secondary": {
+      "before": 0.5235,
+      "after": 0.51488,
+      "p95": [
+        0.53304,
+        3.12417
+      ],
+      "wins": 10,
+      "halves": [
+        0.96441,
+        0.98099
+      ]
+    },
+    "hashes": [
+      "e038eb81741f4be8",
+      "ef909b14eb865f08"
+    ],
+    "incumbent": "97b3fc1df033c415",
+    "source": "d276be8dcca44c2b"
+  },
+  {
+    "id": 113,
+    "task": "PDF 文字绘制指令",
+    "candidate": "构建绘制记录时同步填充原子表",
+    "before": 0.74038,
+    "after": 0.81412,
+    "p95": [
+      2.93058,
+      3.70829
+    ],
+    "wins": 8,
+    "halves": [
+      1.10811,
+      0.97155
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "中位耗时没有下降",
+    "sample": "864 个拉丁标签含 288 对 TJ 单元 / 612 个中文标签含 204 对 TJ 单元",
+    "size": 3,
+    "secondary": {
+      "before": 0.50471,
+      "after": 0.49892,
+      "p95": [
+        2.48017,
+        0.54929
+      ],
+      "wins": 7,
+      "halves": [
+        0.99408,
+        0.98204
+      ]
+    },
+    "hashes": [
+      "e038eb81741f4be8",
+      "ef909b14eb865f08"
+    ],
+    "incumbent": "97b3fc1df033c415",
+    "source": "cea0fea1adadfad1"
+  },
+  {
+    "id": 114,
+    "task": "PDF 文字绘制指令",
+    "candidate": "单位矩阵直接使用原文字矩阵",
+    "before": 0.70617,
+    "after": 0.68375,
+    "p95": [
+      3.12521,
+      0.82
+    ],
+    "wins": 13,
+    "halves": [
+      1.06732,
+      0.87781
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "省乘法会改变非标准矩阵和负零处理",
+    "sample": "864 个拉丁标签含 288 对 TJ 单元 / 612 个中文标签含 204 对 TJ 单元",
+    "size": 3,
+    "secondary": {
+      "before": 0.51804,
+      "after": 0.47242,
+      "p95": [
+        3.28533,
+        3.33171
+      ],
+      "wins": 11,
+      "halves": [
+        0.91107,
+        0.91699
+      ]
+    },
+    "hashes": [
+      "e038eb81741f4be8",
+      "ef909b14eb865f08"
+    ],
+    "incumbent": "97b3fc1df033c415",
+    "source": "3e7dccecee681025"
+  },
+  {
+    "id": 115,
+    "task": "PDF 文字绘制指令",
+    "candidate": "TJ 单元共享一次 Unicode 规范化",
+    "before": 0.69317,
+    "after": 0.61417,
+    "p95": [
+      1.90658,
+      2.97129
+    ],
+    "wins": 20,
+    "halves": [
+      1.00619,
+      0.89028
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "跨前后半组的收益不稳定",
+    "sample": "864 个拉丁标签含 288 对 TJ 单元 / 612 个中文标签含 204 对 TJ 单元",
+    "size": 3,
+    "secondary": {
+      "before": 0.51125,
+      "after": 0.46517,
+      "p95": [
+        0.51604,
+        2.93346
+      ],
+      "wins": 11,
+      "halves": [
+        0.91384,
+        0.9089
+      ]
+    },
+    "hashes": [
+      "e038eb81741f4be8",
+      "ef909b14eb865f08"
+    ],
+    "incumbent": "97b3fc1df033c415",
+    "source": "31b12af1351eeb7e",
+    "production": {
+      "pairs": 40,
+      "equal": true,
+      "before": 0.69704,
+      "after": 0.69496,
+      "p95": [
+        3.23987,
+        1.14733
+      ],
+      "wins": 20,
+      "speedup": 1.00299,
+      "secondary": {
+        "before": 0.54171,
+        "after": 0.53958,
+        "p95": [
+          3.1585,
+          0.86354
+        ],
+        "wins": 22,
+        "speedup": 1.00395
+      }
+    }
+  },
+  {
+    "id": 116,
+    "task": "区域定位与段落绑定",
+    "candidate": "单条带按切片复制",
+    "before": 1.20412,
+    "after": 1.14325,
+    "p95": [
+      1.82779,
+      1.77875
+    ],
+    "wins": 21,
+    "halves": [
+      1.02879,
+      0.95054
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "主样本降幅不足 7%",
+    "sample": "1152 个单元格 / 816 个单元格，含字体连字、变换、TJ 数字",
+    "size": 3,
+    "secondary": {
+      "before": 0.68637,
+      "after": 0.65717,
+      "p95": [
+        1.29425,
+        1.31733
+      ],
+      "wins": 11,
+      "halves": [
+        0.96321,
+        0.95083
+      ]
+    },
+    "hashes": [
+      "e377a43ea3e6cb10",
+      "9b8b85485877a928"
+    ],
+    "incumbent": "97b3fc1df033c415",
+    "source": "192c17846ba380c6"
+  },
+  {
+    "id": 117,
+    "task": "区域定位与段落绑定",
+    "candidate": "相邻条带用数组合并",
+    "before": 1.16587,
+    "after": 1.11233,
+    "p95": [
+      1.73979,
+      1.63113
+    ],
+    "wins": 19,
+    "halves": [
+      0.79995,
+      0.94561
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "主样本降幅不足 7%",
+    "sample": "1152 个单元格 / 816 个单元格，含字体连字、变换、TJ 数字",
+    "size": 3,
+    "secondary": {
+      "before": 0.66196,
+      "after": 0.66837,
+      "p95": [
+        0.79233,
+        0.67504
+      ],
+      "wins": 4,
+      "halves": [
+        1.01378,
+        1.00699
+      ]
+    },
+    "hashes": [
+      "e377a43ea3e6cb10",
+      "9b8b85485877a928"
+    ],
+    "incumbent": "97b3fc1df033c415",
+    "source": "39fa1b005e83e7ea"
+  },
+  {
+    "id": 118,
+    "task": "区域定位与段落绑定",
+    "candidate": "缓存最近一次通用区间并返回副本",
+    "before": 1.17233,
+    "after": 0.79546,
+    "p95": [
+      1.75162,
+      1.4765
+    ],
+    "wins": 24,
+    "halves": [
+      0.57604,
+      0.67297
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "keep",
+    "reason": "全量输出一致，主样本与独立样本均达到保留条件",
+    "sample": "1152 个单元格 / 816 个单元格，含字体连字、变换、TJ 数字",
+    "size": 3,
+    "secondary": {
+      "before": 0.67029,
+      "after": 0.48567,
+      "p95": [
+        0.85613,
+        0.504
+      ],
+      "wins": 12,
+      "halves": [
+        0.7188,
+        0.72527
+      ]
+    },
+    "hashes": [
+      "e377a43ea3e6cb10",
+      "9b8b85485877a928"
+    ],
+    "incumbent": "97b3fc1df033c415",
+    "source": "f158ad368810e5fb"
+  },
+  {
+    "id": 119,
+    "task": "区域定位与段落绑定",
+    "candidate": "小条带批量复制，超大条带维持循环",
+    "before": 0.8485,
+    "after": 0.84967,
+    "p95": [
+      1.65196,
+      1.39433
+    ],
+    "wins": 15,
+    "halves": [
+      0.69828,
+      1.0002
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "中位耗时没有下降",
+    "sample": "1152 个单元格 / 816 个单元格，含字体连字、变换、TJ 数字",
+    "size": 3,
+    "secondary": {
+      "before": 0.50762,
+      "after": 0.51342,
+      "p95": [
+        0.81608,
+        0.5205
+      ],
+      "wins": 4,
+      "halves": [
+        1.00203,
+        1.01246
+      ]
+    },
+    "hashes": [
+      "e377a43ea3e6cb10",
+      "9b8b85485877a928"
+    ],
+    "incumbent": "99606cfd19156f9a",
+    "source": "c53c67f0a4ae878e"
+  },
+  {
+    "id": 120,
+    "task": "区域定位与段落绑定",
+    "candidate": "先在原条带中定位首个候选，复杂段落再合并",
+    "before": 0.84312,
+    "after": 1.21583,
+    "p95": [
+      1.392,
+      1.27113
+    ],
+    "wins": 7,
+    "halves": [
+      0.93225,
+      1.4339
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "中位耗时没有下降",
+    "sample": "1152 个单元格 / 816 个单元格，含字体连字、变换、TJ 数字",
+    "size": 3,
+    "secondary": {
+      "before": 0.51283,
+      "after": 0.70433,
+      "p95": [
+        0.70313,
+        0.71833
+      ],
+      "wins": 0,
+      "halves": [
+        1.37334,
+        1.37901
+      ]
+    },
+    "hashes": [
+      "e377a43ea3e6cb10",
+      "9b8b85485877a928"
+    ],
+    "incumbent": "99606cfd19156f9a",
+    "source": "a257954377b2cbc5",
+    "production": {
+      "pairs": 40,
+      "equal": true,
+      "before": 1.19346,
+      "after": 0.79,
+      "p95": [
+        1.7885,
+        1.37633
+      ],
+      "wins": 40,
+      "speedup": 1.51071,
+      "secondary": {
+        "before": 0.66754,
+        "after": 0.48013,
+        "p95": [
+          0.79646,
+          0.51771
+        ],
+        "wins": 40,
+        "speedup": 1.39033
+      }
+    }
+  },
+  {
+    "id": 121,
+    "task": "局部译文更新后重排",
+    "candidate": "分词时不分配下标元组",
+    "before": 1.44708,
+    "after": 1.48767,
+    "p95": [
+      1.96229,
+      1.99987
+    ],
+    "wins": 15,
+    "halves": [
+      1.04313,
+      1.05154
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "中位耗时没有下降",
+    "sample": "18 段中英混排 / 12 段英数，逐次替换一段后完整重排",
+    "size": 2,
+    "secondary": {
+      "before": 0.84625,
+      "after": 0.83058,
+      "p95": [
+        0.93804,
+        1.08467
+      ],
+      "wins": 5,
+      "halves": [
+        0.98828,
+        0.98383
+      ]
+    },
+    "hashes": [
+      "c86939c6a1880eea",
+      "6dbbb0077b7acf54"
+    ],
+    "incumbent": "99606cfd19156f9a",
+    "source": "bde099164745f35d"
+  },
+  {
+    "id": 122,
+    "task": "局部译文更新后重排",
+    "candidate": "已归一化的词只判首尾空格",
+    "before": 1.49258,
+    "after": 1.45992,
+    "p95": [
+      1.823,
+      2.26258
+    ],
+    "wins": 12,
+    "halves": [
+      1.00788,
+      0.97031
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "主样本降幅不足 7%",
+    "sample": "18 段中英混排 / 12 段英数，逐次替换一段后完整重排",
+    "size": 2,
+    "secondary": {
+      "before": 0.8525,
+      "after": 0.87633,
+      "p95": [
+        0.98121,
+        1.00354
+      ],
+      "wins": 7,
+      "halves": [
+        1.06459,
+        1.01916
+      ]
+    },
+    "hashes": [
+      "c86939c6a1880eea",
+      "6dbbb0077b7acf54"
+    ],
+    "incumbent": "99606cfd19156f9a",
+    "source": "07c5d3b0bb91b1a6"
+  },
+  {
+    "id": 123,
+    "task": "局部译文更新后重排",
+    "candidate": "复用段落分词与科学单位分组，不复用度量",
+    "before": 1.50854,
+    "after": 0.704,
+    "p95": [
+      1.81687,
+      1.04429
+    ],
+    "wins": 24,
+    "halves": [
+      0.4875,
+      0.47459
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "keep",
+    "reason": "全量输出一致，主样本与独立样本均达到保留条件",
+    "sample": "18 段中英混排 / 12 段英数，逐次替换一段后完整重排",
+    "size": 2,
+    "secondary": {
+      "before": 0.82946,
+      "after": 0.46629,
+      "p95": [
+        1.04429,
+        0.60187
+      ],
+      "wins": 12,
+      "halves": [
+        0.56031,
+        0.56284
+      ]
+    },
+    "hashes": [
+      "c86939c6a1880eea",
+      "6dbbb0077b7acf54"
+    ],
+    "incumbent": "99606cfd19156f9a",
+    "source": "6c91054095d6a587"
+  },
+  {
+    "id": 124,
+    "task": "局部译文更新后重排",
+    "candidate": "按字体与完整文字复用词宽前缀，保持几何重算",
+    "before": 0.73587,
+    "after": 0.35146,
+    "p95": [
+      1.13075,
+      0.63887
+    ],
+    "wins": 24,
+    "halves": [
+      0.5237,
+      0.49579
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "keep",
+    "reason": "全量输出一致，主样本与独立样本均达到保留条件",
+    "sample": "18 段中英混排 / 12 段英数，逐次替换一段后完整重排",
+    "size": 2,
+    "secondary": {
+      "before": 0.44108,
+      "after": 0.24629,
+      "p95": [
+        0.52729,
+        0.37554
+      ],
+      "wins": 12,
+      "halves": [
+        0.5492,
+        0.56077
+      ]
+    },
+    "hashes": [
+      "c86939c6a1880eea",
+      "6dbbb0077b7acf54"
+    ],
+    "incumbent": "262931914f84e5e5",
+    "source": "5658d87245db1317"
+  },
+  {
+    "id": 125,
+    "task": "局部译文更新后重排",
+    "candidate": "一次分配两组连续的双精度度量",
+    "before": 0.37088,
+    "after": 0.383,
+    "p95": [
+      0.6475,
+      0.68838
+    ],
+    "wins": 9,
+    "halves": [
+      1.13262,
+      1.03845
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "中位耗时没有下降",
+    "sample": "18 段中英混排 / 12 段英数，逐次替换一段后完整重排",
+    "size": 2,
+    "secondary": {
+      "before": 0.24754,
+      "after": 0.24117,
+      "p95": [
+        0.39338,
+        0.35287
+      ],
+      "wins": 8,
+      "halves": [
+        0.9218,
+        0.96677
+      ]
+    },
+    "hashes": [
+      "c86939c6a1880eea",
+      "6dbbb0077b7acf54"
+    ],
+    "incumbent": "24e0db35c7f224b5",
+    "source": "b87dba2a7bdffbcc",
+    "production": {
+      "pairs": 40,
+      "equal": true,
+      "before": 1.31988,
+      "after": 0.3005,
+      "p95": [
+        1.46992,
+        0.36237
+      ],
+      "wins": 40,
+      "speedup": 4.39228,
+      "secondary": {
+        "before": 0.78754,
+        "after": 0.24229,
+        "p95": [
+          0.82425,
+          0.27558
+        ],
+        "wins": 40,
+        "speedup": 3.2504
+      }
+    }
+  },
+  {
+    "id": 126,
+    "task": "译文底版内容流",
+    "candidate": "每条内容流共用编码器",
+    "before": 0.72263,
+    "after": 0.72646,
+    "p95": [
+      1.00754,
+      1.03458
+    ],
+    "wins": 10,
+    "halves": [
+      1.01893,
+      1.021
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "中位耗时没有下降",
+    "sample": "900 条绘制指令全改 / 560 条隔项改，均有 TJ 数字列",
+    "size": 2,
+    "secondary": {
+      "before": 0.35217,
+      "after": 0.35425,
+      "p95": [
+        0.38517,
+        0.57558
+      ],
+      "wins": 6,
+      "halves": [
+        0.99849,
+        0.96849
+      ]
+    },
+    "hashes": [
+      "ceba3b6be836bd99",
+      "534bc17a654d4173"
+    ],
+    "incumbent": "24e0db35c7f224b5",
+    "source": "9c968835ae240d1c"
+  },
+  {
+    "id": 127,
+    "task": "译文底版内容流",
+    "candidate": "按位移数字复用相同的编码字节",
+    "before": 0.72779,
+    "after": 0.723,
+    "p95": [
+      0.98717,
+      0.96537
+    ],
+    "wins": 14,
+    "halves": [
+      1.00853,
+      0.9652
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "主样本降幅不足 7%",
+    "sample": "900 条绘制指令全改 / 560 条隔项改，均有 TJ 数字列",
+    "size": 2,
+    "secondary": {
+      "before": 0.27608,
+      "after": 0.3005,
+      "p95": [
+        0.40125,
+        0.42233
+      ],
+      "wins": 1,
+      "halves": [
+        1.03755,
+        1.13457
+      ]
+    },
+    "hashes": [
+      "ceba3b6be836bd99",
+      "534bc17a654d4173"
+    ],
+    "incumbent": "24e0db35c7f224b5",
+    "source": "b7cdc8b244b32c75"
+  },
+  {
+    "id": 128,
+    "task": "译文底版内容流",
+    "candidate": "精确分配后 encodeInto 直接写入",
+    "before": 0.72421,
+    "after": 0.57125,
+    "p95": [
+      0.98029,
+      0.86738
+    ],
+    "wins": 23,
+    "halves": [
+      0.76279,
+      0.77655
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "keep",
+    "reason": "全量输出一致，主样本与独立样本均达到保留条件",
+    "sample": "900 条绘制指令全改 / 560 条隔项改，均有 TJ 数字列",
+    "size": 2,
+    "secondary": {
+      "before": 0.29483,
+      "after": 0.24296,
+      "p95": [
+        0.37992,
+        0.31775
+      ],
+      "wins": 11,
+      "halves": [
+        0.82082,
+        0.82849
+      ]
+    },
+    "hashes": [
+      "ceba3b6be836bd99",
+      "534bc17a654d4173"
+    ],
+    "incumbent": "24e0db35c7f224b5",
+    "source": "adfa71199bdcfc09"
+  },
+  {
+    "id": 129,
+    "task": "译文底版内容流",
+    "candidate": "仅对数值位移及固定 PDF 操作符写入 ASCII",
+    "before": 0.56967,
+    "after": 0.49783,
+    "p95": [
+      0.73438,
+      0.73208
+    ],
+    "wins": 19,
+    "halves": [
+      0.90573,
+      0.91202
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "独立样本未稳定降低至少 3%",
+    "sample": "900 条绘制指令全改 / 560 条隔项改，均有 TJ 数字列",
+    "size": 2,
+    "secondary": {
+      "before": 0.23625,
+      "after": 0.22971,
+      "p95": [
+        0.33838,
+        0.4095
+      ],
+      "wins": 9,
+      "halves": [
+        0.9501,
+        1.1203
+      ]
+    },
+    "hashes": [
+      "ceba3b6be836bd99",
+      "534bc17a654d4173"
+    ],
+    "incumbent": "7f1f30fe6b95ed5a",
+    "source": "2ca91b1c2573e835"
+  },
+  {
+    "id": 130,
+    "task": "译文底版内容流",
+    "candidate": "无文字含义的普通操作数跳过字符串切片",
+    "before": 0.55033,
+    "after": 0.55954,
+    "p95": [
+      0.72408,
+      0.70046
+    ],
+    "wins": 12,
+    "halves": [
+      0.99269,
+      1.0157
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "中位耗时没有下降",
+    "sample": "900 条绘制指令全改 / 560 条隔项改，均有 TJ 数字列",
+    "size": 2,
+    "secondary": {
+      "before": 0.22513,
+      "after": 0.22758,
+      "p95": [
+        0.36325,
+        0.317
+      ],
+      "wins": 7,
+      "halves": [
+        1.00057,
+        0.88489
+      ]
+    },
+    "hashes": [
+      "ceba3b6be836bd99",
+      "534bc17a654d4173"
+    ],
+    "incumbent": "7f1f30fe6b95ed5a",
+    "source": "22ddd31708b40a87",
+    "production": {
+      "pairs": 40,
+      "equal": true,
+      "before": 0.66783,
+      "after": 0.51858,
+      "p95": [
+        0.75129,
+        0.58746
+      ],
+      "wins": 39,
+      "speedup": 1.28781,
+      "secondary": {
+        "before": 0.24729,
+        "after": 0.21325,
+        "p95": [
+          0.25596,
+          0.224
+        ],
+        "wins": 39,
+        "speedup": 1.15962
+      }
+    }
+  },
+  {
+    "id": 131,
+    "task": "验证打印字体映射",
+    "candidate": "流之间复用 UTF-8 解码器",
+    "before": 1.9175,
+    "after": 1.79233,
+    "p95": [
+      2.97971,
+      2.21942
+    ],
+    "wins": 15,
+    "halves": [
+      0.85679,
+      0.96072
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "主样本降幅不足 7%",
+    "sample": "8 页 Type0 共 19200 个普通字形 / 8 页 Type3 共 13760 个普通字形，含证据冲突",
+    "size": 2,
+    "secondary": {
+      "before": 0.82592,
+      "after": 0.88967,
+      "p95": [
+        1.1795,
+        1.33212
+      ],
+      "wins": 5,
+      "halves": [
+        1.15274,
+        0.9479
+      ]
+    },
+    "hashes": [
+      "9435a64c401d0a7d",
+      "162f0b28de62dc83"
+    ],
+    "incumbent": "7f1f30fe6b95ed5a",
+    "source": "3b9b3cc5c9863b2b"
+  },
+  {
+    "id": 132,
+    "task": "验证打印字体映射",
+    "candidate": "十六进制片段改用数字键",
+    "before": 1.69921,
+    "after": 1.96825,
+    "p95": [
+      2.11679,
+      2.80492
+    ],
+    "wins": 6,
+    "halves": [
+      1.11539,
+      1.16738
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "中位耗时没有下降",
+    "sample": "8 页 Type0 共 19200 个普通字形 / 8 页 Type3 共 13760 个普通字形，含证据冲突",
+    "size": 2,
+    "secondary": {
+      "before": 0.79392,
+      "after": 0.86667,
+      "p95": [
+        1.05583,
+        1.29437
+      ],
+      "wins": 0,
+      "halves": [
+        1.07353,
+        1.10734
+      ]
+    },
+    "hashes": [
+      "9435a64c401d0a7d",
+      "162f0b28de62dc83"
+    ],
+    "incumbent": "7f1f30fe6b95ed5a",
+    "source": "ce39ae3e257b1e08"
+  },
+  {
+    "id": 133,
+    "task": "验证打印字体映射",
+    "candidate": "逐字符解析已验证的大写十六进制码",
+    "before": 1.64467,
+    "after": 1.30562,
+    "p95": [
+      2.3345,
+      1.60842
+    ],
+    "wins": 23,
+    "halves": [
+      0.69253,
+      0.78282
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "keep",
+    "reason": "全量输出一致，主样本与独立样本均达到保留条件",
+    "sample": "8 页 Type0 共 19200 个普通字形 / 8 页 Type3 共 13760 个普通字形，含证据冲突",
+    "size": 2,
+    "secondary": {
+      "before": 0.78458,
+      "after": 0.49425,
+      "p95": [
+        1.01038,
+        0.65292
+      ],
+      "wins": 12,
+      "halves": [
+        0.6736,
+        0.62624
+      ]
+    },
+    "hashes": [
+      "9435a64c401d0a7d",
+      "162f0b28de62dc83"
+    ],
+    "incumbent": "7f1f30fe6b95ed5a",
+    "source": "cfa4e31c93bb06c5"
+  },
+  {
+    "id": 134,
+    "task": "验证打印字体映射",
+    "candidate": "固定表解码一或二字节十六进制码",
+    "before": 1.29183,
+    "after": 1.44038,
+    "p95": [
+      1.64442,
+      1.73692
+    ],
+    "wins": 4,
+    "halves": [
+      1.09754,
+      1.05254
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "中位耗时没有下降",
+    "sample": "8 页 Type0 共 19200 个普通字形 / 8 页 Type3 共 13760 个普通字形，含证据冲突",
+    "size": 2,
+    "secondary": {
+      "before": 0.48046,
+      "after": 0.56625,
+      "p95": [
+        0.62067,
+        0.73383
+      ],
+      "wins": 1,
+      "halves": [
+        1.16925,
+        1.19148
+      ]
+    },
+    "hashes": [
+      "9435a64c401d0a7d",
+      "162f0b28de62dc83"
+    ],
+    "incumbent": "0dd77ffd89357891",
+    "source": "1202f7a39db3f23f"
+  },
+  {
+    "id": 135,
+    "task": "验证打印字体映射",
+    "candidate": "重复字形检测改用数值稀疏数组",
+    "before": 1.32383,
+    "after": 1.45213,
+    "p95": [
+      1.5615,
+      2.02179
+    ],
+    "wins": 3,
+    "halves": [
+      1.06637,
+      1.13393
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "字体子集数量与最大码位的乘积可能导致过多稀疏数组开销",
+    "sample": "8 页 Type0 共 19200 个普通字形 / 8 页 Type3 共 13760 个普通字形，含证据冲突",
+    "size": 2,
+    "secondary": {
+      "before": 0.49396,
+      "after": 0.49063,
+      "p95": [
+        0.63067,
+        0.55383
+      ],
+      "wins": 9,
+      "halves": [
+        0.91911,
+        1.04373
+      ]
+    },
+    "hashes": [
+      "9435a64c401d0a7d",
+      "162f0b28de62dc83"
+    ],
+    "incumbent": "0dd77ffd89357891",
+    "source": "27ae120214bdcb79",
+    "production": {
+      "pairs": 40,
+      "equal": true,
+      "before": 1.4765,
+      "after": 1.19867,
+      "p95": [
+        1.67683,
+        1.256
+      ],
+      "wins": 40,
+      "speedup": 1.23178,
+      "secondary": {
+        "before": 0.7355,
+        "after": 0.44292,
+        "p95": [
+          0.76875,
+          0.47696
+        ],
+        "wins": 40,
+        "speedup": 1.66057
+      }
+    }
+  },
+  {
+    "id": 136,
+    "task": "文献内链接解析",
+    "candidate": "页内记住有效的命名目标",
+    "before": 1.47496,
+    "after": 0.91242,
+    "p95": [
+      2.10079,
+      1.38233
+    ],
+    "wins": 24,
+    "halves": [
+      0.63619,
+      0.60899
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "keep",
+    "reason": "全量输出一致，主样本与独立样本均达到保留条件",
+    "sample": "124 个内部链接至 20 页 / 80 个至 30 页，另含失效目标、外部和动作链接",
+    "size": 3,
+    "secondary": {
+      "before": 0.90542,
+      "after": 0.71363,
+      "p95": [
+        1.30625,
+        1.03613
+      ],
+      "wins": 10,
+      "halves": [
+        0.80785,
+        0.75293
+      ]
+    },
+    "hashes": [
+      "664011735538873d",
+      "9722ee7ed40735d7"
+    ],
+    "incumbent": "4de5678182fd27a7",
+    "source": "235996130c461897"
+  },
+  {
+    "id": 137,
+    "task": "文献内链接解析",
+    "candidate": "优先查询 PDF.js 已加载页引用",
+    "before": 0.91433,
+    "after": 0.44617,
+    "p95": [
+      1.39054,
+      0.56154
+    ],
+    "wins": 23,
+    "halves": [
+      0.47054,
+      0.52336
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "keep",
+    "reason": "全量输出一致，主样本与独立样本均达到保留条件",
+    "sample": "124 个内部链接至 20 页 / 80 个至 30 页，另含失效目标、外部和动作链接",
+    "size": 3,
+    "secondary": {
+      "before": 0.73525,
+      "after": 0.47663,
+      "p95": [
+        0.94854,
+        0.99762
+      ],
+      "wins": 10,
+      "halves": [
+        0.62959,
+        0.65531
+      ]
+    },
+    "hashes": [
+      "664011735538873d",
+      "9722ee7ed40735d7"
+    ],
+    "incumbent": "2989ace8d37d84dd",
+    "source": "0ea197f8e759a2c8"
+  },
+  {
+    "id": 138,
+    "task": "文献内链接解析",
+    "candidate": "同页对象引用按对象号和代号复用位置",
+    "before": 0.44142,
+    "after": 0.21983,
+    "p95": [
+      0.48942,
+      0.82263
+    ],
+    "wins": 22,
+    "halves": [
+      0.49399,
+      0.50267
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "p95 增幅超过 7%",
+    "sample": "124 个内部链接至 20 页 / 80 个至 30 页，另含失效目标、外部和动作链接",
+    "size": 3,
+    "secondary": {
+      "before": 0.44533,
+      "after": 0.33883,
+      "p95": [
+        0.98438,
+        0.47279
+      ],
+      "wins": 12,
+      "halves": [
+        0.79453,
+        0.70462
+      ]
+    },
+    "hashes": [
+      "664011735538873d",
+      "9722ee7ed40735d7"
+    ],
+    "incumbent": "7268bf888ead1298",
+    "source": "d1eb4111227bb457"
+  },
+  {
+    "id": 139,
+    "task": "文献内链接解析",
+    "candidate": "一次获取全文命名目标字典",
+    "before": 0.61408,
+    "after": 0.18775,
+    "p95": [
+      0.84508,
+      0.27704
+    ],
+    "wins": 24,
+    "halves": [
+      0.34034,
+      0.2995
+    ],
+    "unit": "ms",
+    "equal": false,
+    "decision": "reject",
+    "reason": "输出存在差异，保留旧路径",
+    "sample": "124 个内部链接至 20 页 / 80 个至 30 页，另含失效目标、外部和动作链接",
+    "size": 3,
+    "secondary": {
+      "before": 0.5685,
+      "after": 0.17829,
+      "p95": [
+        0.73483,
+        2.30983
+      ],
+      "wins": 11,
+      "halves": [
+        0.27467,
+        0.26917
+      ]
+    },
+    "hashes": [
+      "664011735538873d",
+      "9722ee7ed40735d7"
+    ],
+    "incumbent": "7268bf888ead1298",
+    "source": "3720a508402a8009"
+  },
+  {
+    "id": 140,
+    "task": "文献内链接解析",
+    "candidate": "已解析的命名目标直接复用页号与坐标",
+    "before": 0.55558,
+    "after": 0.34454,
+    "p95": [
+      0.77196,
+      0.51833
+    ],
+    "wins": 23,
+    "halves": [
+      0.6118,
+      0.67333
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "keep",
+    "reason": "全量输出一致，主样本与独立样本均达到保留条件",
+    "sample": "124 个内部链接至 20 页 / 80 个至 30 页，另含失效目标、外部和动作链接",
+    "size": 3,
+    "secondary": {
+      "before": 0.44233,
+      "after": 0.39258,
+      "p95": [
+        0.70554,
+        0.61071
+      ],
+      "wins": 10,
+      "halves": [
+        0.8558,
+        0.82736
+      ]
+    },
+    "hashes": [
+      "664011735538873d",
+      "9722ee7ed40735d7"
+    ],
+    "incumbent": "7268bf888ead1298",
+    "source": "52fe027f274e38da",
+    "production": {
+      "pairs": 40,
+      "equal": true,
+      "before": 1.3005,
+      "after": 0.25613,
+      "p95": [
+        1.38625,
+        0.27275
+      ],
+      "wins": 40,
+      "speedup": 5.0775,
+      "secondary": {
+        "before": 0.79883,
+        "after": 0.32804,
+        "p95": [
+          0.85546,
+          0.35787
+        ],
+        "wins": 40,
+        "speedup": 2.43516
+      }
+    }
+  },
+  {
+    "id": 141,
+    "task": "PDF 印刷标签跳转",
+    "candidate": "从首个命中位置继续向后检查重号",
+    "before": 0.52208,
+    "after": 0.4525,
+    "p95": [
+      0.61192,
+      0.63862
+    ],
+    "wins": 21,
+    "halves": [
+      0.95941,
+      0.85078
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "keep",
+    "reason": "全量输出一致，主样本与独立样本均达到保留条件",
+    "sample": "128 次查询，含数字、缺失和附录冲突；主 960 页重号，副 530 页唯一",
+    "size": 2,
+    "secondary": {
+      "before": 0.32292,
+      "after": 0.27638,
+      "p95": [
+        0.39642,
+        0.42808
+      ],
+      "wins": 8,
+      "halves": [
+        0.85723,
+        0.84167
+      ]
+    },
+    "hashes": [
+      "1ce37011eab63466",
+      "f3c305bc0acca5df"
+    ],
+    "incumbent": "4a66d32c7de6d4fa",
+    "source": "70876149a14c7ca5"
+  },
+  {
+    "id": 142,
+    "task": "PDF 印刷标签跳转",
+    "candidate": "逐项扫描，同步判断跨序列冲突",
+    "before": 0.43492,
+    "after": 0.74171,
+    "p95": [
+      0.47537,
+      0.93908
+    ],
+    "wins": 0,
+    "halves": [
+      1.71525,
+      1.71694
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "中位耗时没有下降",
+    "sample": "128 次查询，含数字、缺失和附录冲突；主 960 页重号，副 530 页唯一",
+    "size": 2,
+    "secondary": {
+      "before": 0.28004,
+      "after": 0.47254,
+      "p95": [
+        0.43142,
+        0.55658
+      ],
+      "wins": 0,
+      "halves": [
+        1.66412,
+        1.74354
+      ]
+    },
+    "hashes": [
+      "1ce37011eab63466",
+      "f3c305bc0acca5df"
+    ],
+    "incumbent": "6e7d35bbc34911c0",
+    "source": "98fb70fb25f944d8"
+  },
+  {
+    "id": 143,
+    "task": "PDF 印刷标签跳转",
+    "candidate": "按标签表对象缓存已查过的标签",
+    "before": 0.43317,
+    "after": 0.07354,
+    "p95": [
+      0.47683,
+      0.083
+    ],
+    "wins": 24,
+    "halves": [
+      0.17044,
+      0.16946
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "任意查询字符串会长期累积，标签数组原地调整还会导致失效",
+    "sample": "128 次查询，含数字、缺失和附录冲突；主 960 页重号，副 530 页唯一",
+    "size": 2,
+    "secondary": {
+      "before": 0.28483,
+      "after": 0.01662,
+      "p95": [
+        0.31333,
+        0.06279
+      ],
+      "wins": 12,
+      "halves": [
+        0.05547,
+        0.05738
+      ]
+    },
+    "hashes": [
+      "1ce37011eab63466",
+      "f3c305bc0acca5df"
+    ],
+    "incumbent": "6e7d35bbc34911c0",
+    "source": "f6e44e98479849d3"
+  },
+  {
+    "id": 144,
+    "task": "PDF 印刷标签跳转",
+    "candidate": "非数字标签跳过已核实的连续数字序列",
+    "before": 0.43062,
+    "after": 0.3145,
+    "p95": [
+      0.56438,
+      0.4345
+    ],
+    "wins": 23,
+    "halves": [
+      0.73625,
+      0.72966
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "keep",
+    "reason": "全量输出一致，主样本与独立样本均达到保留条件",
+    "sample": "128 次查询，含数字、缺失和附录冲突；主 960 页重号，副 530 页唯一",
+    "size": 2,
+    "secondary": {
+      "before": 0.2775,
+      "after": 0.21183,
+      "p95": [
+        0.42296,
+        0.31467
+      ],
+      "wins": 12,
+      "halves": [
+        0.74208,
+        0.77819
+      ]
+    },
+    "hashes": [
+      "1ce37011eab63466",
+      "f3c305bc0acca5df"
+    ],
+    "incumbent": "6e7d35bbc34911c0",
+    "source": "7971094648b15d54"
+  },
+  {
+    "id": 145,
+    "task": "PDF 印刷标签跳转",
+    "candidate": "用连续页脚的起始编号直接定位，再逐字核对",
+    "before": 0.31637,
+    "after": 0.18425,
+    "p95": [
+      0.48117,
+      0.21742
+    ],
+    "wins": 24,
+    "halves": [
+      0.58608,
+      0.58827
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "keep",
+    "reason": "全量输出一致，主样本与独立样本均达到保留条件",
+    "sample": "128 次查询，含数字、缺失和附录冲突；主 960 页重号，副 530 页唯一",
+    "size": 2,
+    "secondary": {
+      "before": 0.21263,
+      "after": 0.14129,
+      "p95": [
+        0.33163,
+        0.23504
+      ],
+      "wins": 12,
+      "halves": [
+        0.73177,
+        0.66403
+      ]
+    },
+    "hashes": [
+      "1ce37011eab63466",
+      "f3c305bc0acca5df"
+    ],
+    "incumbent": "bb8596b7bc9f13f3",
+    "source": "846f4bc727f69b72",
+    "production": {
+      "pairs": 40,
+      "equal": true,
+      "before": 0.53092,
+      "after": 0.17704,
+      "p95": [
+        0.54429,
+        0.18146
+      ],
+      "wins": 40,
+      "speedup": 2.99887,
+      "secondary": {
+        "before": 0.32142,
+        "after": 0.14208,
+        "p95": [
+          0.32733,
+          0.14612
+        ],
+        "wins": 40,
+        "speedup": 2.26225
+      }
+    },
+    "afterFreeze": {
+      "pairs": 40,
+      "equal": true,
+      "before": 0.6305,
+      "after": 0.18842,
+      "p95": [
+        0.77588,
+        0.26933
+      ],
+      "wins": 40,
+      "speedup": 3.34625,
+      "secondary": {
+        "before": 0.34075,
+        "after": 0.14971,
+        "p95": [
+          0.51337,
+          0.20971
+        ],
+        "wins": 40,
+        "speedup": 2.27607
+      }
+    }
+  },
+  {
+    "id": 146,
+    "task": "页内链接指针命中",
+    "candidate": "直接顺序扫描链接",
+    "before": 0.74512,
+    "after": 0.70512,
+    "p95": [
+      0.80838,
+      0.79675
+    ],
+    "wins": 20,
+    "halves": [
+      0.98993,
+      0.94824
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "主样本降幅不足 7%",
+    "sample": "2050 个指针坐标，重叠链接优先；主 169 个链接，副 88 个链接",
+    "size": 3,
+    "secondary": {
+      "before": 0.48829,
+      "after": 0.43012,
+      "p95": [
+        0.53792,
+        0.50958
+      ],
+      "wins": 11,
+      "halves": [
+        0.87059,
+        0.86544
+      ]
+    },
+    "hashes": [
+      "ca64befd833091ca",
+      "22c359945e1319f3"
+    ],
+    "incumbent": "a49956f1a1d1b564",
+    "source": "69dce051b830570e"
+  },
+  {
+    "id": 147,
+    "task": "页内链接指针命中",
+    "candidate": "优先复用最近一次命中",
+    "before": 0.75437,
+    "after": 0.7195,
+    "p95": [
+      0.86858,
+      0.98975
+    ],
+    "wins": 17,
+    "halves": [
+      0.95537,
+      0.97167
+    ],
+    "unit": "ms",
+    "equal": false,
+    "decision": "reject",
+    "reason": "输出存在差异，保留旧路径",
+    "sample": "2050 个指针坐标，重叠链接优先；主 169 个链接，副 88 个链接",
+    "size": 3,
+    "secondary": {
+      "before": 0.47137,
+      "after": 0.46079,
+      "p95": [
+        0.55658,
+        0.61821
+      ],
+      "wins": 9,
+      "halves": [
+        0.97937,
+        0.94855
+      ]
+    },
+    "hashes": [
+      "ca64befd833091ca",
+      "22c359945e1319f3"
+    ],
+    "incumbent": "a49956f1a1d1b564",
+    "source": "8bc80ab3d6c2dbc5"
+  },
+  {
+    "id": 148,
+    "task": "页内链接指针命中",
+    "candidate": "32 个等高区域保留原顺序，限制索引大小",
+    "before": 0.74758,
+    "after": 0.17271,
+    "p95": [
+      0.82192,
+      0.261
+    ],
+    "wins": 24,
+    "halves": [
+      0.23624,
+      0.22098
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "keep",
+    "reason": "全量输出一致，主样本与独立样本均达到保留条件",
+    "sample": "2050 个指针坐标，重叠链接优先；主 169 个链接，副 88 个链接",
+    "size": 3,
+    "secondary": {
+      "before": 0.48504,
+      "after": 0.14275,
+      "p95": [
+        0.56112,
+        0.17996
+      ],
+      "wins": 12,
+      "halves": [
+        0.30448,
+        0.28379
+      ]
+    },
+    "hashes": [
+      "ca64befd833091ca",
+      "22c359945e1319f3"
+    ],
+    "incumbent": "a49956f1a1d1b564",
+    "source": "7c71f842f81a1c2b"
+  },
+  {
+    "id": 149,
+    "task": "页内链接指针命中",
+    "candidate": "16 个等高区域保留原顺序，限制索引大小",
+    "before": 0.16333,
+    "after": 0.19642,
+    "p95": [
+      0.23429,
+      0.24542
+    ],
+    "wins": 1,
+    "halves": [
+      1.22299,
+      1.18062
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "reject",
+    "reason": "中位耗时没有下降",
+    "sample": "2050 个指针坐标，重叠链接优先；主 169 个链接，副 88 个链接",
+    "size": 3,
+    "secondary": {
+      "before": 0.13754,
+      "after": 0.16092,
+      "p95": [
+        0.22925,
+        0.19179
+      ],
+      "wins": 1,
+      "halves": [
+        1.17652,
+        1.16995
+      ]
+    },
+    "hashes": [
+      "ca64befd833091ca",
+      "22c359945e1319f3"
+    ],
+    "incumbent": "da04ddff0f251d71",
+    "source": "0589b023aace103e"
+  },
+  {
+    "id": 150,
+    "task": "页内链接指针命中",
+    "candidate": "64 个等高区域保留原顺序，限制索引大小",
+    "before": 0.16163,
+    "after": 0.13158,
+    "p95": [
+      0.24217,
+      0.18858
+    ],
+    "wins": 23,
+    "halves": [
+      0.81413,
+      0.82748
+    ],
+    "unit": "ms",
+    "equal": true,
+    "decision": "keep",
+    "reason": "全量输出一致，主样本与独立样本均达到保留条件",
+    "sample": "2050 个指针坐标，重叠链接优先；主 169 个链接，副 88 个链接",
+    "size": 3,
+    "secondary": {
+      "before": 0.13812,
+      "after": 0.11742,
+      "p95": [
+        0.19883,
+        0.22796
+      ],
+      "wins": 10,
+      "halves": [
+        0.84281,
+        0.8555
+      ]
+    },
+    "hashes": [
+      "ca64befd833091ca",
+      "22c359945e1319f3"
+    ],
+    "incumbent": "da04ddff0f251d71",
+    "source": "3fe1123f232ad96e",
+    "production": {
+      "pairs": 40,
+      "equal": true,
+      "before": 0.702,
+      "after": 0.12279,
+      "p95": [
+        0.70783,
+        0.13121
+      ],
+      "wins": 40,
+      "speedup": 5.71708,
+      "secondary": {
+        "before": 0.4595,
+        "after": 0.11613,
+        "p95": [
+          0.47179,
+          0.12058
+        ],
+        "wins": 40,
+        "speedup": 3.95677
+      }
+    }
+  }
+]

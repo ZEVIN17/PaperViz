@@ -16,7 +16,7 @@ function cleanText(html) {
           '&#39;': "'",
         })[x],
     )
-    .replace(/\s+/g, ' ')
+    .replace(/\s{2,}|[^\S ]/g, ' ')
     .trim()
 }
 function entryText(row) {

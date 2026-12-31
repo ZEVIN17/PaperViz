@@ -99,7 +99,7 @@ function region(blocks, caption, above) {
   const right = caption.x >= 0.49
   const side = blocks.filter((b) => b.x >= 0.49 === right)
   const narrow = grid(side, caption, above)
-  if (right) return narrow
+  if (right || side.length === blocks.length) return narrow
   // Wide tables have a header on the left and repeated rows ending in the
   // right half. A second table with its own caption must stay separate.
   const wide = grid(blocks, caption, above)
