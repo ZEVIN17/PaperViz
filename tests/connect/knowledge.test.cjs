@@ -21,7 +21,7 @@ async function waitFor(predicate, max = 7500) {
   assert.fail('Wait for mirror timed out')
 }
 function fixture(t) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pv-notes-')))
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'pv-notes-')))
   const vault = path.join(dir, 'Research Library')
   fs.mkdirSync(vault)
   const store = new Store(path.join(dir, 'Library'))

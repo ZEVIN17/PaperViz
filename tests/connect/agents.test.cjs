@@ -12,10 +12,14 @@ function fixture(t) {
   const log = path.join(dir, 'trace')
   const env = { PV_FIXTURE_TRACE: log }
   const spawn = cp.spawn
+  const children = []
   t.mock.method(detector, 'executable', () => process.execPath)
   t.mock.method(cp, 'spawn', (bin, args, opts) => {
     assert(!opts.shell)
-    return spawn(bin, [path.join(__dirname, 'protocol-fixture.cjs'), ...args], opts)
+    const child = spawn(bin, [path.join(__dirname, 'protocol-fixture.cjs'), ...args], opts)
+    const closed = new Promise((resolve) => child.once('close', resolve))
+    children.push({ child, closed })
+    return child
   })
   t.mock.method(cp, 'execFile', (_bin, args, _opts, cb) => {
     assert.deepEqual(args, ['auth', 'status', '--json'])
@@ -24,9 +28,11 @@ function fixture(t) {
   const file = require.resolve('../../desktop/connect/agents.cjs')
   delete require.cache[file]
   const { runAgent } = require(file)
-  t.after(() => {
+  t.after(async () => {
     delete require.cache[file]
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 })
+    for (const { child } of children) if (child.exitCode === null && !child.killed) child.kill()
+    await Promise.all(children.map(({ closed }) => closed))
+    await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 5 })
   })
   const rows = () =>
     fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').map(JSON.parse) : []

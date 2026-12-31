@@ -9,7 +9,7 @@ const { fixture, row } = require('./workspace-zotero.cjs')
 const collections = (user) => `/users/${user}/collections`
 const localCollection = collections(0) + '/NEWTEST2'
 function isolated(t) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pv-personal-')))
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'pv-personal-')))
   const { state, request } = fixture()
   const store = new (require('../../desktop/store.cjs').Store)(path.join(dir, 'Library'))
   const opened = []

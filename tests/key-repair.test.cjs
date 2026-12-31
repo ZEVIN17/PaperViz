@@ -19,15 +19,14 @@ function create(t) {
   add('note', 'a', { id: 'a', html: 'first' })
   add('note', old, { id: old, html: 'untouched ' + old, stamp: 'two' })
   add('note', old, { id: old, html: 'other' }, second)
+  const stores = [a]
   const open = () => {
     const b = new Store(home)
-    t.after(() => {
-      if (b.db.isOpen) b.close()
-    })
+    stores.push(b)
     return b
   }
   t.after(() => {
-    if (a.db.isOpen) a.close()
+    for (const store of stores) if (store.db.isOpen) store.close()
     fs.rmSync(home, { recursive: true, force: true })
   })
   return { home, a, open, add, paper, second }

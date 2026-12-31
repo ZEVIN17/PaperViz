@@ -17,7 +17,7 @@ function library(t) {
   const root = path.join(tmp, '研究 100% #1')
   const store = new Store(root)
   t.after(() => {
-    store.close()
+    if (store.db.isOpen) store.close()
     fs.rmSync(tmp, { recursive: true, force: true })
   })
   const id = store.importPDF(Buffer.from('%PDF-Example'), 'study.pdf').id
@@ -203,6 +203,8 @@ test('a substituted staging directory never receives later originals and is neve
 
 test('a copy is refused if the running source database has been replaced at its original path', (t) => {
   const { tmp, root, store } = library(t)
+  // Windows locks open databases. Preserve the original identity for the replacement check.
+  if (process.platform === 'win32') store.close()
   fs.renameSync(root, path.join(tmp, 'previous'))
   const replacement = new Store(root)
   replacement.close()

@@ -11,7 +11,8 @@ async function install(run) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pv-unbox-'))
   const mount = path.join(root, 'volume'),
     target = path.join(root, 'Applications/PaperViz.app')
-  const image = path.join(__dirname, '../../release/PaperViz-' + version + '-mac-arm64.dmg')
+  const [dmg] = require('../../site/release-assets.cjs').packageNames(version)
+  const image = path.join(__dirname, '../../release', dmg)
   const sha256 = createHash('sha256').update(fs.readFileSync(image)).digest('hex')
   const home = path.join(root, 'profile')
   fs.mkdirSync(mount)

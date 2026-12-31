@@ -5,14 +5,17 @@ const path = require('node:path'),
   os = require('node:os')
 const { spawnSync } = require('node:child_process')
 const { Store } = require('../desktop/store.cjs')
-function dir(t) {
+function dir(t, cleanup = () => {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pv-purge-'))
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  t.after(() => {
+    cleanup()
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 })
+  })
   return root
 }
 function setup(t) {
-  const store = new Store(dir(t))
-  t.after(() => store.close())
+  let store
+  store = new Store(dir(t, () => store?.close()))
   const ids = ['a', 'b', 'c'].map((k) => store.importPDF(Buffer.from('%PDF-' + k), k).id)
   for (const id of ids) store.save(id, 'note', 'same', { html: id })
   return { store, ids }
@@ -54,7 +57,8 @@ test('busy second PDF restores the removed first file, all notes, and the pinned
 })
 for (const cut of ['before', 'after'])
   test('a kill ' + cut + ' commit is recovered using SQLite ownership', (t) => {
-    const root = dir(t)
+    let s
+    const root = dir(t, () => s?.close())
     const p = spawnSync(
       process.execPath,
       [
@@ -77,8 +81,7 @@ for (const cut of ['before', 'after'])
       { cwd: path.resolve(__dirname, '..') },
     )
     assert(p.signal === 'SIGKILL' || (process.platform === 'win32' && p.status !== 0), p.stderr?.toString())
-    const s = new Store(root)
-    t.after(() => s.close())
+    s = new Store(root)
     const papers = s.list().papers
     if (cut === 'before') {
       assert.equal(papers.length, 1)

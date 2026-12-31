@@ -7,7 +7,7 @@ const os = require('node:os')
 const { create } = require('../../desktop/connect/index.cjs')
 const { call } = require('../../desktop/connect/cli.cjs')
 function fixture(t) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pv-reset-')))
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'pv-reset-')))
   const root = path.join(dir, 'connections')
   const vault = path.join(dir, '资料')
   fs.mkdirSync(vault)

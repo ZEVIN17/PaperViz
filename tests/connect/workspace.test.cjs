@@ -13,7 +13,7 @@ const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC0lEQVR42mP8/x8AAwMCAO+jRz0AA
 const source = fs.readFileSync(path.resolve(__dirname, '../../sample/The-Reading-Gap.pdf'))
 const read = (file) => fs.readFileSync(file, 'utf8')
 function fixture(t) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pv-auto-')))
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'pv-auto-')))
   const old = process.env.PV_HOME
   process.env.PV_HOME = dir
   const store = new Store(path.join(dir, 'Library'))
@@ -36,9 +36,10 @@ function fixture(t) {
     })
   let app = open()
   const call = (op, data) => app.invoke('connect.' + op, data)
-  const restart = async (db) => {
+  const restart = async (db, whileClosed) => {
     app.close()
     await delay(50)
+    whileClosed?.()
     app = open(db)
   }
   const register = (...paths) => {
@@ -218,7 +219,8 @@ test('a disconnected drive or changed PaperViz library pauses writes until reaut
   const { dir, store, call, plan, enable, restart } = fixture(t)
   const { vault } = await enable()
   await call('mirrorSync')
-  fs.renameSync(vault, vault + ' offline')
+  // Windows holds the watched directory while the vault watcher is running.
+  await restart(store, () => fs.renameSync(vault, vault + ' offline'))
   assert((await call('mirrorSync')).error)
   const missing = await plan()
   assert(missing.saved && missing.unavailable)
