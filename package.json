@@ -15,8 +15,9 @@
     "pack:mac": "npm run build && node scripts/pack.cjs mac",
     "pack:win": "npm run build && node scripts/pack.cjs win",
     "site": "node site/build.cjs",
-    "site:public": "node site/build.cjs --source",
-    "verify": "npm test && npm run build && npm run site:public"
+    "site:public": "node site/build.cjs --published --strict",
+    "verify": "npm test && npm run build && npm run site:source",
+    "site:source": "node site/build.cjs --source"
   },
   "devDependencies": {
     "@fontsource-variable/inter": "6.0.1",

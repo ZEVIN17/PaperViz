@@ -2,7 +2,20 @@
   "version": "0.0.0",
   "repo": "ZEVIN17/PaperViz",
   "prefix": "https://zevin17.github.io/PaperViz/",
-  "downloads": [],
+  "downloads": [
+    {
+      "name": "PaperViz-V0.0-mac-arm64.dmg",
+      "url": "https://github.com/ZEVIN17/PaperViz/releases/download/v0.0.0/PaperViz-V0.0-mac-arm64.dmg",
+      "mb": 171,
+      "hash": "9d65688558dc8ccb0a46318e48f22a27d590a63ab7ee598fa05022a05c6ca2b0"
+    },
+    {
+      "name": "PaperViz-V0.0-win-x64.exe",
+      "url": "https://github.com/ZEVIN17/PaperViz/releases/download/v0.0.0/PaperViz-V0.0-win-x64.exe",
+      "mb": 168,
+      "hash": "a9ebeccede24f8682a07554fbf4f6d55873c1fc5b871ae5a9ccccd06774a335a"
+    }
+  ],
   "catalog": {
     "zh": {
       "guide": "PaperViz-Guide-zh.pdf",

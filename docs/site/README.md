@@ -9,7 +9,7 @@ Run the commands from the repository root with Node.js 24+ and Python 3. A local
 ```sh
 npm ci
 npx playwright install chromium
-npm run site:public
+npm run site:source
 npm install --prefix site/.env-qa --no-save axe-core@4
 node tests/site/screen-scope.cjs
 node tests/site/release.cjs --source
@@ -17,10 +17,17 @@ node tests/site/review.cjs --source
 node tests/site/rotation.cjs --source
 ```
 
-The public site uses the checked-in `public/` directory. Serve its **contents** from the root of the `gh-pages` branch. The Vercel configuration also serves this directory without an install step. The default canonical URL and project can be overridden as a pair with `PV_SITE` and `PV_REPO`. The site includes 16 verified screenshots from the installed reader, the two manuals, the font licenses and a link to the source ZIP. It contains no installers or analytics.
+Use `npm run site:source` for an isolated preview without installers. For the live site, put the exact release DMG, EXE and local `SHA256SUMS.txt` in `release/`. Run the following checks before publishing.
 
-公开站点只发布 `public/` 下的静态文件。将该目录的内容放在 `gh-pages` 分支根目录。Vercel 配置同样直接使用该目录。可以同时指定 `PV_SITE` 和 `PV_REPO` 更换站点与仓库地址。网页包含安装版截图、两份手册、字体许可和源码下载入口。
+`npm run site:source` 生成独立的源码预览。发布官网时，将该版本的 DMG、EXE 和供本地检查的 `SHA256SUMS.txt` 放入 `release/`，执行以下命令。
 
-`npm run site` builds a separate local preview under `site/dist`. A package-linked site uses `--strict` with the repository and site variables. It requires both reviewed release installers and their matching checksums. Publish these links only after the corresponding release is available.
+```sh
+npm run site:public
+node tests/site/release.cjs --published
+node tests/site/review.cjs --published --strict
+node tests/site/rotation.cjs --published
+```
 
-`npm run site` 在 `site/dist` 下生成独立预览。待正式发行包可用后，才使用 `--strict`、仓库和站点变量构建带安装包链接的版本。构建会核验两个平台的安装包。
+The published pages link to the two installers in the matching GitHub Release. Confirm both URLs serve the reviewed files before deploying the contents of `public/` to the root of `gh-pages`. Vercel serves the same directory. Set `PV_SITE` and `PV_REPO` together to target a different project.
+
+先确认 GitHub Release 中的两个安装包可以直接下载，且内容与核验过的文件相同。将 `public/` 的内容部署到 `gh-pages` 根目录。Vercel 也直接使用此目录。切换项目时请同时设置 `PV_SITE` 和 `PV_REPO`。

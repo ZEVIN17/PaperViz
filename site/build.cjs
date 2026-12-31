@@ -12,14 +12,18 @@ const { binding, packageNames, installer } = require('./release-assets.cjs')
 const root = path.resolve(__dirname, '..')
 const preview = process.argv.includes('--preview')
 const sourceOnly = process.argv.includes('--source')
-if (sourceOnly && (preview || process.argv.includes('--strict')))
+const published = process.argv.includes('--published')
+if (sourceOnly && (published || preview || process.argv.includes('--strict')))
   throw Error('Use --source by itself. Installer builds use --strict.')
-const destination = sourceOnly
+if (published && preview) throw Error('Choose either --published or --preview.')
+const destination = published
   ? path.join(root, 'public')
-  : path.join(__dirname, preview ? '.env-qa/preview' : 'dist')
+  : sourceOnly
+    ? path.join(__dirname, '.env-qa/source')
+    : path.join(__dirname, preview ? '.env-qa/preview' : 'dist')
 const version = require('../package.json').version
 const { repo, prefix } = binding(
-  sourceOnly && !process.env.PV_SITE && !process.env.PV_REPO
+  (published || sourceOnly) && !process.env.PV_SITE && !process.env.PV_REPO
     ? { PV_REPO: 'ZEVIN17/PaperViz', PV_SITE: 'https://zevin17.github.io/PaperViz/' }
     : process.env,
 )
@@ -91,7 +95,7 @@ async function build(out) {
     if (strict) throw Error('Missing: ' + missing.join(', '))
     console.warn('Missing: ' + missing.join(', '))
   }
-  if (sourceOnly) {
+  if (repo) {
     write('.nojekyll', '')
     write('robots.txt', 'User-agent: *\nAllow: /\nSitemap: ' + prefix + 'sitemap.xml\n')
   }

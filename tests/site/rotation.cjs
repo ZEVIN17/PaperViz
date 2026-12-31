@@ -1,6 +1,10 @@
 'use strict'
 const sourceOnly = process.argv.includes('--source')
-const siteDir = sourceOnly ? 'public' : 'site/dist'
+const siteDir = sourceOnly
+  ? 'site/.env-qa/source'
+  : process.argv.includes('--published')
+    ? 'public'
+    : 'site/dist'
 const { chromium } = require('playwright')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')

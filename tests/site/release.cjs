@@ -1,6 +1,10 @@
 'use strict'
 const sourceOnly = process.argv.includes('--source')
-const siteDir = sourceOnly ? 'public' : 'site/dist'
+const siteDir = sourceOnly
+  ? 'site/.env-qa/source'
+  : process.argv.includes('--published')
+    ? 'public'
+    : 'site/dist'
 // No remote access. Exercise release URL binding without registering or publishing anything.
 const assert = require('node:assert/strict')
 const { verifyScreen } = require('../../site/installed-screen.cjs')

@@ -18,7 +18,12 @@ Comparison searches use the text index. If a passage is missing, wait for the pa
 
 ## Install and open
 
-V0.0 is available as a [source download](https://github.com/ZEVIN17/PaperViz/archive/refs/heads/main.zip). Follow the [setup guide](DEVELOPMENT.md#en) and [back up your library](MIGRATION.md) before switching versions.
+Download the [Mac DMG](https://github.com/ZEVIN17/PaperViz/releases/download/v0.0.0/PaperViz-V0.0-mac-arm64.dmg) or [Windows EXE](https://github.com/ZEVIN17/PaperViz/releases/download/v0.0.0/PaperViz-V0.0-win-x64.exe). [Back up your library](MIGRATION.md) before upgrading.
+
+- **Mac** — Open the DMG and drag PaperViz to Applications. This build has an ad hoc signature and no Apple notarization.
+- **Windows** — Run the EXE and follow the installer. This build is unsigned.
+
+Keep system protections enabled if your computer cannot verify the publisher.
 
 Choose **Get started** to set your language, appearance, type size and library location. You can skip any external connections. **Skip setup** also prepares the guide in a new library. You can return via **Settings → General → Open setup assistant**. Before changing locations, see [Switch libraries safely](#switch-libraries-safely).
 

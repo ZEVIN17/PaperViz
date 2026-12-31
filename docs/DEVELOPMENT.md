@@ -58,7 +58,7 @@ npm start
 | `npm run e2e` | 构建后运行桌面测试 / Exercise the built app in a desktop session |
 | `npm run pack:mac` | 在 Apple Silicon Mac 构建本地 DMG / Build a local DMG on Apple Silicon |
 | `npm run pack:win` | 在 Windows x64 构建本地安装包 / Build a local Windows x64 installer |
-| `npm run site:public` | 生成双语静态网站 / Build the bilingual static site |
+| `npm run site:public` | 用发行包生成官网 / Build the site with release assets |
 
 开发构建仅供本机测试，公开分发前需另行检查签名、平台验证和许可。详见[官网构建](site/README.md)、[连接设置](connect/README.zh-CN.md)与[隐私说明](../PRIVACY.md)。
 

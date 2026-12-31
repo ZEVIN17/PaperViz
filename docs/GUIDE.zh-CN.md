@@ -18,7 +18,12 @@
 
 ## 安装和首次打开
 
-V0.0 的公开版本提供[源码下载](https://github.com/ZEVIN17/PaperViz/archive/refs/heads/main.zip)。按[运行指南](DEVELOPMENT.md#zh)启动应用。更换版本前，请先[备份书库](MIGRATION.md)。
+下载 [Mac 版 DMG](https://github.com/ZEVIN17/PaperViz/releases/download/v0.0.0/PaperViz-V0.0-mac-arm64.dmg) 或 [Windows 版 EXE](https://github.com/ZEVIN17/PaperViz/releases/download/v0.0.0/PaperViz-V0.0-win-x64.exe)。升级前请先[备份书库](MIGRATION.md)。
+
+- **Mac**　打开 DMG，把 PaperViz 拖入「应用程序」。当前版本使用本机临时签名，未经 Apple 公证。
+- **Windows**　运行 EXE，按提示选择安装位置。当前版本未签名。
+
+如果系统无法确认来源，请保留安全设置。
 
 点 **开始设置** 可选择语言、外观、字号和书库位置，再连接研读助手及其他工具。各项连接都可跳过。**跳过设置** 也会在新书库准备好指南。之后可从 **设置 → 通用 → 重新打开设置助手** 返回。切换目录前请先看[安全切换书库](#安全切换书库)。
 

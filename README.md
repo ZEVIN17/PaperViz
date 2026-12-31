@@ -4,7 +4,9 @@
 
 PaperViz is a local-first PDF reader for English and Chinese. Quote a line or a figure in a note, then click the page number to go back. Look up words, search across papers, recognize scanned text and annotate offline.
 
-[简体中文](README.zh-CN.md) · [Website](https://zevin17.github.io/PaperViz/en.html) · [@ZEVIN17](https://github.com/ZEVIN17) · [Run V0.0](#run-v00) · [User guide](docs/GUIDE.md) · [Privacy](PRIVACY.md)
+[简体中文](README.zh-CN.md) · [Website](https://zevin17.github.io/PaperViz/en.html) · [@ZEVIN17](https://github.com/ZEVIN17) · [Download V0.0](https://github.com/ZEVIN17/PaperViz/releases/tag/v0.0.0) · [User guide](docs/GUIDE.md) · [Privacy](PRIVACY.md)
+
+**[macOS · Apple Silicon ↓ DMG](https://github.com/ZEVIN17/PaperViz/releases/download/v0.0.0/PaperViz-V0.0-mac-arm64.dmg)　 ·　 [Windows · x64 ↓ EXE](https://github.com/ZEVIN17/PaperViz/releases/download/v0.0.0/PaperViz-V0.0-win-x64.exe)**
 
 ![Figure 1 on page 3 of BERT beside a reading note with the figure, caption and page link](evidence/vzero/showcase/en-note.png)
 
@@ -37,18 +39,14 @@ Two collections fit side by side even in the narrowest window. Scroll the row to
 
 ![A scrollable row of collections with the last paper and Recap on the right](evidence/vzero/showcase/en-desk.png)
 
-## Run V0.0
+## Install PaperViz
 
-[Download source ZIP](https://github.com/ZEVIN17/PaperViz/archive/refs/heads/main.zip) · [macOS and Windows setup](docs/DEVELOPMENT.md#en) · [English manual PDF](sample/PaperViz-Guide-en.pdf)
+Skip the optional connections and drop in a PDF to start reading, looking up words and taking notes.
 
-Install Node.js 24 or later. Unzip the project and open a terminal in the folder containing `package.json`.
+- **Mac** — Open the DMG and drag PaperViz to Applications. This build has an ad hoc signature and no Apple notarization.
+- **Windows** — Run the EXE and follow the installer. This build is unsigned.
 
-```sh
-npm ci
-npm start
-```
-
-Skip the optional connections and drop in a PDF. You can read, look up words and take notes right away. Connect a model when you want to translate a paper or ask a question.
+Keep system protections enabled. [Back up your library](docs/MIGRATION.md) before upgrading. [English manual PDF](sample/PaperViz-Guide-en.pdf) · [Run from source](docs/DEVELOPMENT.md#en)
 
 ## What leaves your computer?
 

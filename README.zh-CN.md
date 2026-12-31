@@ -4,7 +4,9 @@
 
 PaperViz 是一款本地优先的中英文 PDF 阅读器。把一句原文或一张图放进便笺，点页码就能回到出处。断网也能查词、搜索全文、识别扫描页和做标注。
 
-[English](README.md) · [官网](https://zevin17.github.io/PaperViz/) · [@ZEVIN17](https://github.com/ZEVIN17) · [运行 V0.0](#运行-v00) · [使用手册](docs/GUIDE.zh-CN.md) · [隐私](PRIVACY.md)
+[English](README.md) · [官网](https://zevin17.github.io/PaperViz/) · [@ZEVIN17](https://github.com/ZEVIN17) · [下载 V0.0](https://github.com/ZEVIN17/PaperViz/releases/tag/v0.0.0) · [使用手册](docs/GUIDE.zh-CN.md) · [隐私](PRIVACY.md)
+
+**[macOS · Apple Silicon ↓ DMG](https://github.com/ZEVIN17/PaperViz/releases/download/v0.0.0/PaperViz-V0.0-mac-arm64.dmg)　 ·　 [Windows · x64 ↓ EXE](https://github.com/ZEVIN17/PaperViz/releases/download/v0.0.0/PaperViz-V0.0-win-x64.exe)**
 
 ![BERT 第 3 页的图 1。右侧便笺保留了图、题注和页码](evidence/vzero/showcase/zh-note.png)
 
@@ -37,18 +39,14 @@ PaperViz 是一款本地优先的中英文 PDF 阅读器。把一句原文或一
 
 ![课题夹独立滚动，最近阅读的论文和研究回顾留在右侧](evidence/vzero/showcase/zh-desk.png)
 
-## 运行 V0.0
+## 安装 PaperViz
 
-[下载源码 ZIP](https://github.com/ZEVIN17/PaperViz/archive/refs/heads/main.zip) · [Mac 和 Windows 运行指南](docs/DEVELOPMENT.md#zh) · [中文手册 PDF](sample/PaperViz-Guide-zh.pdf)
+首次打开可以跳过连接设置。拖入一篇 PDF，就能开始阅读、查词和记笔记。
 
-解压后进入包含 `package.json` 的目录。安装 Node.js 24 或更新版本，在终端运行以下两条命令。
+- **Mac**　打开 DMG，把 PaperViz 拖入「应用程序」。当前版本使用本机临时签名，未经 Apple 公证。
+- **Windows**　运行 EXE，按提示选择安装位置。当前版本未签名。
 
-```sh
-npm ci
-npm start
-```
-
-首次打开可以跳过连接设置。拖入一篇 PDF，就能开始阅读、查词和记笔记。需要全文翻译或问答时，再从设置接入模型。
+如果系统无法确认来源，请保留安全设置。升级前请先[备份书库](docs/MIGRATION.md)。[中文手册 PDF](sample/PaperViz-Guide-zh.pdf) · [从源码运行](docs/DEVELOPMENT.md#zh)
 
 ## 哪些资料会离开电脑？
 
