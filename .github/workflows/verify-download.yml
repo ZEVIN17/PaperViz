@@ -1,0 +1,49 @@
+name: Verify published Windows download
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/verify-download.yml
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - name: Download the public EXE and verify it against the website catalog
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $catalog = Get-Content -Raw public/catalog.json | ConvertFrom-Json
+          $entry = @($catalog.downloads | Where-Object { $_.name -like '*-win-x64.exe' })
+          if ($entry.Count -ne 1) { throw 'Expected one public Windows build' }
+          $asset = $entry[0]
+          $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          if ($version -ne $catalog.version -or $asset.name -notmatch '^PaperViz-[V0-9.]+-win-x64\.exe$') { throw 'Unexpected release' }
+          $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v$version/$($asset.name)"
+          if ($url -cne $asset.url) { throw 'Unexpected installer URL' }
+          New-Item -ItemType Directory -Path release -Force | Out-Null
+          $target = Join-Path 'release' $asset.name
+          curl.exe --retry 3 --fail --silent --show-error --location --proto '=https' --output $target $url
+          if ($LASTEXITCODE -or (Get-FileHash $target -Algorithm SHA256).Hash -ne $asset.hash) { throw 'Downloaded content mismatch' }
+      - name: Install, read, uninstall and reinstall the public download
+        run: ./scripts/windows-test.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: published-windows-checks
+          if-no-files-found: error
+          path: evidence/nightly/release/windows-native.json
