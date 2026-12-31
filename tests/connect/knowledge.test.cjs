@@ -1,6 +1,7 @@
 'use strict'
 const test = require('node:test')
 const assert = require('node:assert/strict')
+const { once } = require('node:events')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
@@ -494,12 +495,18 @@ for (const interruptAt of ['prepared', 'displaced', 'linked', 'published']) {
       const { Worker } = require('node:worker_threads')
       const { dir, id, store, vault, enable, call, save, file, client, open } = fixture(t)
       save('Original text')
+      const starting = once(process, 'worker')
       await enable()
       await call('mirrorSync')
+      const [initialWorker] = await starting
       const output = await file()
       fs.appendFileSync(output, 'A researcher’s addition')
       const old = fs.readFileSync(output, 'utf8')
+      // close() posts a message. Let the setup worker release the SQLite
+      // ledger before starting the separate worker we deliberately crash.
+      const stopped = once(initialWorker, 'exit')
       client.close()
+      assert.deepEqual(await stopped, [0])
       save('New version')
       const root = path.join(dir, 'connections')
       const grant = JSON.parse(fs.readFileSync(path.join(root, 'providers.json'))).mirror
