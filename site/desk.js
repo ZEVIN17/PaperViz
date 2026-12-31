@@ -110,7 +110,7 @@
     const picks = [...section.querySelectorAll('[data-pick]')]
     const frames = [...section.querySelectorAll('[data-frame]')]
     const viewer = select('viewer')
-    const dwell = section.id === 'reader' ? 7400 : 6200
+    const dwell = 3000
     let index = 0
     let auto = !reduce.matches
     let visible = false,

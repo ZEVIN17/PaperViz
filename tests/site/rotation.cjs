@@ -49,6 +49,7 @@ async function cycle(page, selector) {
   })
   await page.waitForSelector(selector + ' [data-pick="1"][aria-pressed=true]', { timeout: 2500 })
   await check(page, selector, 1, true)
+  assert.equal(duration, 3000, selector + ' slideshow interval')
   return duration
 }
 

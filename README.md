@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <strong>A notebook beside every paper.</strong><br>
-  An open-source PDF reader with side-by-side translation and linked notes.
+  <strong>Drop in a PDF. Settle in to read.</strong><br>
+  An open-source reader with warm paper tones, side-by-side translation and notes.
 </p>
 
 <p align="center">

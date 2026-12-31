@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <strong>在原文旁，写下你的想法。</strong><br>
-  一款开源的 PDF 论文阅读器。原文和译文并排读，点便笺里的页码就能回到原文。
+  <strong>拖进一篇论文，就能开始读。</strong><br>
+  开源的 PDF 阅读器。柔和的纸色，清爽的双栏排版，翻译和笔记都在手边。
 </p>
 
 <p align="center">
