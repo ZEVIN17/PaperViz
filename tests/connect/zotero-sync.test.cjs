@@ -11,7 +11,8 @@ const { fixture } = require('./sync-zotero-fixture.cjs')
 const pdf = Buffer.from('%PDF-1.7\nfixture\n%%EOF')
 const hash = (b) => createHash('sha256').update(b).digest('hex')
 function isolate(t, web = false) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pv-zsync-')))
+  // Match the native folder picker and fs.promises.realpath, including Windows 8.3 temp aliases.
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'pv-zsync-')))
   const store = new Store(path.join(root, 'Library'))
   const z = fixture(root, web)
   const electron = {

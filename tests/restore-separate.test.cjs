@@ -220,10 +220,24 @@ test('conflicting targets and replaced staging directories are never published o
   assert.deepEqual(fs.readdirSync(parent), [])
   task = planRecovery(source, target, backup())()
   const temp = temporary(parent)
-  fs.renameSync(temp, join(dir, 'old'))
-  fs.mkdirSync(temp)
-  fs.writeFileSync(join(temp, 'keep'), 'keep')
+  const replace = () => {
+    fs.renameSync(temp, join(dir, 'old'))
+    fs.mkdirSync(temp)
+    fs.writeFileSync(join(temp, 'keep'), 'keep')
+  }
+  if (process.platform === 'win32') {
+    // Windows locks the staging directory while SQLite is open. Replace it
+    // immediately after close, before the last ownership check and publication.
+    const close = Store.prototype.close
+    t.mock.method(Store.prototype, 'close', function () {
+      close.call(this)
+      if (this.root === temp) replace()
+    })
+  } else {
+    replace()
+  }
   await assert.rejects(task)
+  assert(fs.existsSync(join(dir, 'old', 'library.sqlite')))
   assert.equal(fs.readFileSync(join(temp, 'keep'), 'utf8'), 'keep')
   assert(!fs.existsSync(target))
 })
