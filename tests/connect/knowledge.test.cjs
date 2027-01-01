@@ -785,6 +785,45 @@ test('catalog recognizes a managed ID split across either read boundary without 
   assert.equal(ids.size, 3)
 })
 
+test('catalog stops before opening, reading or reporting a note after revocation', async (t) => {
+  const { vault, id } = fixture(t)
+  const { catalog, blocked } = require('../../desktop/connect/mirror-files.cjs')
+  const file = path.join(vault, 'PaperViz', 'note.md')
+  fs.mkdirSync(path.dirname(file))
+  fs.writeFileSync(file, '<!-- paperviz:' + id + ':' + '0'.repeat(64) + ' -->')
+  let steps, handle
+  const { lstat } = fs.promises
+  const { openSync, readSync } = fs
+  t.mock.method(fs.promises, 'lstat', async (...args) => {
+    const stat = await lstat(...args)
+    if (args[0] === file) steps.push('target')
+    return stat
+  })
+  t.mock.method(fs, 'openSync', (...args) => {
+    const fd = openSync(...args)
+    if (args[0] === file) {
+      handle = fd
+      steps.push('open')
+    }
+    return fd
+  })
+  t.mock.method(fs, 'readSync', (...args) => {
+    const size = readSync(...args)
+    if (args[0] === handle) steps.push('read')
+    return size
+  })
+  const phases = ['target', 'open', 'read']
+  for (const revokeAt of phases) {
+    steps = []
+    handle = undefined
+    const guard = () => {
+      if (steps.includes(revokeAt)) throw blocked()
+    }
+    await assert.rejects(catalog(vault, guard, () => steps.push('visit')), blocked())
+    assert.deepEqual(steps, phases.slice(0, phases.indexOf(revokeAt) + 1))
+  }
+})
+
 test('a second path appearing after review invalidates approval without touching either copy', async (t) => {
   const { id, save, enable, call, file } = fixture(t)
   save('Original observation')

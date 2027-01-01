@@ -45,6 +45,7 @@ const header = (id) => '---\npaperviz-id: "' + id + '"\npaperviz-source: "' + li
 const personal = (zh) => (zh ? '## 我的思考' : '## My reflections')
 // Keep the snapshot within one SQLite read transaction. Skip cached translations,
 // chat transcripts, private drafts, revisions and an entire paper in the trash.
+const statements = new WeakMap()
 function snapshot(db, id, archived, layout) {
   if (!isPaper(id)) throw new Error('Invalid paper.')
   // The permission preview spans several papers. Its read transaction
@@ -52,12 +53,17 @@ function snapshot(db, id, archived, layout) {
   const own = !db.isTransaction
   if (own) db.exec('BEGIN')
   try {
-    const row = db
-      .prepare('SELECT title,author,subtitle,metadata FROM papers WHERE id=? AND deleted=0')
-      .get(id)
+    // Reuse compiled SQL, never a past preview or its permission state.
+    let queries = statements.get(db)
+    if (!queries) statements.set(db, (queries = {}))
+    queries.paper ??= db.prepare(
+      'SELECT title,author,subtitle,metadata FROM papers WHERE id=? AND deleted=0',
+    )
+    const row = queries.paper.get(id)
     if (!row) return null
     const meta = JSON.parse(row.metadata)
-    const folders = meta.folder && db.prepare("SELECT value FROM settings WHERE key='folders'").get()
+    if (meta.folder) queries.folders ??= db.prepare("SELECT value FROM settings WHERE key='folders'")
+    const folders = meta.folder && queries.folders.get()
     const topic = folders && JSON.parse(folders.value).find((f) => f.id === meta.folder)?.name
     const data = {
       id,
@@ -70,11 +76,10 @@ function snapshot(db, id, archived, layout) {
       notes: [],
       marks: [],
     }
-    const records = db
-      .prepare(
-        "SELECT kind,id,value FROM records WHERE paper=? AND kind IN ('note','marks') ORDER BY kind,id",
-      )
-      .all(id)
+    queries.records ??= db.prepare(
+      "SELECT kind,id,value FROM records WHERE paper=? AND kind IN ('note','marks') ORDER BY kind,id",
+    )
+    const records = queries.records.all(id)
     for (const r of records) {
       const value = JSON.parse(r.value)
       if (r.kind === 'note') {
@@ -210,8 +215,19 @@ function render(data, note, zh) {
       source.push(t('作者 ', 'Author · ') + literal(z.author))
     if (source.length) content.push('Zotero · ' + source.join(' · '))
   }
+  // A single plain paragraph needs no HTML parser. Still use Turndown's
+  // own Markdown escaping, including its rules for numbered lists.
+  // Memoize only short notes for this destination and its own asset map.
+  const snippets = new Map()
+  function markdown(html) {
+    if (snippets.has(html)) return snippets.get(html)
+    const match = typeof html === 'string' && /^<p>([\p{L}\p{N} .,:!。？！、，]+)<\/p>$/u.exec(html)
+    const text = match ? td.escape(match[1].replace(/ +/g, ' ').trim()) : td.turndown(html).trim()
+    if (html.length <= 4096 && snippets.size < 12) snippets.set(html, text)
+    return text
+  }
   for (const n of data.notes) {
-    const body = td.turndown(n.html || '').trim()
+    const body = markdown(n.html || '')
     if (!body && !n.title) continue
     ids.push('note:' + n.id)
     content.push('## ' + literal(n.title || t('阅读便笺', 'Reading notes')))

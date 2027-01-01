@@ -1,7 +1,7 @@
 import { batchLimit, compactPassages } from './translation-envelope.js'
 import { translationService } from './translation-service.js'
 import { translationQueue } from './translation-queue.js'
-import { translateBlocks } from './translator.js'
+import { firstPageRequest, translateBlocks } from './translator.js'
 import {
   editionAt,
   editionIndex,
@@ -126,6 +126,7 @@ export function continueTranslationIndex(id, doc, indexPages) {
   const job = session?.running()
   if (!job?.whole || job.indexing || job.pages.every(Boolean)) return false
   job.indexing = doc
+  job.backgroundIndex = true
   const active = () => session.running() === job && job.indexing === doc
   indexPages({
     id,
@@ -258,7 +259,7 @@ export function translationSession(id, prior, call, uid) {
       old.controller.abort()
       for (const id of old.inFlight) call('connect.stop', { id }).catch(() => {})
     }
-    emit({ phase, error, busy: false })
+    emit({ phase, error, busy: false, overlapping: false })
     retire()
   }
   function observe(pages, paused, position) {
@@ -329,38 +330,8 @@ export function translationSession(id, prior, call, uid) {
       // Let any already-issued transaction settle before computing the gaps.
       await writer.idle()
       if (!active()) return
-      if (whole && !request.pages.every(Boolean)) {
-        emit({ phase: 'parsing' })
-        while (active() && !request.pages.every(Boolean)) {
-          if (request.paused) {
-            stop(
-              'paused',
-              t(
-                '请先继续索引，待原页就绪后再继续翻译。',
-                'Resume indexing first, then resume translation when the source is ready.',
-              ),
-            )
-            return
-          }
-          // Wake on an actual index event, pause or cancellation. There is
-          // no polling timeout or timer-driven progress.
-          await new Promise((wake) => {
-            request.wake = wake
-          })
-        }
-        if (!active()) return
-      }
-      // Indexing may have finished while the prior transaction drained.
-      if (whole && (incomplete || request.pages !== pages)) items = translationBlocks(request.pages, target)
-      if (!items.length)
-        throw Error(
-          t('没有可提取的文字，请先识别原页。', 'No text was found. Run OCR on the source first.'),
-        )
-      const pending = items.filter((b) => b && (refresh || !editionAt(state.translations, b)?.text))
-      const requested = new Map(pending.map((b) => [b.key, b]))
-      emit({ phase: 'translating' })
       const queue = translationQueue(provider, service, parallel, request.controller.signal)
-      async function send(text) {
+      async function send(text, passages) {
         const compact = provider === 'local' && compactPassages(text, service.expected.model, target)
         const id = uid()
         request.inFlight.add(id)
@@ -368,6 +339,7 @@ export function translationSession(id, prior, call, uid) {
           const value = await call('connect.translate', {
             id,
             text: compact ? compact.text : text,
+            passages,
             envelope: compact ? 'letters' : undefined,
             lang: target,
             glossary,
@@ -379,23 +351,130 @@ export function translationSession(id, prior, call, uid) {
           request.inFlight.delete(id)
         }
       }
+      const maxBatchChars = batchLimit(provider, service.expected?.model, target)
+      const needsText = (b) => b && (refresh || !editionAt(state.translations, b)?.text)
+      function fail(e) {
+        // Invalidate before another worker can commit or release its slot.
+        if (active()) stop('failed', failureMessage(e, t))
+      }
+      async function query(text, passages) {
+        try {
+          return await queue.query(() => send(text, passages))
+        } catch (e) {
+          fail(e)
+          throw e
+        }
+      }
+      let first
+      async function prime() {
+        if (
+          !active() ||
+          state.phase !== 'parsing' ||
+          request.paused ||
+          request.backgroundIndex ||
+          request.pages.every(Boolean)
+        )
+          return
+        const { page, offset } = request.position.current ?? {}
+        const source = request.pages[page - 1]
+        if (!source?.blocks?.length || source.num !== page) return
+        const blocks = pageBlocks(source, target).filter(needsText)
+        const wire = firstPageRequest(blocks, offset, maxBatchChars)
+        if (!wire) return
+        const start = (first = { page, offset, blocks, wire, held: true })
+        start.reply = query(wire.text, wire.passages)
+        if (active()) emit({ overlapping: true })
+        try {
+          await start.reply
+        } finally {
+          start.held = false
+        }
+        // Indexing finished first. Keep the same slot through validation,
+        // any repairs and the commit. Otherwise release it immediately.
+        await start.worker
+      }
+      if (whole && !request.pages.every(Boolean)) {
+        emit({ phase: 'parsing', overlapping: false })
+        // Other automatic queues need a probe anyway. Keep the Codex
+        // first wave together, as measured on both Luna and Terra.
+        let canStartEarly = provider !== 'codex'
+        while (active() && !request.pages.every(Boolean)) {
+          if (request.paused) {
+            stop(
+              'paused',
+              t(
+                '请先继续索引，待原页就绪后再继续翻译。',
+                'Resume indexing first, then resume translation when the source is ready.',
+              ),
+            )
+            return
+          }
+          // A free slot can notify a subscriber synchronously. Arm the
+          // wake-up before dispatch so a completion or stop cannot be lost.
+          const wake = Promise.withResolvers()
+          request.wake = wake.resolve
+          // Only the foreground reader's committed page is eligible. A
+          // missing-only background import may have skipped an OCR conflict.
+          if (
+            canStartEarly &&
+            !request.backgroundIndex &&
+            request.pages[request.position.current?.page - 1]
+          ) {
+            canStartEarly = false
+            queue.schedule(prime).catch(fail)
+          }
+          // Wake on an actual index event, pause or cancellation. There is
+          // no polling timeout or timer-driven progress.
+          await wake.promise
+          request.wake = null
+        }
+        if (!active()) return
+      }
+      // Indexing may have finished while the prior transaction drained.
+      if (whole && (incomplete || request.pages !== pages)) items = translationBlocks(request.pages, target)
+      if (!items.length)
+        throw Error(
+          t('没有可提取的文字，请先识别原页。', 'No text was found. Run OCR on the source first.'),
+        )
+      const pending = items.filter(needsText)
+      const requested = new Map(pending.map((b) => [b.key, b]))
+      const changed = () =>
+        Error(t('原文已变化，请继续翻译。', 'Source changed. Resume to use the new text.'))
+      if (first) {
+        const current = pending.filter((b) => b.page === first.page)
+        if (
+          current.length !== first.blocks.length ||
+          current.some((b, i) => {
+            const old = first.blocks[i]
+            return (
+              b.key !== old.key ||
+              b.text !== old.text ||
+              b.ocrVersion !== old.ocrVersion ||
+              !!b.ocrActive !== !!old.ocrActive
+            )
+          })
+        )
+          throw changed()
+      }
+      emit({ phase: 'translating', overlapping: false })
       await translateBlocks(pending, {
         active,
         concurrency: whole ? queue.concurrency : 1,
         probe: whole && queue.probe,
-        schedule: queue.schedule,
-        maxBatchChars: batchLimit(provider, service.expected?.model, target),
-        priority: () => request.position.current,
+        schedule: (next) => {
+          // Never reserve a second slot for the one request already in flight.
+          if (first?.held && !first.worker) return (first.worker = next())
+          return queue.schedule(next)
+        },
+        maxBatchChars,
+        priority: () => first ?? request.position.current,
         onIssue: check.hold,
-        query: async (text) => {
-          try {
-            return await queue.query(() => send(text))
-          } catch (e) {
-            // Invalidate before another worker can commit a simultaneous
-            // result or release its slot to the next queued batch.
-            if (active()) stop('failed', failureMessage(e, t))
-            throw e
-          }
+        query: (text, passages) => {
+          if (!first) return query(text, passages)
+          const { wire, reply } = first
+          first = null
+          if (wire.text !== text || wire.passages !== passages) throw changed()
+          return reply
         },
         write: async (next) => {
           const delta = { items: next, sources: {} }
@@ -406,7 +485,7 @@ export function translationSession(id, prior, call, uid) {
               b.text !== page?.blocks[Number(key.split('-')[2])]?.text ||
               b.ocrVersion !== page?.ocrVersion
             )
-              throw Error(t('原文已变化，请继续翻译。', 'Source changed. Resume to use the new text.'))
+              throw changed()
             delta.sources[key] = b.text
             if (b.ocrVersion) (delta.editions ??= {})[b.page] = b.ocrVersion
           }

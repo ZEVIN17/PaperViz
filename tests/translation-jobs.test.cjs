@@ -19,6 +19,27 @@ const config = {
   local: { base: 'http://127.0.0.1:1/v1' },
 }
 const route = translationService(config, t)
+test('preview becomes available for saved translations on the matching page and OCR layer only', () => {
+  const key = 'zh-1-0'
+  const page = { page: 1, key, text: 'A finding.' }
+  const view = (b) => editionProjection(new Map([[1, [b]]]))
+  const project = view(page)
+  function saved(text, source = page.text) {
+    return editionIndex({ items: { [key]: text }, sources: { [key]: source } })
+  }
+  assert.equal(project({}).readable, false)
+  const copied = project(saved(page.text))
+  assert.equal(copied.count, 1)
+  assert.equal(copied.readable, false)
+  assert.equal(project(saved('研究发现。')).readable, true)
+  assert.equal(project(saved('研究发现。', 'Another finding.')).readable, false)
+  const variants = editionIndex({
+    variants: { [key]: [{ text: '识别译文', source: page.text, high: true }] },
+  })
+  assert.equal(project(variants).readable, false)
+  assert.equal(view({ ...page, ocrActive: true })(variants).readable, true)
+  assert.equal(view({ ...page, ocrActive: true, text: 'Edited' })(variants).readable, false)
+})
 const pages = ['First finding.', 'Second finding.'].map((text, i) => ({
   num: i + 1,
   width: 600,

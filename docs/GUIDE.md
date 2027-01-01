@@ -1,4 +1,4 @@
-# PaperViz V0.0 · From paper to notes
+# PaperViz V0.5 · From paper to notes
 
 [简体中文](GUIDE.zh-CN.md) · [Built-in user guide PDF](../sample/PaperViz-Guide-en.pdf) · [Translation](TRANSLATION.md) · [Connect tools](connect/README.md) · [Backups and migration](MIGRATION.md)
 
@@ -18,7 +18,7 @@ Comparison searches use the text index. If a passage is missing, wait for the pa
 
 ## Install and open
 
-Download the [Mac DMG](https://github.com/ZEVIN17/PaperViz/releases/download/v0.0.0/PaperViz-V0.0-mac-arm64.dmg) or [Windows EXE](https://github.com/ZEVIN17/PaperViz/releases/download/v0.0.0/PaperViz-V0.0-win-x64.exe). [Back up your library](MIGRATION.md) before upgrading.
+Download the [Mac DMG](https://github.com/ZEVIN17/PaperViz/releases/download/v0.5.0/PaperViz-V0.5-mac-arm64.dmg) or [Windows EXE](https://github.com/ZEVIN17/PaperViz/releases/download/v0.5.0/PaperViz-V0.5-win-x64.exe). [Back up your library](MIGRATION.md) before upgrading.
 
 - **Mac** — Open the DMG and drag PaperViz to Applications. This build has an ad hoc signature and no Apple notarization.
 - **Windows** — Run the EXE and follow the installer. This build is unsigned.
@@ -63,7 +63,7 @@ For new translations, go to **Settings → AI providers**. Choose **Translate on
 
 Choose **Translate → Paper**. Check **Translation settings → Translate into** and your glossary. Use **View passages → Translate paragraph** to try one passage or **Translate all** for the paper. Each sends the requested text and glossary. If you hit rate or memory limits, set **Parallel requests** to **One at a time** in **Translation settings** before starting the full paper.
 
-The translation pane shows pages parsed, then the percentage of passages processed. Read on the left, choose **Read original** in a narrow window, or switch papers. The job continues while PaperViz runs. **Pause translation** and **Cancel translation** keep saved passages. After quitting, reopen the paper and choose **Resume**. A complete translation opens at your reading position. Use **Bilingual PDF** for a separate file. See [review and export](TRANSLATION.md).
+The pane shows pages parsed, then how much source text has a saved translation. Unchanged passages are counted separately. Choose **Read saved text** to preview available pages. Read on the left, choose **Read original** in a narrow window, or switch papers. The job continues while PaperViz runs. **Pause translation** and **Cancel translation** keep saved passages. After quitting, reopen the paper and choose **Resume**. A complete translation opens at your reading position. Use **Bilingual PDF** for a separate file. See [review and export](TRANSLATION.md).
 
 Under **Words → Saved across papers**, search all bookmarks by term, meaning, explanation or paper title. Each page shows up to 40. In **Lookup settings**, use **Export all saved** for the complete Markdown file or **Export matches** for every result of your search, including later pages. The count appears before you save. If entries change during export, reopen the list to review them.
 
@@ -138,7 +138,7 @@ A selection spanning two pages carries a separate label and return link for each
 
 **Sync paused or Zotero offline?** Reconnect the drive, check the folder and resolve conflicts in **Settings → Obsidian**. Review permissions again after switching libraries. Start Zotero and choose **Check again**. If one setup action succeeded, check its status before retrying the other. See [connection help](connect/README.md).
 
-**Missing older notes on the same PDF?** An ordinary import skips versions already present and their backup notes. Choose **Settings → General → Restore as separate library → Choose backup and restore…**. Select the JSON and a destination. Inspect the earlier notes in the new library, then reopen your original library.
+**Missing older notes on the same PDF?** An ordinary import skips versions already present and their backup notes. Choose **Settings → General → Restore as separate library → Choose backup and restore…**. Select the JSON and a destination. Once the windows close, PaperViz restores into a temporary folder and checks the originals before switching libraries and restarting. Keep the drive connected and leave the temporary folder in place. Inspect the earlier notes in the new library, then reopen your original library.
 
 **Seeing an exclamation mark or an Unsaved warning?** Keep the window open. Choose **Export JSON** from the warning or **Settings → General → Review and export** to save unsaved content. After resolving storage problems, choose **Save recovery copy**. Temporary copies are excluded from library backups.
 

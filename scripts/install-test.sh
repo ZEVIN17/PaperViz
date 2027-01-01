@@ -1,8 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 version="$(node -p 'require("./package.json").version')"
-label="$version"
-if [[ "$version" == 0.0.0 ]]; then label="V0.0"; fi
+label="$(node -p 'require("./desktop/version-label.cjs")(require("./package.json").version)')"
 image="${1:-release/PaperViz-$label-mac-arm64.dmg}"
 target="${2:-tmp/installed}"
 mkdir -p "$target" "$PWD/tmp"

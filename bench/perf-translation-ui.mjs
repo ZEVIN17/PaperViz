@@ -78,7 +78,8 @@ try {
           const step = el.dataset.phase
           if (['failed', 'paused', 'cancelled'].includes(step))
             throw Error(el.querySelector('.warn')?.textContent || step)
-          const n = Number(el.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow'))
+          const ring = el.querySelector('[role=progressbar]')
+          const n = Number(ring?.dataset.saved ?? ring?.getAttribute('aria-valuenow'))
           if (n > high) {
             high = n
             if (n > 0) first ??= performance.now() - start

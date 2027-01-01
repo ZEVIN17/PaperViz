@@ -30,6 +30,8 @@ A connection check may contact the service for sign-in, model or usage details. 
 | Local model | Start [Ollama](https://ollama.com/download) or a compatible server. Use a loopback URL such as `http://127.0.0.1:11434/v1`. | Model list and, for [OpenAI-compatible Ollama](https://docs.ollama.com/api/openai-compatibility), selected model details when available. No API key is sent. |
 | API key | Enter an HTTPS base URL. Put your key in the separate field. | **Find models** can send the key to this address before you save. [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage) protects saved keys. |
 
+If **Codex workspace connection timed out** appears, check your network and the workspace in Codex before trying again. PaperViz does not automatically resend a question or translation request after this error. You can resume an interrupted translation in the same paper with saved progress intact.
+
 ### Local and API connections
 
 Each connection has one **Protocol** and **Base URL**. Include the version path if required, for example `https://api.anthropic.com/v1`. Leave out credentials, query parameters, fragments and operation paths. PaperViz adds the paths automatically. It uses `GET /models` for discovery and requests a stream for chat and translation.

@@ -13,6 +13,15 @@ const noLogin = '请先在 Codex 登录 · Sign in to Codex first.'
 const upgrade = '当前 Codex 不支持隔离会话，请更新 · Update Codex for isolated, tool-free sessions.'
 const refused = 'Codex 未启用只读隔离，已中止 · Codex did not confirm read-only isolation.'
 const stopped = '已停止 · Stopped'
+function rpcError(error) {
+  // A workspace discovery timeout is not a sign-out. Keep the connection
+  // and let the reader decide when to try again, without replaying a turn.
+  if (error.code === -32603 && error.message === 'workspace routing discovery timed out')
+    return new Error(
+      'Codex 工作区连接超时。请检查网络和工作区，稍后重试。 · Codex workspace connection timed out. Check the network and workspace, then retry.',
+    )
+  return new Error(`Codex 请求失败 · ${error.code} ${String(error.message).slice(0, 200)}`)
+}
 const cleanEnv = () =>
   Object.fromEntries(
     Object.entries(process.env).filter(([key]) =>
@@ -120,15 +129,16 @@ class Rpc extends EventEmitter {
         // No file, command, approval, OAuth refresh or other server-initiated calls.
         this.write({ id, error: { code: -32601, message: 'Method disabled in PaperViz' } })
       } else if (method) {
+        if (method === 'account/updated' || method === 'account/login/completed') {
+          if (method === 'account/login/completed') this.accountInitialized = true
+          this.accountCheck = undefined
+        }
         if (params?.threadId) this.turns.get(params.threadId)?.receive(method, params)
         else this.emit('notification', method, params)
       } else if (this.pending.has(id)) {
         const callback = this.pending.get(id)
         this.pending.delete(id)
-        callback(
-          error ? new Error(`Codex 请求失败 · ${error.code} ${String(error.message).slice(0, 200)}`) : null,
-          result,
-        )
+        callback(error ? rpcError(error) : null, result)
       }
     })
     this.lines.on('error', () => this.close())
@@ -225,12 +235,34 @@ function createCodex({ cwd, openExternal }) {
     }
   }
   async function auth(s) {
-    const { account } = await s.call('account/read', { refreshToken: false })
-    if (!account) throw new Error(noLogin)
-    return account.type
+    // A wave of simultaneous translation turns uses one live account
+    // lookup on this RPC. Never cache a result, including a rejection.
+    if (s.accountCheck) return s.accountCheck
+    const check = s.call('account/read', { refreshToken: false }).then(({ account }) => {
+      if (rpc !== s || s.dead) throw new Error(offline)
+      if (s.accountCheck !== check) {
+        // The server can announce its initial account during the first
+        // read. Discard that result and make one fresh read before any
+        // turn. Never cross a sign-in or supersede a newer request.
+        if (s.accountInitialized || s.accountCheck) throw new Error(offline)
+        s.accountInitialized = true
+        return auth(s)
+      }
+      s.accountInitialized = true
+      if (!account) throw new Error(noLogin)
+      return account.type
+    })
+    s.accountCheck = check
+    try {
+      return await check
+    } finally {
+      if (s.accountCheck === check) s.accountCheck = undefined
+    }
   }
   async function login() {
     const s = await server()
+    s.accountInitialized = true
+    s.accountCheck = undefined
     if ((await s.call('account/read', { refreshToken: false })).account) return { ok: true }
     const login = await s.call('account/login/start', { type: 'chatgpt' })
     const url = new URL(login.authUrl)

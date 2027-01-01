@@ -1,17 +1,31 @@
 'use strict'
 // A record is always identified by all three SQL columns. Imported JSON cannot
 // redirect a future edit to another paper or another entry with the same id.
-const composer = require('./composer.cjs')
-const { damagedChat } = require('./chat-recovery.cjs')
+// A worker opening note history needs neither the chat journal nor recovery.
+let journal, recovery
+const composer = () => (journal ??= require('./composer.cjs'))
+const damagedChat = (row) => (recovery ??= require('./chat-recovery.cjs')).damagedChat(row)
 const { randomUUID } = require('node:crypto')
 const validKind = (k) => k === 'note' || k === 'chat'
 const validKey = require('./record-id.cjs')
+const statements = new WeakMap()
+// Only two fixed point lookups are cached on any connection.
+function cached(db, sql) {
+  let map = statements.get(db)
+  if (!map) {
+    map = new Map()
+    statements.set(db, map)
+  }
+  if (!map.has(sql)) map.set(sql, db.prepare(sql))
+  return map.get(sql)
+}
 function check(paper, kind) {
   if (!validKind(kind) || typeof paper !== 'string' || !/^[0-9a-f]{64}$/.test(paper))
     throw Error('Invalid reading record')
 }
 function decode(db, r) {
-  const raw = composer.merge(db, r, JSON.parse(r.value))
+  const value = JSON.parse(r.value)
+  const raw = r.kind === 'chat' ? composer().merge(db, r, value) : value
   return {
     ...raw,
     id: r.id,
@@ -24,9 +38,11 @@ function entries(db, paper, kind, id) {
   check(paper, kind)
   if (id != null) {
     if (!validKey(id)) throw Error('Invalid record id')
-    const r = db
-      .prepare('SELECT rowid,* FROM records WHERE paper=? AND kind=? AND id=?')
-      .get(paper, kind, id)
+    const r = cached(db, 'SELECT rowid,* FROM records WHERE paper=? AND kind=? AND id=?').get(
+      paper,
+      kind,
+      id,
+    )
     return r ? decode(db, r) : null
   }
   return db
@@ -60,19 +76,21 @@ function replacements(db) {
 // when the user opens it. Size uses SQLite's BLOB/TEXT length metadata.
 function opening(db, paper, kind, preferred, defer) {
   check(paper, kind)
+  // The explicit kind list lets SQLite use the partial record_window index.
   const head = db
     .prepare(
       `SELECT id,octet_length(value) bytes FROM records
-    WHERE paper=? AND kind=? ORDER BY updated DESC,rowid DESC${defer ? ' LIMIT 25' : ''}`,
+    WHERE paper=? AND kind=? AND kind IN ('note','chat') ORDER BY updated DESC,rowid DESC${defer ? ' LIMIT 25' : ''}`,
     )
     .all(paper, kind)
   if (head.length < 3 || (head.length <= 24 && head.reduce((sum, r) => sum + r.bytes, 0) < 2 * 1024 * 1024))
     return { entries: entries(db, paper, kind), partial: false }
   let selected = preferred && head.find((x) => x.id === preferred)
   if (defer && head.length === 25 && !selected && validKey(preferred))
-    selected = db
-      .prepare('SELECT id,octet_length(value) bytes FROM records WHERE paper=? AND kind=? AND id=?')
-      .get(paper, kind, preferred)
+    selected = cached(
+      db,
+      'SELECT id,octet_length(value) bytes FROM records WHERE paper=? AND kind=? AND id=?',
+    ).get(paper, kind, preferred)
   const candidates = selected ? [selected, ...head.filter((x) => x !== selected)] : head
   const replaced = replacements(db)
   const loaded = []
@@ -166,7 +184,7 @@ function commit(store, { paper, kind, id, value, edit }) {
         next.snapshotAt = time
       } else next.snapshotAt = old.snapshotAt
     } else if (old?.snapshotAt) next.snapshotAt = old.snapshotAt
-    if (kind === 'chat') composer.settle(store, paper, key)
+    if (kind === 'chat') composer().settle(store, paper, key)
     store.save(paper, kind, key, next)
     return { id: key, conflict }
   })
@@ -196,8 +214,11 @@ function history(db, { kind, paper, q = '', scope, includeHome = false }) {
   // Only a remote note with linkedPapers can belong to this paper.
   // Resolve actual members in JS as before, including escaped identities.
   if (scope === 'paper' && kind === 'note') {
-    where.push("(r.paper=? OR NOT json_valid(r.value) OR json_type(r.value,'$.linkedPapers') IS NOT NULL)")
-    params.push(paper)
+    // Match the linked_note partial index. Let the decoder report corrupt rows.
+    const shared =
+      "CASE WHEN json_valid(r.value) THEN json_type(r.value,'$.linkedPapers') IS NOT NULL ELSE 1 END"
+    where.push(includeHome ? `(r.paper=? OR ${shared})` : shared)
+    if (includeHome) params.push(paper)
   }
   const query = db.prepare(`SELECT r.rowid,r.*,p.title as ownerTitle FROM records r
     JOIN papers p ON p.id=r.paper WHERE ${where.join(' AND ')}`)

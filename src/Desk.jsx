@@ -25,8 +25,8 @@ import { shelf } from './shelf'
 import { Bookshelf } from './Bookshelf'
 import { Revisit } from './Revisit'
 import { AddToCollection } from './AddToCollection'
+import DeskNotes from './DeskNotes'
 
-const DeskNotes = React.lazy(() => import('./DeskNotes'))
 const StableShelf = React.memo(Bookshelf)
 
 const Collections = React.memo(function Collections({ folders, counts, actions, one, many, label }) {
@@ -668,19 +668,17 @@ export default function Desk() {
         </Modal>
       )}
       {notes && searchable && !pending && (
-        <React.Suspense fallback={null}>
-          <DeskNotes
-            q={listed}
-            folder={f}
-            loose={!f && pref.filter === 'loose'}
-            close={() => find(false)}
-            enter={(book, jump) => {
-              set({ offset: scroll.current.scrollTop, shelfAnchor: null })
-              find(false)
-              open(book, jump)
-            }}
-          />
-        </React.Suspense>
+        <DeskNotes
+          q={listed}
+          folder={f}
+          loose={!f && pref.filter === 'loose'}
+          close={() => find(false)}
+          enter={(book, jump) => {
+            set({ offset: scroll.current.scrollTop, shelfAnchor: null })
+            find(false)
+            open(book, jump)
+          }}
+        />
       )}
       {recap && (
         <Revisit

@@ -62,11 +62,11 @@ function manager(store, notify) {
     },
   }
 }
-if (parentPort && workerData?.options && workerData?.stop) {
+async function run() {
   const { root, options, stop } = workerData
   let reported = 0
   try {
-    const receipt = copy.snapshot(root, options, {
+    const receipt = await copy.snapshotAsync(root, options, {
       check() {
         if (Atomics.load(stop, 0)) throw Error(stopped)
       },
@@ -83,4 +83,5 @@ if (parentPort && workerData?.options && workerData?.stop) {
     parentPort.postMessage({ error: e.message })
   }
 }
+if (parentPort && workerData?.options && workerData?.stop) run()
 module.exports = { manager }

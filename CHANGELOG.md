@@ -1,3 +1,21 @@
+# PaperViz V0.5
+
+2027-01-01 · 构建标识 0.5.0
+
+- 可为翻译和问答分别选择模型和推理档位。首次设置和模型设置支持保存多个常用问答模型，可在会话中切换。
+- 自备 API 和本机服务支持 OpenAI 与 Anthropic Messages 两种格式。服务切换、取消和回复归属按会话隔离。
+- 全文翻译按服务安排并行请求，优先处理当前页，并复用同一任务中经过校验的相同整批回复。可先读已有译文。纯测量值批次保留原样。
+- 进度按已保存译文对应的原文字符数计算，原样保留的段落单列。修复公式较多时刚开始就显示大半完成的问题。
+- 改进双语 PDF 和便笺导出、索引、扫描识字及书库恢复。恢复到独立书库会在切换之前校验原件和数据库。
+
+2027-01-01 · Build 0.5.0
+
+- Choose translation and chat models and reasoning levels separately. Save chat shortcuts at setup or in Settings, then switch within a conversation.
+- Use OpenAI or Anthropic Messages for custom and local endpoints. Switching connections and cancelling requests respect conversation boundaries.
+- Full-paper translation schedules requests by service and prioritizes the current page. It reuses verified, identical batches within one job and keeps standalone measurement batches intact. Completed passages can be read early.
+- Translation progress now reflects the source length of saved translations. Equations and other unchanged passages appear separately, avoiding an initial jump on formula-heavy pages.
+- Improved bilingual and note PDF exports, indexing, OCR and library recovery. Restoring into a separate library verifies the originals and database before switching.
+
 # PaperViz V0.0
 
 [中文指南](docs/GUIDE.zh-CN.md) · [English guide](docs/GUIDE.md)

@@ -18,6 +18,7 @@ async function createWorker(local, onError) {
     workerBlobURL: false,
     corePath: local('ocr/' + recognizerCore()),
     langPath: local('ocr'),
+    gzip: false,
     cacheMethod: 'none',
     errorHandler: onError,
   })
@@ -25,7 +26,7 @@ async function createWorker(local, onError) {
 
 // Preserve the existing binary edge treatment only for high-contrast paper.
 // Photographs and shaded pages go to the recognizer unchanged.
-function preparePixels(canvas) {
+function preparePixels(canvas, portable) {
   const ctx = canvas.getContext('2d')
   const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height)
   const rgba = pixels.data
@@ -36,13 +37,31 @@ function preparePixels(canvas) {
     if (rgba[i + 1] < 110) ink++
   }
   if (bright > (rgba.length / 64) * 0.81 && ink > (rgba.length / 64) * 0.014) {
+    // Leptonica accepts binary PGM. Send the exact thresholded bytes
+    // without writing the canvas back, encoding a PNG and decoding it
+    // again in the worker. PGM cannot carry alpha, so check every pixel.
+    if (portable) {
+      const header = new TextEncoder().encode('P5\n' + canvas.width + ' ' + canvas.height + '\n255\n')
+      const bytes = new Uint8Array(header.length + rgba.length / 4)
+      bytes.set(header)
+      let j = header.length
+      for (let i = 0; i < rgba.length && rgba[i + 3] === 255; i += 4)
+        bytes[j++] = rgba[i + 1] < 190 ? 0 : 255
+      if (j === bytes.length) return bytes
+    }
     for (let i = 0; i < rgba.length; i += 4)
       rgba[i] = rgba[i + 1] = rgba[i + 2] = rgba[i + 1] < 190 ? 0 : 255
     ctx.putImageData(pixels, 0, 0)
   }
 }
 
-export function createRecognizer({ local, renderImage, freeCanvas, load = createWorker }) {
+export function createRecognizer({
+  local,
+  renderImage,
+  freeCanvas,
+  load = createWorker,
+  portable = load === createWorker,
+}) {
   const active = new Set()
   let idle
   function discardIdle() {
@@ -61,6 +80,7 @@ export function createRecognizer({ local, renderImage, freeCanvas, load = create
     let cancelled = false,
       reusable = false,
       cancel,
+      portableImage,
       canvas
     const interrupt = new Promise((_, reject) => {
       cancel = reject
@@ -93,12 +113,12 @@ export function createRecognizer({ local, renderImage, freeCanvas, load = create
       const surface = await renderImage(pdf, num, scale)
       if (cancelled) return freeCanvas(surface)
       canvas = surface
-      preparePixels(canvas)
+      portableImage = preparePixels(canvas, portable)
     }
     async function run() {
       await Promise.all([acquire(), render()])
       if (cancelled) return
-      const { data } = await handle.worker.recognize(canvas)
+      const { data } = await handle.worker.recognize(portableImage || canvas)
       if (cancelled) return
       return { text: data.text, confidence: data.confidence }
     }

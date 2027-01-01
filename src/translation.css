@@ -397,7 +397,7 @@
 }
 
 /* BilingualPanel's 128 px orbit. The percentage represents acknowledged
-   passages, never elapsed time. The inner ring turns in the other direction. */
+   source text, never elapsed time. The inner ring turns in the other direction. */
 .pv-translation-wait {
   --wait-display: 'Noto Serif SC Variable', 'Newsreader Variable', serif;
   flex: 1;
@@ -461,6 +461,49 @@
 .pv-translation-wait .pv-destination,
 .pv-wait-tip {
   margin-top: 16px;
+}
+.pv-progress-detail > span {
+  display: block;
+  min-height: 16px;
+  margin-top: 4px;
+}
+.pv-translation-wait .pv-preview-link {
+  min-height: 28px;
+  margin: -6px 0;
+  padding: 0 7px;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pv-preview > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.pv-preview small,
+.pv-preview .source {
+  color: var(--muted);
+}
+.pv-preview .scroll {
+  height: min(50vh, 480px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-block: 1px solid var(--border);
+  user-select: text;
+}
+.pv-preview article {
+  padding: 14px 6px;
+  overflow-wrap: anywhere;
+}
+.pv-preview article + article {
+  border-top: 1px solid var(--border);
+}
+.pv-preview article div {
+  margin-top: 5px;
+  white-space: pre-wrap;
+  font: 400 1rem/1.65 var(--serif);
 }
 .pv-wait-message,
 .pv-wait-text {

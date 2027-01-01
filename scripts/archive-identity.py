@@ -15,7 +15,7 @@ SITE_FILES = re.compile(
     r"|PaperViz-feedback-(?:zh|en)\.txt|PaperViz-Guide-(?:zh|en)\.pdf|share-(?:zh|en)\.png"
     r"|screens/(?:zh|en)-(?:welcome|space|agent|chat|note|desk|translate|vision)(?:\.png|(?:-720)?\.webp)"
     r"|fonts/(?:newsreader|inter|noto-(?:sans|serif)-sc|wenkai|locale)\.(?:woff2|txt)"
-    r"|downloads/PaperViz-(?:V0\.0|\d+\.\d+\.\d+)-(?:mac-arm64\.dmg|win-x64\.exe)"
+    r"|downloads/PaperViz-(?:V0\.[05]|\d+\.\d+\.\d+)-(?:mac-arm64\.dmg|win-x64\.exe)"
 )
 SOURCE_ROOT = "PaperViz-Community/"
 PRIVATE = {"tmp", "node_modules", ".private", ".git", "dist", "__pycache__"}

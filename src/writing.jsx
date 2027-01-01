@@ -1,3 +1,4 @@
+import { usePrintIntent } from './print-intent'
 import { sliceText } from '../desktop/slice-text.cjs'
 import React, { useEffect, useState, useRef, useLayoutEffect } from 'react'
 import {
@@ -91,6 +92,7 @@ export function Notes({ initial, partial }) {
     [preview, V] = useState(),
     [revisions, R] = useState([]),
     [rev, H] = useState(false)
+  const printIntent = usePrintIntent('note', panel === 'note' && !more && !library)
   const editor = useRef(),
     file = useRef(),
     last = useRef(),
@@ -237,6 +239,12 @@ export function Notes({ initial, partial }) {
     input()
   }
   const body = () => td.turndown(clean(editor.current.innerHTML))
+  useEffect(() => {
+    if (!more || panel !== 'note' || library) return
+    return () => {
+      call('print.discard', { kind: 'note' }).catch(() => {})
+    }
+  }, [more, panel, library])
   async function exportNote(pdf) {
     const source = url(note.owner, { page: sourcePage, text: '' }),
       stem = ownerName + ' - ' + name
@@ -327,9 +335,13 @@ export function Notes({ initial, partial }) {
             {mirrorState || 'Obsidian'}
           </Btn>
           <Btn
+            {...printIntent}
             icon={MoreHorizontal}
             active={more}
-            onClick={() => E(!more)}
+            onClick={() => {
+              if (!more) call('print.prepare', { kind: 'note' }).catch(() => {})
+              E(!more)
+            }}
             label={t('导出与历史', 'Export and history')}
           />
         </div>

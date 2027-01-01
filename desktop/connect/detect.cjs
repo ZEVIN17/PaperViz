@@ -27,6 +27,10 @@ const win = process.platform === 'win32'
 function findAgent(name) {
   if (name === 'codex') return findCodex()
   if (!['claude', 'dsh', 'opencode', 'ollama'].includes(name)) return null
+  return locate(name, directories())
+}
+function directories() {
+  const cwd = process.cwd()
   const user = os.homedir()
   const search = [
     ...(win
@@ -43,21 +47,39 @@ function findAgent(name) {
         ]),
     ...(process.env.PATH || '').split(path.delimiter),
   ]
+  const prefixes = []
   for (const dir of new Set(search)) {
-    if (!dir || !path.isAbsolute(dir) || path.resolve(dir) === process.cwd()) continue
-    const candidates = [name + (win ? '.exe' : '')]
-    for (const rel of candidates) {
-      const file = path.join(dir, rel)
-      try {
-        fs.accessSync(file, fs.constants.X_OK)
-        if (fs.statSync(file).isFile()) return file
-      } catch {}
-    }
+    if (!dir || !path.isAbsolute(dir)) continue
+    const absolute = path.resolve(dir)
+    if (absolute === cwd || !fs.existsSync(dir)) continue
+    // Compute the prefix once per probe. Keep drive-relative Windows
+    // roots in the same form as path.join(dir, executable).
+    prefixes.push(win ? path.join(dir, path.sep) : absolute === '/' ? '/' : absolute + '/')
+  }
+  return prefixes
+}
+
+function locate(name, dirs) {
+  const relative = name + (win ? '.exe' : '')
+  for (const prefix of dirs) {
+    const file = prefix + relative
+    try {
+      // A missing file is the usual result, even with a working installation.
+      if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) continue
+      fs.accessSync(file, fs.constants.X_OK)
+      return file
+    } catch {}
   }
   return null
 }
 function detect() {
-  return Object.fromEntries([...native, 'ollama'].map((name) => [name, Boolean(findAgent(name))]))
+  // Share directories only within this probe. PATH and installed tools can
+  // change between two visits to Settings.
+  const dirs = directories()
+  const result = {}
+  for (const name of [...native, 'ollama'])
+    result[name] = Boolean(name === 'codex' ? findCodex() : locate(name, dirs))
+  return result
 }
 function agentEnv() {
   return Object.fromEntries(

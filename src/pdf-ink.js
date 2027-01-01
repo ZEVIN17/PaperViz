@@ -255,6 +255,20 @@ async function renderPlate(source, num, layout) {
   return copy.save()
 }
 
+// The caller can mutate both masks while a plate is being generated.
+// Compare with the private snapshot, including every selected table cell.
+function sameMembers(a, b) {
+  if (a.size !== b?.size) return false
+  for (const key of a) if (!b.has(key)) return false
+  return true
+}
+function samePartial(a, b) {
+  if ((a?.size || 0) !== b.size) return false
+  if (!b.size) return true
+  for (const key of a.keys()) if (!sameMembers(a.get(key), b.get(key))) return false
+  return true
+}
+
 export async function plate(pdf, num, layout) {
   let state = sources.get(pdf)
   if (!state) {
@@ -274,18 +288,19 @@ export async function plate(pdf, num, layout) {
   // for the same operator and table cell mask. PDF.js transfers buffers
   // to its worker, so always hand out a fresh, transferable copy.
   const { pages } = state
-  const hidden = [...layout.hidden]
-  const partial = [...(layout.partial || [])].map(([k, v]) => [k, [...v]])
-  const mask = JSON.stringify([hidden, partial])
   let entry = pages.get(num)
   pages.delete(num)
-  if (!entry || entry.geometry !== layout.geometry || entry.mask !== mask) {
-    const pending = renderPlate(state.source, num, {
-      geometry: layout.geometry,
-      hidden: new Set(hidden),
-      partial: new Map(partial),
-    })
-    entry = { geometry: layout.geometry, mask, pending }
+  if (
+    !entry ||
+    entry.geometry !== layout.geometry ||
+    !sameMembers(layout.hidden, entry.hidden) ||
+    !samePartial(layout.partial, entry.partial)
+  ) {
+    const hidden = new Set(layout.hidden)
+    const partial = new Map()
+    for (const [k, v] of layout.partial || []) partial.set(k, new Set(v))
+    const plan = { geometry: layout.geometry, hidden, partial }
+    entry = { ...plan, pending: renderPlate(state.source, num, plan) }
   }
   // Keep no more than four nearby pages of at most 4 MiB each.
   if (pages.size >= 4) pages.delete(pages.keys().next().value)

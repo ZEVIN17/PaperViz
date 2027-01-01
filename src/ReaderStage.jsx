@@ -1,12 +1,12 @@
 import React, { useCallback, useLayoutEffect, useState } from 'react'
 import { Btn, useApp } from './ui'
-import Reader from './Reader'
-import './reader-stage.css'
+
+export const loadReader = () => import('./Reader')
 
 // A PDF.js document can be ready several frames before its first canvas and
 // selectable text. Keep the actual desk under the reader until that layout
 // commit. Never snapshot a user's screen or leave another reader mounted.
-export default function ReaderStage({ paper, children }) {
+export default function ReaderStage({ paper, Reader, children }) {
   const { home, t } = useApp()
   const [displayed, show] = useState(false)
   const [slow, notice] = useState(false)

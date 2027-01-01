@@ -111,19 +111,23 @@ async function addNotes(output, notes, print, font) {
     const wide = value.replace(/[ -~]/g, '').length
     return Math.ceil(((wide + (value.length - wide) * 0.55) * size) / 490)
   }
-  async function attach(parts) {
+  async function renderParts(parts) {
     const grouped = parts.length > 1
     const html = grouped
       ? // Chromium applies the 8px body inset only on the first sheet.
         '<style>body{margin:8px}section+section{break-before:page;padding-top:8px}</style>' +
         parts.map((part) => '<section>' + part.html + '</section>').join('')
       : parts[0].html
-    const attachment = await PDFDocument.load(await print(style + html))
+    return PDFDocument.load(await print(style + html))
+  }
+  async function append(parts, attachment) {
+    const grouped = parts.length > 1
     // Every section has a nonempty running header and a forced page break.
     // If even one spans two sheets the page-to-source association is no
     // longer inferable. Discard the group and print each source separately.
     if (grouped && attachment.getPageCount() !== parts.length) {
-      for (const part of parts) await attach([part])
+      for (let i = 0; i < parts.length; i += 2)
+        await attach(parts.slice(i, i + 2).map((part) => [part]))
       return
     }
     mapPrintedHan(attachment)
@@ -137,6 +141,26 @@ async function addNotes(output, notes, print, font) {
       p.drawText('Return to p. ' + num, { font, size: 9, x: 46, y: 21, color: rgb(0.53, 0.29, 0.15) })
       outlineLink(p, 40, 14, 110, 18, host, 'Return to page ' + num)
     }
+  }
+  // Separate print views can finish out of order. Only the writer mutates
+  // the PDF, and it still attaches pages and links in strict source order.
+  // Wait for both views to be disposed even if one print fails or is cancelled.
+  async function attach(jobs) {
+    const results = await Promise.allSettled(jobs.map(renderParts))
+    const failure = results.find((r) => r.status === 'rejected')
+    if (failure) throw failure.reason
+    for (const [i, parts] of jobs.entries()) await append(parts, results[i].value)
+  }
+  const pending = []
+  async function enqueue(parts) {
+    // A single exceptionally long section may span many printed sheets.
+    if (parts.length === 1 && parts[0].html.length > 32000) {
+      if (pending.length) await attach(pending.splice(0))
+      await attach([parts])
+      return
+    }
+    pending.push(parts)
+    if (pending.length === 2) await attach(pending.splice(0))
   }
   for (const [num, items] of notes) {
     if (!items.length) continue
@@ -158,12 +182,13 @@ async function addNotes(output, notes, print, font) {
           '</p></div>'
       }
       const separate = html.length > 2200 || height > 720
-      if (queue.length && (queue.length >= 12 || separate)) await attach(queue.splice(0))
-      if (separate) await attach([{ num, html }])
+      if (queue.length && (queue.length >= 12 || separate)) await enqueue(queue.splice(0))
+      if (separate) await enqueue([{ num, html }])
       else queue.push({ num, html })
     }
   }
-  if (queue.length) await attach(queue)
+  if (queue.length) await enqueue(queue)
+  if (pending.length) await attach(pending)
   for (const [num, destination] of first) {
     const host = output.getPage(num - 1)
     const text = 'p. ' + num + '   /   Notes +' + notes.get(num).length,
@@ -222,23 +247,51 @@ export async function mappedEdition(source, records, pdf, print, report, options
   let queue = [],
     previous,
     chars = 0
-  async function flush() {
+  // Start each print as soon as its batch is known. While the first view
+  // prints, prepare the next pages. Only this writer embeds returned sheets.
+  const waiting = []
+  let failure
+  async function finish(count = waiting.length) {
+    const pair = waiting.splice(0, count)
+    const results = await Promise.all(pair.map((item) => item.printed))
+    if (failure) throw failure
+    for (const [i, item] of pair.entries()) {
+      checkExport(options)
+      await item.append(results[i])
+    }
+  }
+  async function flush(last = false) {
     if (!queue.length) return
     await checkpoint()
+    // Prepare at most one batch while two earlier views are printing.
+    // Join the oldest first so a free slot can start the next print
+    // without reordering pages or reusing an unresolved prior plate.
+    if (waiting.length === 2) await finish(1)
+    // A single oversized sheet can exceed the normal batch budget.
+    if (chars > 1100000) {
+      if (waiting.length) await finish()
+      last = true
+    }
     const [{ width, height }] = queue
     // Only the transparent typeset layer may repeat. Its exact markup
     // contains every character, position, font, style and transform. Keep
     // just one prior print batch and never share plates across documents.
-    const sameSize = previous?.width === width && previous.height === height
+    const prior = previous?.width === width && previous.height === height ? previous.plates : null
     const plates = new Map()
     const fresh = []
     for (const { html } of queue) {
       if (!html || plates.has(html)) continue
-      const cached = sameSize && previous.plates.get(html)
-      plates.set(html, cached)
-      if (!cached) fresh.push(html)
+      // A matching page can still be in flight. Resolve its label only
+      // when appending, after the preceding batch has been embedded.
+      plates.set(html, null)
+      if (!prior?.has(html)) fresh.push(html)
     }
-    if (fresh.length) {
+    const batch = queue
+    previous = { width, height, plates }
+    queue = []
+    chars = 0
+    async function render() {
+      if (!fresh.length) return []
       const content =
         sheetStyle(width, height) + fresh.map((html) => '<section>' + html + '</section>').join('')
       const ink = await PDFDocument.load(await print(content), { updateMetadata: false })
@@ -251,97 +304,112 @@ export async function mappedEdition(source, records, pdf, print, report, options
       )
         throw Error('Printed geometry differs / 打印布局有偏差')
       for (const p of ink.getPages()) if (!p.node.Contents()) p.pushOperators()
-      const labels = await output.embedPages(ink.getPages())
-      fresh.forEach((html, i) => plates.set(html, labels[i]))
+      return ink.getPages()
     }
-    previous = { width, height, plates }
-    stats.printed += fresh.length
-    stats.reused += queue.filter((p) => p.html).length - fresh.length
-    for (const part of queue) {
-      const page = output.addPage([width * 2 + 1, height])
-      page.drawPage(part.original)
-      page.drawPage(part.art, { x: width + 1 })
-      if (part.unreadable) {
-        page.drawText('p. ' + (part.index + 1) + '  /  No text layer - untranslated', {
-          font,
-          size: Math.min(9, (width - 14) / 22),
-          x: width + 8,
-          y: 5,
-          color: rgb(0.53, 0.29, 0.15),
+    async function append(sheets) {
+      const labels = sheets.length ? await output.embedPages(sheets) : []
+      fresh.forEach((html, i) => plates.set(html, labels[i]))
+      for (const [html, label] of plates) if (!label) plates.set(html, prior.get(html))
+      stats.printed += fresh.length
+      stats.reused += batch.filter((p) => p.html).length - fresh.length
+      for (const part of batch) {
+        const page = output.addPage([width * 2 + 1, height])
+        page.drawPage(part.original)
+        page.drawPage(part.art, { x: width + 1 })
+        if (part.unreadable) {
+          page.drawText('p. ' + (part.index + 1) + '  /  No text layer - untranslated', {
+            font,
+            size: Math.min(9, (width - 14) / 22),
+            x: width + 8,
+            y: 5,
+            color: rgb(0.53, 0.29, 0.15),
+          })
+        }
+        if (part.html) page.drawPage(plates.get(part.html), { x: width + 1, width, height })
+        page.drawLine({
+          start: { x: width + 0.5, y: 0 },
+          end: { x: width + 0.5, y: height },
+          thickness: 0.6,
+          color: rgb(0.81, 0.77, 0.7),
         })
       }
-      if (part.html) page.drawPage(plates.get(part.html), { x: width + 1, width, height })
-      page.drawLine({
-        start: { x: width + 0.5, y: 0 },
-        end: { x: width + 0.5, y: height },
-        thickness: 0.6,
-        color: rgb(0.81, 0.77, 0.7),
-      })
     }
-    queue = []
-    chars = 0
+    if (failure) throw failure
+    // Observe failure immediately, including during the next geometry read.
+    const printed = render().catch((error) => {
+      failure ??= error || Error('Print failed')
+    })
+    waiting.push({ printed, append })
+    if (last || !fresh.length) await finish()
   }
-  for (const [index, page] of pages.entries()) {
-    await checkpoint()
-    const record = records[index]
-    // Copy one page per checkpoint so large exports remain cancellable.
-    const original = await output.embedPage(paintPage(page))
-    const [width, height] = shape(page)
-    let layout,
-      art = original,
-      html = ''
-    const unreadable = !record.blocks.length
-    if (!unreadable)
-      try {
-        const geometry = await pageGeometry(await pdf.getPage(index + 1), OPS)
-        layout = typeset(record, geometry, measure)
-        if (layout.hidden.size) {
-          const copy = paintPage(page)
-          removeInk(copy, geometry, layout.hidden, layout.partial, { embedding: true })
-          art = await output.embedPage(copy)
-          html = rowMarkup(layout)
+  try {
+    for (const [index, page] of pages.entries()) {
+      await checkpoint()
+      if (failure) throw failure
+      const record = records[index]
+      // Copy one page per checkpoint so large exports remain cancellable.
+      const original = await output.embedPage(paintPage(page))
+      const [width, height] = shape(page)
+      let layout,
+        art = original,
+        html = ''
+      const unreadable = !record.blocks.length
+      if (!unreadable)
+        try {
+          const geometry = await pageGeometry(await pdf.getPage(index + 1), OPS)
+          layout = typeset(record, geometry, measure)
+          if (layout.hidden.size) {
+            const copy = paintPage(page)
+            removeInk(copy, geometry, layout.hidden, layout.partial, { embedding: true })
+            art = await output.embedPage(copy)
+            html = rowMarkup(layout)
+          }
+        } catch {
+          layout = null
         }
-      } catch {
-        layout = null
+      if (!layout) {
+        stats.sourceOnly++
+        art = original
+        html = ''
+        const unplaced = record.blocks
+          .map((block, index) => ({ block, index, value: record.translations[index] }))
+          .filter((x) => !equivalent(x.value, x.block.text))
+        notes.set(index + 1, unplaced)
+        stats.unchanged += record.blocks.length - unplaced.length
+      } else {
+        notes.set(index + 1, layout.notes)
+        stats.placed += layout.items.filter((x) => x.kind === 'placed').length
+        stats.unchanged += layout.items.filter((x) => x.kind === 'kept').length
       }
-    if (!layout) {
-      stats.sourceOnly++
-      art = original
-      html = ''
-      const unplaced = record.blocks
-        .map((block, index) => ({ block, index, value: record.translations[index] }))
-        .filter((x) => !equivalent(x.value, x.block.text))
-      notes.set(index + 1, unplaced)
-      stats.unchanged += record.blocks.length - unplaced.length
-    } else {
-      notes.set(index + 1, layout.notes)
-      stats.placed += layout.items.filter((x) => x.kind === 'placed').length
-      stats.unchanged += layout.items.filter((x) => x.kind === 'kept').length
+      stats.notes += notes.get(index + 1).length
+      const volume = encodeURIComponent(html).length
+      if (
+        queue.length &&
+        (chars + volume > 1100000 ||
+          queue.length === 18 ||
+          queue[0].width !== width ||
+          queue[0].height !== height)
+      )
+        await flush()
+      queue.push({ index, width, height, original, art, html, unreadable })
+      chars += volume
+      options.progress?.(index + 1, pages.length)
     }
-    stats.notes += notes.get(index + 1).length
-    const volume = encodeURIComponent(html).length
+    checkExport(options)
+    // A scan may have no safe PDF text operators at all. An explicit OCR
+    // annotation export retains all original pages and links to the notes.
     if (
-      queue.length &&
-      (chars + volume > 1100000 ||
-        queue.length === 18 ||
-        queue[0].width !== width ||
-        queue[0].height !== height)
+      stats.placed === 0 &&
+      stats.notes > 0 &&
+      !(options.allowNoteEdition && records.some((record) => record.ocrActive))
     )
-      await flush()
-    queue.push({ index, width, height, original, art, html, unreadable })
-    chars += volume
-    options.progress?.(index + 1, pages.length)
+      return null
+    await flush(true)
+  } finally {
+    // Native printing cannot be interrupted. Cancellation and layout errors
+    // must still wait for any in-flight view to be released.
+    if (waiting.length) await Promise.all(waiting.map((item) => item.printed))
   }
-  checkExport(options)
-  // A scan may have no safe PDF text operators at all. An explicit OCR
-  // annotation export retains all original pages and links to the notes.
-  if (
-    stats.placed === 0 &&
-    stats.notes > 0 &&
-    !(options.allowNoteEdition && records.some((record) => record.ocrActive))
-  )
-    return null
-  await flush()
   await addNotes(output, notes, print, font)
   await checkpoint()
   output.setTitle(
@@ -350,7 +418,9 @@ export async function mappedEdition(source, records, pdf, print, report, options
       : 'PaperViz · 双语对照 / Parallel reading',
   )
   output.setCreator('PaperViz')
-  const result = await output.save()
+  // Keep serializer yield points on long papers. The default of 50
+  // objects suspends the writer several times per print batch.
+  const result = await output.save({ objectsPerTick: 160 })
   checkExport(options)
   report(stats.notes || stats.sourceOnly ? 'annotated' : 'aligned', stats)
   return result

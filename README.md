@@ -19,7 +19,7 @@
     <source media="(prefers-color-scheme: dark)" srcset="media/press/brand-site-dark.png">
     <img alt="Visit the PaperViz website for a tour and downloads" width="234" src="media/press/brand-site.png">
   </picture></a><br>
-  <a href="https://github.com/ZEVIN17/PaperViz/releases/download/v0.0.0/PaperViz-V0.0-mac-arm64.dmg">Mac (Apple silicon)</a> · <a href="https://github.com/ZEVIN17/PaperViz/releases/download/v0.0.0/PaperViz-V0.0-win-x64.exe">Windows x64</a> · <a href="docs/GUIDE.md">Guide</a>
+  <a href="https://github.com/ZEVIN17/PaperViz/releases/download/v0.5.0/PaperViz-V0.5-mac-arm64.dmg">Mac (Apple silicon)</a> · <a href="https://github.com/ZEVIN17/PaperViz/releases/download/v0.5.0/PaperViz-V0.5-win-x64.exe">Windows x64</a> · <a href="docs/GUIDE.md">Guide</a>
 </p>
 
 <p align="center">
@@ -29,6 +29,8 @@
 <p align="center">
   <a href="#get-started">Get started</a> · <a href="#reading-tools">Reading tools</a> · <a href="#compare-papers">Compare papers</a> · <a href="#integrations">Integrations</a> · <a href="#installation-and-data">Installation</a>
 </p>
+
+**[New in V0.5](https://github.com/ZEVIN17/PaperViz/releases/tag/v0.5.0)** · Start reading translated passages while the rest of the paper is in progress. Choose separate models for translation and chat, and switch between saved models in a conversation.
 
 ## Get started
 
@@ -82,7 +84,7 @@ Select *bidirectional* on page 8 and choose **Translate**. The English–Chinese
   <a href="evidence/vzero/showcase/en-translate.png"><img width="650" src="media/press/tour-en-word.webp" alt="The paper highlights “bidirectional” on the left. The offline dictionary shows its pronunciation and Chinese meaning, 双向, on the right."></a>
 </p>
 
-Connect a translation service to try a paragraph or translate the whole paper. Keep reading while it works, then compare pages side by side or [export a bilingual PDF](docs/TRANSLATION.md).
+Try a paragraph or translate the full paper. PaperViz prioritizes the page you are reading and runs batches in parallel when your provider supports it. Progress tracks the length of source text with saved translations. Unchanged passages such as equations are listed separately. Choose **Read saved text** to start early, then [export a bilingual PDF](docs/TRANSLATION.md).
 
 <details>
 <summary>See how the figures, captions and tables line up</summary>
@@ -164,7 +166,7 @@ Automatic sync covers the whole library, including archived notes. For a single 
 
 ### Codex, Claude Code and local models
 
-Connect a client you already use, a local model or a compatible API. You could translate with a local model and ask Codex about a table. [Choose a provider for each task](docs/connect/README.md#pick-a-service).
+Use Codex, Claude Code, a local model or a custom endpoint with OpenAI or Anthropic Messages format. During setup or in Settings, [choose a translation model and a chat model](docs/connect/README.md#pick-a-service), even on the same service. Save several chat models and switch in the conversation to inspect a figure or discuss a result.
 
 <p align="center">
   <a href="evidence/vzero/showcase/en-agent.png"><img width="620" src="media/press/tour-en-agent.webp" alt="The assistant picker lists Codex, Claude Code, local models and API options. Codex is detected and awaits permission."></a>
@@ -172,7 +174,7 @@ Connect a client you already use, a local model or a compatible API. You could t
 
 ## Installation and data
 
-| [PaperViz V0.0](https://github.com/ZEVIN17/PaperViz/releases/tag/v0.0.0) | Installation | Signing status |
+| [PaperViz V0.5](https://github.com/ZEVIN17/PaperViz/releases/tag/v0.5.0) | Installation | Signing status |
 | --- | --- | --- |
 | Mac (Apple silicon) | Open the DMG and drag PaperViz to Applications | Ad hoc signature, no Apple notarization |
 | Windows x64 | Run the EXE and follow the prompts | Unsigned |

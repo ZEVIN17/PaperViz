@@ -33,6 +33,6 @@ Offline English–Chinese dictionary / 离线英中词典
 
 Adapted from Daniel Gregorini and koreader-dicts contributors, Chinese Open Wordnet, English and Chinese Wiktionary, CMUdict and PaperViz research terms. CC BY-SA 4.0 with the respective upstream notices and licenses. See [credits and changes / 来源、修改与许可](desktop/lexicon-data/NOTICE.txt).
 
-OCR redistribution includes the compressed eng and chi_sim traineddata from @tesseract.js-data (4.0.0_best_int). The package declarations above describe the npm wrappers. Only the data files are copied. See [upstream language data](https://github.com/tesseract-ocr/tessdata_best) and the accompanying Apache 2.0 license. LXGW WenKai glyphs are OFL-1.1. The webfont packaging is MIT. The PDF.js CMaps, WASM, ICC profiles and fallback fonts retain their own notices in their respective resource folders.
+OCR redistribution includes the unpacked eng and chi_sim traineddata from @tesseract.js-data (4.0.0_best_int). The package declarations above describe the npm wrappers. Only the data files are copied. See [upstream language data](https://github.com/tesseract-ocr/tessdata_best) and the accompanying Apache 2.0 license. LXGW WenKai glyphs are OFL-1.1. The webfont packaging is MIT. The PDF.js CMaps, WASM, ICC profiles and fallback fonts retain their own notices in their respective resource folders.
 
 Sample paper and data are original, dedicated to the public domain under CC0-1.0. Fonts are distributed under the accompanying OFL licenses. No PyMuPDF, BabelDOC, or pdf2zh binaries or model weights are bundled.

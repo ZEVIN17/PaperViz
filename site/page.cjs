@@ -38,7 +38,7 @@ function render({
     '开源的本地 PDF 阅读器。对照译文、查看图表，把不同论文的引文放进同一份便笺。离线查词和标注，可选接入问答模型、Zotero 和 Obsidian。',
     'An open-source PDF reader for Mac and Windows. Read translations side by side, inspect figures and connect notes to their sources. Works offline, with optional AI, Zotero and Obsidian.',
   )
-  const edition = version === '0.0.0' ? 'V0.0' : 'v' + version
+  const edition = require('../desktop/version-label.cjs')(version, 'v')
   const here = t('index.html', 'en.html')
   const other = t('en.html', 'index.html')
   const locale = `<a class="locale" lang="${t('en', 'zh-CN')}" href="${other}">${t('English', '简体中文')}</a>`
@@ -134,7 +134,7 @@ ${frames(highlights, true)}
 <div class="kicker"><span></span>${t('快速上手', 'Getting started')}</div>
 <h2 id="setup-title">${t('从你常用的工具开始。', 'Start with the tools you know.')}</h2>
 <p>${t('选好集合和笔记库，确认后由 PaperViz 自动配置。从 Zotero 导入论文，把便笺和引文同步到 Obsidian。', 'Import papers from a Zotero collection and sync notes and quotes to Obsidian. Confirm your collection and vault, and PaperViz handles the setup.')}</p>
-<p>${t('电脑上已有 Codex 或 Claude Code？PaperViz 会自动识别，授权后就能翻译和提问。也可以跳过设置，直接读。', 'PaperViz detects agents like Codex and Claude Code on your computer. Allow a connection to translate and ask questions, or skip setup and start reading.')}</p>
+<p>${t('连接 Codex、Claude Code 或自己的模型服务。翻译和问答可以分开选模型，提问时还能切换常用模型。也可以跳过设置，直接读。', 'Connect Codex, Claude Code or your own service. Pick separate models for chat and translation, and switch saved models as you ask. You can also skip setup.')}</p>
 </div>
 <div class="setup-tour" data-rotation role="group" aria-label="${t('首次设置', 'First launch')}" aria-roledescription="${t('轮播', 'carousel')}">
 ${controls(setup)}

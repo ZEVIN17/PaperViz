@@ -1,5 +1,5 @@
 'use strict'
-const { createHash, randomUUID } = require('node:crypto')
+const { hash, randomUUID } = require('node:crypto')
 const { native } = require('./detect.cjs')
 const providers = [...native, 'api', 'local']
 const changed =
@@ -136,7 +136,7 @@ function binding(cfg, provider, cwd) {
   // Preserve all pre-protocol bindings for OpenAI-compatible endpoints.
   if (!native.includes(provider) && protocol(cfg[provider]) !== 'openai')
     parts.push(protocol(cfg[provider]))
-  return createHash('sha256').update(JSON.stringify(parts)).digest('hex')
+  return hash('sha256', JSON.stringify(parts))
 }
 function restoreBindings(saved) {
   return Object.fromEntries(

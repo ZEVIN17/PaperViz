@@ -73,8 +73,8 @@ function reading(t) {
       page: 8,
       title: t('先读懂一个词。', 'Start with one word.'),
       body: t(
-        '选中 bidirectional，本机词典给出「双向的」。想看整段语境，连接翻译模型，就能对照原文和译文。',
-        'Select “bidirectional” for an offline English–Chinese definition. Connect a translation model to read longer passages alongside the original.',
+        '选中 bidirectional，本机词典给出「双向的」。翻译全文时优先处理当前页，点「先读译文」就能边译边读。',
+        'Look up “bidirectional” offline. Full translation prioritizes your page. Choose “Read saved text” to read while other pages finish.',
       ),
       question: t(
         '“双向”指的是预训练时能同时看到左右两边的词，还是微调时才加上的能力？',
@@ -138,6 +138,22 @@ function reading(t) {
         '在「论文视界」打开图表，点页码核对完整原页。裁切不全时，可在原页手动框选。扫描件选不中字时，在「更多阅读工具」中点「识别本页文字」。请对照原件复核公式、小数点和单位。',
         'Open Figures & evidence and follow a page link to check the full source. Capture a region by hand if a crop misses part of the figure. For a scan, choose More reading tools → OCR this page. Verify equations, decimals and units in the original.',
       ),
+    ],
+    [
+      t('翻译进度怎么算？', 'How does translation progress work?'),
+      t(
+        '解析时显示已读页数。翻译时按已保存译文对应的原文长度计算百分比。原样保留的数字、公式等单列。每批译文保存后，点「先读译文」就能对照原文。',
+        'First you see how many pages have been parsed. The percentage then tracks source text with saved translations. Unchanged passages such as equations appear separately. Choose “Read saved text” to compare available passages with the original.',
+      ),
+      4,
+    ],
+    [
+      t('翻译和问答可以用不同的模型吗？', 'Can I use different models for translation and chat?'),
+      t(
+        '可以。首次设置或在「设置 → 模型服务」中分别选择，也可以在同一服务下使用不同模型。支持自备 OpenAI 或 Anthropic Messages 格式的接口。常用问答模型可在对话里切换。',
+        'Yes. Pick both models during setup or in Settings, even if they use the same provider. Custom endpoints support OpenAI and Anthropic Messages formats. You can switch saved chat models in a conversation.',
+      ),
+      4,
     ],
     [
       t('全文翻译可以暂停吗？', 'Can I pause a translation?'),

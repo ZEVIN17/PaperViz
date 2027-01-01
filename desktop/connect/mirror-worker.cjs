@@ -3,6 +3,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { DatabaseSync } = require('node:sqlite')
 const { parentPort, workerData } = require('node:worker_threads')
+const { setImmediate: yieldTurn } = require('node:timers/promises')
 const { target, read, merge, hash, section, vaultRoot, conflict, invalid } = require('./vault.cjs')
 const { snapshot, render, nameOf, header, personal, isPaper } = require('./reading-note.cjs')
 const { scope, catalog, saveAsset, publish, blocked } = require('./mirror-files.cjs')
@@ -260,7 +261,9 @@ async function synchronize(papers, ack = []) {
   let written = 0,
     unchanged = 0,
     retryNeeded = false
+  let visited = 0
   for (const id of papers) {
+    if (++visited % 16 === 0) await yieldTurn()
     guard()
     const result = await handle(id)
     if (result.state === 'offline' || result.state === 'pending') retryNeeded = true

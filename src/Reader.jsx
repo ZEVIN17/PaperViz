@@ -57,6 +57,7 @@ import { EntryGate } from './EntryGate'
 import { Translation, Vision } from './panels'
 const modKey = navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl+'
 import { Reading } from './reading-context'
+import './reader-stage.css'
 export default function Reader({ paper, reveal }) {
   const { t, lang, home, labels, tools, toast, locate, pref, config } = useApp(),
     id = paper.id,
@@ -112,17 +113,26 @@ export default function Reader({ paper, reveal }) {
       throw e
     })
   }
+  function visibleFraction() {
+    const { page: n, offset, fraction } = current.current
+    const view = viewport.current,
+      slot = view?.querySelector('.page[data-page="' + n + '"]')
+    return slot?.offsetHeight && view?.clientHeight
+      ? Math.min(1, offset + view.clientHeight / slot.offsetHeight)
+      : fraction || offset
+  }
+  // The final passive save runs after React has removed the viewport.
+  // A jump made during a pane resize may still hold the old page height.
+  // Sample the settled geometry before removal, without another disk write.
+  useLayoutEffect(() => () => {
+    if (hasLoaded.current) current.current.fraction = visibleFraction()
+  }, [])
   function persist() {
     if (!hasLoaded.current) return
     const { page: n, offset } = current.current
     const pg = data.current.pages?.[n - 1],
       line = pg?.blocks.find((b) => b.bottom >= offset && b.text.length > 20)
-    const view = viewport.current,
-      slot = view?.querySelector('.page[data-page="' + n + '"]')
-    const amount =
-      slot?.offsetHeight && view?.clientHeight
-        ? Math.min(1, offset + view.clientHeight / slot.offsetHeight)
-        : current.current.fraction || offset
+    const amount = visibleFraction()
     current.current.fraction = amount
     const i = line ? pg.body.indexOf(line.text) : -1
     patch({
@@ -229,7 +239,12 @@ export default function Reader({ paper, reveal }) {
   useEffect(() => {
     if (pdf) patch({ zoom, split, panel, history })
   }, [pdf, zoom, split, panel, history])
-  const w = Math.max(250, Math.round(Math.min(930, viewWidth - 44) * zoom))
+  // Before the first ResizeObserver delivery, a wide unsplit reader already
+  // fits the maximum page even after reserving the normal 84 px for controls.
+  // Start only the destination sheet. Never publish or position by this estimate.
+  const openingWide = !!reveal && !viewWidth && !panel && workspace - 84 - 44 >= 930
+  const available = openingWide ? workspace - 84 : viewWidth
+  const w = Math.max(250, Math.round(Math.min(930, available - 44) * zoom))
   // A jump can outrun text extraction. Ask only the mounted pages for
   // geometry so an unindexed landscape page never covers the next sheet.
   const [known, setKnown] = useState(() => new Map())
@@ -253,7 +268,9 @@ export default function Reader({ paper, reveal }) {
   }, [pages, w, known])
   const [ahead, anticipate] = useState(0)
   const motion = useRef({ top: 0, ahead: 0 })
-  const span = pageWindow(offsets, page, viewHeight, history.at(-1)?.page)
+  const span = openingWide && offsets.length
+    ? [page - 1, page]
+    : pageWindow(offsets, page, viewHeight, history.at(-1)?.page)
   const [start, end] = ahead
     ? extendWindow(span, ahead, pages, offsets, w, window.devicePixelRatio)
     : span
@@ -889,7 +906,7 @@ export default function Reader({ paper, reveal }) {
                         num={num}
                         width={w}
                         estimate={r.h}
-                        reveal={num === page ? reveal : undefined}
+                        reveal={num === page && !openingWide ? reveal : undefined}
                         measured={pages[num - 1] ? undefined : measured}
                         matches={find.results?.groups?.get(num)}
                         selected={find.active?.page.num === num ? find.active : null}

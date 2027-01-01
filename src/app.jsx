@@ -8,11 +8,10 @@ import Settings from './Settings'
 import Setup from './Setup'
 import Passages from './Passages'
 import { createSearchQueue } from './search-queue'
-import ReaderStage from './ReaderStage'
-import { prepareReader } from './Pdf'
+import ReaderStage, { loadReader } from './ReaderStage'
 import { guardUnsaved, readerTarget } from './entries'
 import { handoff } from './read-document'
-import { indexBook, batchParser } from './indexer'
+import { batchParser } from './batch'
 import { reconcileTranslations } from './translation-jobs'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/newsreader'
@@ -44,6 +43,7 @@ window.addEventListener(
 function App() {
   const [lib, L] = useState(),
     [paper, P] = useState(),
+    [Reader, setReader] = useState(null),
     [modal, M] = useState(),
     [setup, showSetup] = useState(false),
     [notice, N] = useState(''),
@@ -109,6 +109,18 @@ function App() {
       if (!confirm(t('从回收站恢复？', 'Restore from Trash?'))) return
       await call('patch', { id: p.id, patch: { deleted: 0 } })
       if (!wanted()) return
+    }
+    // Keep the desk or current paper mounted during a cold module load.
+    // Attach the new reader and its navigation ticket in the same commit.
+    if (!Reader) {
+      try {
+        const module = await loadReader()
+        if (!wanted()) return
+        setReader(() => module.default)
+      } catch (error) {
+        if (wanted()) toast(error)
+        return
+      }
     }
     M(null)
     showSetup(false)
@@ -203,6 +215,7 @@ function App() {
           results.push(book)
           if (!parser) original = bytes
           if (parser && active()) {
+            const { indexBook } = await import('./indexer')
             const missing = await indexBook(book, active, parsed.value)
             if (missing.length) errors.push(book.title + ' · p. ' + missing.join(', '))
           }
@@ -293,11 +306,12 @@ function App() {
         )
     })
     call('connect.status').then(C)
-    // Prepare only the bundled parser in spare time. No file is touched.
+    // Load the reader and warm its bundled parser without reading a paper.
     const warm = requestIdleCallback(
-      () => {
+      async () => {
         try {
-          prepareReader()
+          const [pdf] = await Promise.all([import('./Pdf'), loadReader()])
+          pdf.prepareReader()
         } catch {
           /* The next real open will retry. */
         }
@@ -469,7 +483,7 @@ function App() {
           }}
         />
         <div style={{ display: 'contents' }} inert={setup || undefined} aria-hidden={setup || undefined}>
-          <ReaderStage paper={paper}>
+          <ReaderStage paper={paper} Reader={Reader}>
             <Desk />
           </ReaderStage>
         </div>

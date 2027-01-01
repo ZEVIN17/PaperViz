@@ -152,6 +152,7 @@ export function Vision() {
   const preview = useMemo(
     () =>
       createPreviewLoader({
+        backtrack: true,
         render: (num, signal) => renderImage(pdf, num, 2, undefined, signal),
         geometry: (num) => readingGeometry(pdf, num),
       }),

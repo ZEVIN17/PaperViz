@@ -1,6 +1,6 @@
 import React, { memo, useEffect, useState } from 'react'
 import { BookOpen, Pause, Play, RotateCw, X } from 'lucide-react'
-import { Btn, useApp } from './ui'
+import { Btn, Modal, useApp } from './ui'
 import { useReading } from './reading-context'
 
 // The original BilingualPanel's TRANSLATION_QUOTES, in reading order.
@@ -96,9 +96,72 @@ function TranslationIcon() {
   )
 }
 
+// A read-only view of acknowledged pairs. Pin the chosen page as earlier
+// replies arrive. The original reader and the translation job keep their places.
+export function TranslationPreview({ indexed, values, initial, close, complete }) {
+  const { t } = useApp()
+  const available = []
+  for (const [page, rows] of values) {
+    const blocks = indexed.get(page)
+    if (rows.some((value, i) => value && value !== blocks[i].text)) available.push(page)
+  }
+  const [selected, select] = useState(() => (available.includes(initial) ? initial : available[0]))
+  const page = available.includes(selected) ? selected : available[0]
+  const rows = values.get(page)
+  return (
+    <Modal title={t('已保存的译文', 'Saved translations')} close={close}>
+      <div className="pv-preview">
+        <div>
+          <select
+            aria-label={t('译文页码', 'Translated page')}
+            value={page}
+            onChange={(e) => select(Number(e.target.value))}
+          >
+            {available.map((n) => (
+              <option key={n} value={n}>
+                {t('第 ' + n + ' 页', 'Page ' + n)}
+              </option>
+            ))}
+          </select>
+          <small role="status">
+            {complete
+              ? t('全文翻译完成', 'Translation complete')
+              : t('仅显示已保存的段落', 'Only saved passages are shown')}
+          </small>
+        </div>
+        <div
+          className="scroll"
+          key={page}
+          tabIndex={0}
+          role="region"
+          aria-label={t('双语对照', 'Bilingual text')}
+        >
+          {indexed.get(page).map((block, i) =>
+            rows[i] ? (
+              <article key={block.key} data-key={block.key}>
+                <small>{t('第 ' + (i + 1) + ' 段', 'Passage ' + (i + 1))}</small>
+                <div className="source" dir="auto">
+                  {block.text}
+                </div>
+                {rows[i] !== block.text && (
+                  <div className="translated" dir="auto">
+                    {rows[i]}
+                  </div>
+                )}
+              </article>
+            ) : null,
+          )}
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
 export function TranslationWait({
   phase,
+  overlapping,
   count,
+  textProgress,
   total,
   indexed,
   pages,
@@ -108,6 +171,7 @@ export function TranslationWait({
   cancel,
   resume,
   passages,
+  preview,
   connected,
   destination,
   caution,
@@ -118,13 +182,14 @@ export function TranslationWait({
   const { setPanel, go } = useReading()
   const scan = phase === 'scan'
   const stopped = scan || ['paused', 'cancelled', 'failed'].includes(phase)
-  const known = indexed === pages && total > 0 && !scan
-  // Match BilingualPanel's rounding, reserving 100% for a complete record.
-  const percent =
-    known && count > 0 ? Math.min(count < total ? 99 : 100, Math.round((100 * count) / total)) : null
+  const known = indexed === pages && total > 0 && !scan && phase !== 'parsing' && phase !== 'preparing'
+  const { kept, done, total: characters } = textProgress
+  const percent = known ? Math.min(count === total && !scanPage ? 100 : 99, textProgress.percent) : null
   const heading = {
     preparing: t('正在准备', 'Preparing translation'),
-    parsing: t('正在解析论文', 'Reading the paper'),
+    parsing: overlapping
+      ? t('正在解析论文并翻译首批内容', 'Reading and translating…')
+      : t('正在解析论文', 'Reading the paper'),
     translating: t('正在进行 AI 翻译...', 'Translating with AI…'),
     typesetting: t('正在恢复版面与生成译件', 'Laying out translated pages'),
     paused: t('翻译已暂停', 'Translation paused'),
@@ -132,10 +197,17 @@ export function TranslationWait({
     failed: t('翻译未完成', 'Translation failed'),
     scan: t('还有页面需要识别', 'Some pages need OCR'),
   }[phase]
-  const detail =
-    scan || known
-      ? t('已处理 ' + count + ' / ' + total + ' 段', count + ' / ' + total + ' passages processed')
-      : t('已解析 ' + indexed + ' / ' + pages + ' 页', indexed + ' / ' + pages + ' pages parsed')
+  const retained = kept ? t('原样保留 ' + kept + ' 段', kept + ' passages unchanged') : ''
+  const fraction = done + ' / ' + characters
+  const detail = scan
+    ? t('已处理 ' + count + ' / ' + total + ' 段', count + ' / ' + total + ' passages processed')
+    : !known
+      ? t('已解析 ' + indexed + ' / ' + pages + ' 页', indexed + ' / ' + pages + ' pages parsed')
+      : characters
+        ? t('已译原文 ' + fraction + ' 字符', fraction + ' source characters translated')
+        : retained
+  const canPreview = preview && phase === 'translating' && count < total
+  const keptDetail = known && characters > 0 ? retained : ''
   return (
     <section
       className="pv-translation-wait scroll"
@@ -146,15 +218,28 @@ export function TranslationWait({
         className="pv-orbit"
         role="progressbar"
         aria-label={t('全文翻译', 'Paper translation')}
-        aria-valuetext={detail}
-        aria-valuenow={known ? count : undefined}
+        aria-valuetext={known ? [percent + '%', detail, keptDetail].filter(Boolean).join(' · ') : detail}
+        aria-valuenow={percent ?? undefined}
+        data-saved={known ? count : undefined}
+        data-passages={known ? total : undefined}
         aria-valuemin={0}
-        aria-valuemax={known ? total : undefined}
+        aria-valuemax={known ? 100 : undefined}
       >
         {percent == null ? <TranslationIcon /> : <strong>{percent}%</strong>}
       </div>
       <h2 role="status">{heading}</h2>
-      <small>{detail}</small>
+      <small className="pv-progress-detail">
+        {detail}
+        <span>
+          {keptDetail}
+          {keptDetail && canPreview ? ' · ' : null}
+          {canPreview && (
+            <button className="pv-preview-link" aria-haspopup="dialog" onClick={preview}>
+              {t('先读译文', 'Read saved text')}
+            </button>
+          )}
+        </span>
+      </small>
       {stopped ? (
         <div className="pv-wait-message">
           {error && (

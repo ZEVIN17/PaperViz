@@ -7,14 +7,23 @@ fs.mkdirSync('dist')
 copy('build/mark.svg', 'mark.svg')
 for (const n of ['cmaps', 'standard_fonts', 'wasm', 'iccs', 'build/pdf.worker.min.mjs'])
   copy('node_modules/pdfjs-dist/' + n, path.basename(n))
-for (const n of [
-  'tesseract.js/dist/worker.min.js',
-  'tesseract.js/dist/worker.min.js.LICENSE.txt',
-  'tesseract.js-core/tesseract-core-lstm.wasm.js',
-  'tesseract.js-core/tesseract-core-simd-lstm.wasm.js',
-  ...['chi_sim', 'eng'].map((l) => '@tesseract.js-data/' + l + '/4.0.0_best_int/' + l + '.traineddata.gz'),
-])
-  copy('node_modules/' + n, 'ocr/' + path.basename(n))
+for (const file of ['worker.min.js', 'worker.min.js.LICENSE.txt'])
+  copy('node_modules/tesseract.js/dist/' + file, 'ocr/' + file)
+// Keep the worker's entry URLs. Upstream's small loaders fetch the same WASM
+// beside the worker, avoiding a multi-megabyte Base64 decode on first use.
+for (const name of ['tesseract-core-lstm', 'tesseract-core-simd-lstm']) {
+  const core = 'node_modules/tesseract.js-core/' + name
+  copy(core + '.js', 'ocr/' + name + '.wasm.js')
+  copy(core + '.wasm', 'ocr/' + name + '.wasm')
+}
+// Decode the bundled models once instead of running JS gunzip on each new OCR worker.
+for (const lang of ['chi_sim', 'eng']) {
+  const file = lang + '.traineddata'
+  const packed = fs.readFileSync(
+    'node_modules/@tesseract.js-data/' + lang + '/4.0.0_best_int/' + file + '.gz',
+  )
+  fs.writeFileSync('dist/ocr/' + file, require('node:zlib').gunzipSync(packed))
+}
 let list = [
   '# Third-party notices / 第三方声明',
   '',
@@ -54,7 +63,7 @@ copy('desktop/lexicon-data/NOTICE.txt', 'licenses/lexicon-NOTICE.txt')
 fs.writeFileSync(
   'THIRD_PARTY.md',
   list.join('\n') +
-    '\n\nOCR redistribution includes the compressed eng and chi_sim traineddata from @tesseract.js-data (4.0.0_best_int). The package declarations above describe the npm wrappers. Only the data files are copied. See [upstream language data](https://github.com/tesseract-ocr/tessdata_best) and the accompanying Apache 2.0 license. LXGW WenKai glyphs are OFL-1.1. The webfont packaging is MIT. The PDF.js CMaps, WASM, ICC profiles and fallback fonts retain their own notices in their respective resource folders.\n\nSample paper and data are original, dedicated to the public domain under CC0-1.0. Fonts are distributed under the accompanying OFL licenses. No PyMuPDF, BabelDOC, or pdf2zh binaries or model weights are bundled.\n',
+    '\n\nOCR redistribution includes the unpacked eng and chi_sim traineddata from @tesseract.js-data (4.0.0_best_int). The package declarations above describe the npm wrappers. Only the data files are copied. See [upstream language data](https://github.com/tesseract-ocr/tessdata_best) and the accompanying Apache 2.0 license. LXGW WenKai glyphs are OFL-1.1. The webfont packaging is MIT. The PDF.js CMaps, WASM, ICC profiles and fallback fonts retain their own notices in their respective resource folders.\n\nSample paper and data are original, dedicated to the public domain under CC0-1.0. Fonts are distributed under the accompanying OFL licenses. No PyMuPDF, BabelDOC, or pdf2zh binaries or model weights are bundled.\n',
 )
 copy('build/oss', 'licenses')
 copy('node_modules/pdf-oxide-wasm/web/pdf_oxide_bg.wasm', 'pdf_oxide_bg.wasm')

@@ -5,10 +5,13 @@ const { DatabaseSync } = require('node:sqlite')
 const { Store } = require('./store.cjs')
 const copy = require('./library-copy.cjs')
 const invalid = () => new Error('Check the library folder / 请检查书库目录和文件')
-function validExisting(target) {
+function validExisting(target, staging = false) {
   const entry = fs.lstatSync(target, { throwIfNoEntry: false })
   if (!entry) return false
-  if (!entry.isDirectory() || fs.lstatSync(path.join(target, copy.incomplete), { throwIfNoEntry: false }))
+  if (
+    !entry.isDirectory() ||
+    (!staging && fs.lstatSync(path.join(target, copy.incomplete), { throwIfNoEntry: false }))
+  )
     throw invalid()
   const file = path.join(target, 'library.sqlite')
   const dbFile = fs.lstatSync(file, { throwIfNoEntry: false })
@@ -76,9 +79,70 @@ function prepareLibrary(source, target, restore) {
     if (!moved && owned()) fs.rmSync(temp, { recursive: true, force: true })
   }
 }
+// Only for a newly chosen destination. Keep the incomplete marker through
+// the database check. Leave a replaced directory alone even during cleanup.
+async function recoverSeparate(target, restore, validate) {
+  const temp = fs.mkdtempSync(path.join(path.dirname(target), '.paperviz-copy-'))
+  const owns = copy.ownership(temp)
+  const marker = path.join(temp, copy.incomplete)
+  let moved = false
+  try {
+    fs.writeFileSync(marker, '', { flag: 'wx', mode: 0o600, flush: true })
+    const markerVersion = () => {
+      const s = fs.lstatSync(marker, { bigint: true })
+      if (!s.isFile() || s.size !== 0n || s.nlink !== 1n) throw invalid()
+      return [s.dev, s.ino, s.birthtimeNs, s.mtimeNs, s.ctimeNs].join('/')
+    }
+    const markerId = markerVersion()
+    const other = new Store(temp, { creatingCopy: true })
+    let fingerprint
+    const guard = () => {
+      validate()
+      if (!owns() || markerVersion() !== markerId || copy.fingerprint(temp) !== fingerprint) throw invalid()
+    }
+    try {
+      fingerprint = copy.boundSource(other)
+      const report = await other.restoreSeparate(restore, guard)
+      if (report.skipped || report.imported !== restore.rows.papers.length) throw invalid()
+    } finally {
+      other.close()
+    }
+    guard()
+    if (!validExisting(temp, true)) throw invalid()
+    guard()
+    fs.unlinkSync(marker)
+    fs.renameSync(temp, target)
+    moved = true
+    return 'restored'
+  } finally {
+    if (!moved && owns()) fs.rmSync(temp, { recursive: true, force: true })
+  }
+}
+function identity(file) {
+  const stat = fs.lstatSync(file, { throwIfNoEntry: false, bigint: true })
+  return stat && [stat.dev, stat.ino, stat.birthtimeNs].join('/')
+}
+function planLibrary(source, target, options) {
+  return plan(source, target, options, false)
+}
+function planRecovery(source, target, restore) {
+  if (!restore) throw invalid()
+  const papers = restore.rows?.papers
+  // Rechecking a few large originals can cost more than the saved flushes.
+  // Keep mixed, large and legacy backups on their original synchronous path.
+  const parallel =
+    restore.format === 'paperviz/1' &&
+    Array.isArray(papers) &&
+    papers.length >= 96 &&
+    papers.every((paper) => {
+      const value = restore.originals?.[paper?.id]
+      return typeof value === 'string' && Buffer.byteLength(value, 'base64') <= 128 * 1024
+    })
+  return plan(source, target, { restore }, parallel)
+}
 // Validate the chosen place immediately. Only copy after all windows
 // accepted the close. Detect directory replacement during the decision.
-function planLibrary(source, target, { open = false, restore } = {}) {
+function plan(source, target, { open = false, restore } = {}, parallel) {
   const existing = validExisting(target)
   if (open && !existing)
     throw Error('Choose the folder containing library.sqlite / 请选择含有 library.sqlite 的书库目录')
@@ -92,17 +156,17 @@ function planLibrary(source, target, { open = false, restore } = {}) {
   const resolved = path.join(parent, path.basename(target))
   const root = fs.realpathSync(source.root)
   if (resolved === root || resolved.startsWith(root + path.sep)) throw invalid()
-  const identity = (file) => {
-    const stat = fs.lstatSync(file, { throwIfNoEntry: false, bigint: true })
-    return stat && [stat.dev, stat.ino, stat.birthtimeNs].join('/')
-  }
   const watch = [directory, target, path.join(target, 'library.sqlite')]
   const atSelection = watch.map(identity)
-  return () => {
+  const validate = () => {
     if (fs.realpathSync(directory) !== parent || watch.some((file, i) => identity(file) !== atSelection[i]))
       throw invalid()
     if (validExisting(target) !== existing) throw invalid()
+  }
+  return () => {
+    validate()
     if (existing) return 'existing'
+    if (parallel) return recoverSeparate(target, restore, validate)
     return prepareLibrary(source, target, restore)
   }
 }
@@ -127,4 +191,4 @@ function reconnect(target, remember) {
     throw error
   }
 }
-module.exports = { prepareLibrary, planLibrary, recoveryTarget, reconnect }
+module.exports = { prepareLibrary, planLibrary, planRecovery, recoveryTarget, reconnect }

@@ -2,12 +2,27 @@
 const crypto = require('node:crypto')
 const path = require('node:path')
 const fs = require('node:fs/promises')
+const native = require('node:fs')
+const { isMainThread, workerData } = require('node:worker_threads')
+// Only the dedicated mirror worker can use blocking I/O. It processes
+// one note at a time and yields between batches. Manual exports and
+// permission checks on the UI thread stay asynchronous.
+const mirror = !isMainThread && (workerData?.mirror === true || !!workerData?.grant)
+const io = mirror
+  ? {
+      realpath: native.realpathSync.native,
+      stat: native.statSync,
+      access: native.accessSync,
+      lstat: native.lstatSync,
+      mkdir: native.mkdirSync,
+    }
+  : fs
 const invalid =
   '请选择库内的 Markdown 文件，路径不能含链接、隐藏目录或上级目录 · Choose a Markdown file inside the vault without links, hidden folders or traversal.'
 const conflict =
   '笔记已被外部修改，请检查后重新预览 · External edit detected. Check the note and preview again.'
 const required = '请先选择笔记库 · Choose a notes folder first.'
-const hash = (data) => crypto.createHash('sha256').update(data).digest('hex')
+const hash = (data) => crypto.hash('sha256', data)
 const encode = (value) => encodeURIComponent(value).replace(/[()]/g, (c) => (c === '(' ? '%28' : '%29'))
 const safe = (s) =>
   String(s)
@@ -19,9 +34,9 @@ const deniedName = /^(CON|AUX|PRN|NUL|COM[1-9]|LPT[1-9])(\.|$)/i
 
 async function vaultRoot(vault) {
   if (!vault) throw new Error(required)
-  const dir = await fs.realpath(vault)
-  if (dir !== vault || !(await fs.stat(dir)).isDirectory()) throw new Error(invalid)
-  await fs.access(dir, fs.constants.R_OK | fs.constants.W_OK)
+  const dir = await io.realpath(vault)
+  if (dir !== vault || !(await io.stat(dir)).isDirectory()) throw new Error(invalid)
+  await io.access(dir, fs.constants.R_OK | fs.constants.W_OK)
   return dir
 }
 async function target(dir, relative, makeDirs = false) {
@@ -36,13 +51,13 @@ async function target(dir, relative, makeDirs = false) {
     if (missing) continue
     if (makeDirs && folder) {
       try {
-        await fs.mkdir(file, { mode: 0o700 })
+        await io.mkdir(file, { mode: 0o700 })
       } catch (e) {
         if (e.code !== 'EEXIST') throw e
       }
     }
     try {
-      const stat = await fs.lstat(file)
+      const stat = await io.lstat(file)
       if (stat.isSymbolicLink() || (folder ? !stat.isDirectory() : !stat.isFile() || stat.nlink > 1))
         throw new Error(invalid)
     } catch (e) {
@@ -55,11 +70,12 @@ async function target(dir, relative, makeDirs = false) {
 async function read(file) {
   let handle
   try {
-    handle = await fs.open(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0))
-    const stat = await handle.stat()
+    const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0)
+    handle = mirror ? native.openSync(file, flags) : await fs.open(file, flags)
+    const stat = mirror ? native.fstatSync(handle) : await handle.stat()
     if (!stat.isFile() || stat.nlink > 1) throw Error(invalid)
     if (stat.size > 20 * 1024 * 1024) throw Error('笔记超过 20 MB · Note exceeds 20 MB.')
-    const bytes = await handle.readFile()
+    const bytes = mirror ? native.readFileSync(handle) : await handle.readFile()
     if (bytes.length !== stat.size) throw Error(conflict)
     return {
       text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes),
@@ -69,7 +85,8 @@ async function read(file) {
     if (e.code !== 'ENOENT') throw e
     return { text: '', mode: null }
   } finally {
-    await handle?.close()
+    if (mirror && handle !== undefined) native.closeSync(handle)
+    else await handle?.close()
   }
 }
 // The old exporter named a file after the mutable paper title. Reuse its
@@ -121,7 +138,7 @@ function section(before, key) {
     throw new Error(conflict)
   const wrapped = before.slice(lineEnd + 4, finish)
   if (!/^\r?\n/.test(wrapped) || !/\n$/.test(wrapped)) throw new Error(conflict)
-  const body = wrapped.replace(/^\r?\n|\r?\n$/g, '')
+  const body = wrapped.slice(wrapped[0] === '\r' ? 2 : 1, wrapped.endsWith('\r\n') ? -2 : -1)
   const digest = before.slice(start + prefix.length, lineEnd)
   return {
     start,

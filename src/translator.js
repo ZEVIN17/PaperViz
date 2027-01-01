@@ -1,4 +1,6 @@
+import { standaloneReading } from '../desktop/measurement.cjs'
 import { integrityIssue, leadingZero, responseIssue, standaloneNotation } from './translation-integrity.js'
+import { joinedQuote } from './translation-envelope.js'
 // Keep math, row labels and textual units anchored to their source block.
 export function numericTokens(text) {
   return (leadingZero(text).match(/[-+−]?\d+(?:[.,]\d+)*(?:[%‰])?/g) || []).join('|')
@@ -126,6 +128,12 @@ export function verbatim(text) {
       w,
     ),
   )
+}
+
+// Keep the original grouping: a nearby unit can disambiguate a label
+// such as "Lead". Only an entire independent request can be kept locally.
+function measurementsOnly(group) {
+  return group.every((b) => !b.ocrActive && standaloneReading(b.text))
 }
 
 function formulaPieces(items) {
@@ -278,6 +286,81 @@ function batchText(group) {
     : group.map((b, i) => '⟦PV' + (i + 1) + '⟧ ' + b.text).join('\n')
 }
 
+function visibleGroup(groups, offset) {
+  let first
+  for (const group of groups) {
+    first ??= group
+    if (!Number.isFinite(offset)) break
+    if (group.some((b) => b.bottom >= offset)) return group
+  }
+  return first
+}
+
+// Groups never cross a page. The priority page owns any repeated imprints,
+// so none of its blocks can disappear when later pages finish indexing.
+export function firstPageRequest(blocks, offset, maxChars) {
+  const fixed = formulaPieces(blocks)
+  const groups = segments(
+    blocks.filter((b) => !fixed.has(b)),
+    maxChars,
+  )
+  const group = visibleGroup(
+    groups.filter((g) => !measurementsOnly(g)),
+    offset,
+  )
+  if (group) return { text: batchText(group), passages: group.length }
+}
+
+function passageText(group, value, labels, i) {
+  const next = labels[i + 1]
+  const raw = value.slice(labels[i].index + labels[i][0].length, next?.index).trim()
+  // Some adapters return a literal backslash-n before a valid next tag.
+  // Compare and save the same text, preserving escapes from the source.
+  return next && !group[i].text.includes('\\n') ? raw.replace(/\\n$/u, '').trimEnd() : raw
+}
+
+// A numbered item and a separate lowercase continuation should not
+// both contain the same sentence. In observed responses, earlier text
+// also moved across intact tags. Split between the two conflicting lines
+// so nearby terms and measurements can keep their original context.
+function continuationSplit(group, value, labels) {
+  for (let i = 0; i < group.length; i++) {
+    const source = group[i].text
+    const prefix = source.match(/^\d{1,3} /u)?.[0]
+    if (!prefix) continue
+    const item = passageText(group, value, labels, i)
+    if (!item.startsWith(prefix)) continue
+    const sentence = item.slice(prefix.length).trim()
+    if (sentence.length < 12) continue
+    for (const j of [i - 1, i + 1]) {
+      const other = group[j]?.text
+      if (!other || !/^\p{Ll}/u.test(other)) continue
+      const continuation = passageText(group, value, labels, j)
+      if (continuation !== sentence && continuation !== item) continue
+      if (source.slice(prefix.length).trim().toLowerCase() !== other.trim().toLowerCase())
+        return Math.max(i, j)
+    }
+  }
+  return 0
+}
+
+function repairEnds(group, conflict) {
+  if (!conflict) return [Math.ceil(group.length / 2), group.length]
+  // A repeated line can be the last visible sign of an earlier shift.
+  // Only after detecting one, separate the other interrupted list items
+  // as well. Keep non-conflicting runs together for context.
+  const ends = []
+  for (let i = 1; i < group.length; i++) {
+    if (i === conflict || (/^\d{1,3} .*\p{Ll}$/u.test(group[i - 1].text) && /^\p{Ll}/u.test(group[i].text)))
+      ends.push(i)
+  }
+  return [...ends, group.length]
+}
+
+function partition(group, ends) {
+  return ends.map((end, i) => group.slice(i ? ends[i - 1] : 0, end))
+}
+
 function planRequests(mutable, copies, maxChars) {
   const groups = segments(mutable, maxChars)
   if (!copies.size) return groups
@@ -304,6 +387,49 @@ function planRequests(mutable, copies, maxChars) {
   return groups.map((group) => group.filter(keep)).filter((group) => group.length)
 }
 
+// A batch containing even one globally unique source row cannot recur.
+// Count the actual passages before sending anything, including those that
+// could later be requested as individual repairs. Only keep references to
+// existing strings and skip this pass for small jobs and very large inputs.
+function recurringRows(items, limit) {
+  if (items.length <= limit || items.length > 32768) return
+  const seen = new Set()
+  const recurring = new Set()
+  for (const { text } of items) {
+    if (seen.has(text)) recurring.add(text)
+    else seen.add(text)
+  }
+  return recurring
+}
+function canRecur(group, recurring) {
+  return !recurring || group.every((b) => recurring.has(b.text))
+}
+
+// Count distinct complete requests, not pages. Keep both the number
+// of inspected groups and the size of the replay index bounded.
+function repeatedRequests(groups, limit, recurring) {
+  if (groups.length > 2048) return
+  let repeats
+  const first = new Map()
+  for (const group of groups) {
+    if (!canRecur(group, recurring)) continue
+    const text = batchText(group)
+    const prior = first.get(text)
+    if (!prior) {
+      if (first.size === limit) return
+      first.set(text, group)
+      continue
+    }
+    if (prior.length !== group.length || group.some((b, j) => b.text !== prior[j].text)) continue
+    repeats ??= new Map()
+    const run = repeats.get(prior) ?? { text, groups: new Set([prior]) }
+    run.groups.add(group)
+    repeats.set(prior, run)
+    repeats.set(group, run)
+  }
+  return repeats
+}
+
 export async function translateBlocks(
   items,
   { query, write, active: live, priority, concurrency = 1, schedule, probe, onIssue, maxBatchChars },
@@ -315,20 +441,73 @@ export async function translateBlocks(
   // An exact, job-scoped request replay requires identical full context,
   // including paragraph delimiters. Never reuse a substring or a response
   // from another document, glossary, language, model, or cancelled job.
+  const replayLimit = 256
   const accepted = new Map()
   const inFlight = new Map()
-  async function batch(group) {
+  const reserved = new Set()
+  const repairs = []
+  // Keep only the successful partition, not a malformed answer. The
+  // validated translations still live in the bounded job-local cache.
+  const repaired = new Map()
+  const pendingParts = new WeakMap()
+  const capacity = Math.max(1, Math.min(8, Math.floor(Number(concurrency)) || 1))
+  const assembled = new Set()
+  function remember(payload, value, composite = false) {
+    if (accepted.has(payload)) return
+    if (!reserved.delete(payload) && accepted.size + reserved.size >= replayLimit) {
+      // Prefer direct answers to extra copies assembled after a repair.
+      // A long run of repaired pages must not starve later ordinary ones.
+      if (composite || !assembled.size) return
+      const oldest = assembled.values().next().value
+      assembled.delete(oldest)
+      accepted.delete(oldest)
+    }
+    accepted.set(payload, value)
+    if (composite) assembled.add(payload)
+  }
+  // Retain only a fully committed result for this exact original request.
+  // A valid row from a partial answer must never become a translation of
+  // the same words in isolation or with different neighboring passages.
+  async function fillGaps(payload, group, entries, retry) {
+    await write(Object.fromEntries(entries))
+    confirmed = true
+    if (!active()) return
+    const saved = await batch(retry)
+    if (!saved || !active()) return
+    const rows = new Map([...entries, ...saved])
+    const values = group.map((b) => rows.get(b.key))
+    // Never interpret provider text as a delimiter or strip a trailing
+    // literal escape when converting a single repair back to a marked row.
+    if (values.some((v) => !v || /[⟦⟧]|\\n$/u.test(v))) return
+    const text = values.map((v, i) => '⟦PV' + (i + 1) + '⟧ ' + v).join('\n')
+    const labels = [...text.matchAll(/⟦PV(\d+)⟧/g)]
+    if (!continuationSplit(group, text, labels)) remember(payload, text, true)
+  }
+  async function batch(group, initial = false) {
     if (!active() || !group.length) return
     const payload = batchText(group)
+    // A literal source marker can serialize exactly like a different
+    // grouping. Exclude it on both sides of every job-local cache lookup.
+    const reusable =
+      (!initial || canRecur(group, recurring)) && group.every((b) => !/⟦PV\d+⟧/u.test(b.text))
     // Concurrent identical groups must wait for validation. A malformed
     // envelope cannot become a cached reply for the rest of the paper.
     while (inFlight.has(payload)) {
       await inFlight.get(payload)
       if (!active()) return
     }
-    let result = accepted.get(payload)
+    let result = reusable ? accepted.get(payload) : undefined
+    if (reusable && result === undefined && initial && repaired.has(payload)) {
+      const parts = partition(group, repaired.get(payload))
+      if (parts.every((part) => accepted.has(batchText(part)))) {
+        for (const part of parts) await batch(part)
+        return
+      }
+    }
     if (result === undefined) {
-      const pending = query(payload)
+      // An adapter may compact a complete original batch. A split or
+      // partial repair always uses the standard passage markers.
+      const pending = query(payload, initial ? group.length : 0)
       inFlight.set(payload, pending)
       try {
         result = await pending
@@ -347,17 +526,13 @@ export async function translateBlocks(
         labels[0].index === 0 &&
         labels.every((m, i) => m[1] === String(i + 1))
       : labels.length === 0
+    const split = numbered && aligned && continuationSplit(group, value, labels)
     let cause = 'marker'
-    if (aligned) {
+    if (aligned && !split) {
       const entries = [],
         retry = []
       for (const [i, b] of group.entries()) {
-        let raw = numbered
-          ? value.slice(labels[i].index + labels[i][0].length, labels[i + 1]?.index).trim()
-          : value
-        // Some adapters return a literal backslash-n instead of the separator
-        // before a valid next tag. Preserve literal escapes in source material.
-        if (labels[i + 1] && !b.text.includes('\\n')) raw = raw.replace(/\\n$/u, '').trimEnd()
+        const raw = numbered ? passageText(group, value, labels, i) : value
         // Extraction and translation can represent the same quantity in
         // different ways. Only retry absent or unusable translations here.
         const issue = responseIssue(b.text, raw)
@@ -370,7 +545,7 @@ export async function translateBlocks(
         for (const duplicate of copies.get(b) || []) entries.push([duplicate.key, raw])
       }
       if (!retry.length) {
-        if (accepted.size < 256) accepted.set(payload, result)
+        if (reusable) remember(payload, result)
         // Consecutive identical pages (slides, running headings) can
         // share a transaction after every passage passes validation.
         // Keep the original keys for both source and OCR version checks.
@@ -386,9 +561,27 @@ export async function translateBlocks(
         }
       }
       if (entries.length) {
+        if (retry.length && initial && reusable && hasDuplicate(group)) {
+          // Keep duplicate workers behind the same repair through both
+          // commits. Its strictly smaller request can use this same slot.
+          const pending = fillGaps(payload, group, entries, retry)
+          inFlight.set(payload, pending)
+          try {
+            await pending
+          } finally {
+            inFlight.delete(payload)
+          }
+          return
+        }
         await write(Object.fromEntries(entries))
         confirmed = true
-        if (retry.length && active()) await batch(retry)
+        const parent = pendingParts.get(group)
+        if (parent && !retry.length && accepted.has(payload)) {
+          if (++parent.saved === parent.ends.length && repaired.size < replayLimit)
+            repaired.set(parent.text, parent.ends)
+        }
+        if (!retry.length) return entries
+        if (active()) await batch(retry)
         return
       }
     }
@@ -397,7 +590,7 @@ export async function translateBlocks(
         const b = group[0]
         // A repeated imprint has one request, but each occurrence keeps
         // its own source anchor. Never persist a rejected model response.
-        return onIssue(
+        await onIssue(
           [b, ...(copies.get(b) || [])].map(({ key, page, text }) => ({
             key,
             page,
@@ -405,43 +598,103 @@ export async function translateBlocks(
             issue: cause,
           })),
         )
+        return
       }
       throw Error('No usable translation · 未收到可用译文 · p. ' + group[0].page)
     }
-    const mid = Math.ceil(group.length / 2)
-    await batch(group.slice(0, mid))
-    await batch(group.slice(mid))
+    // Discard the entire malformed reply. Split the already merged pair
+    // now, keeping the ordinary repair of the other half intact.
+    const ends =
+      result === joinedQuote && (group.length === 3 || group.length === 4)
+        ? [1, 2, group.length]
+        : repairEnds(group, split)
+    const parts = partition(group, ends)
+    if (
+      initial &&
+      (!aligned || split) &&
+      remaining &&
+      (capacity === 1 || repeats?.has(group)) &&
+      repaired.size < replayLimit &&
+      reusable
+    ) {
+      const parent = { text: payload, ends, saved: 0 }
+      for (const part of parts) pendingParts.set(part, parent)
+    }
+    // Queue siblings separately only after the probe has succeeded. Do not
+    // wait for a second slot while still holding the first one.
+    if (capacity > 1 && (!probe || confirmed)) {
+      repairs.push(...parts.reverse())
+      return
+    }
+    for (const part of parts) await batch(part)
   }
   const fixed = [],
     mutable = []
   const notation = formulaPieces(items)
   for (const b of items) (notation.has(b) ? fixed : mutable).push(b)
-  if (fixed.length && active()) await write(Object.fromEntries(fixed.map((b) => [b.key, b.text])))
   // Reconsider the reading position *between* requests. An in-flight
   // request is never discarded or repeated solely because the reader moved.
-  const groups = planRequests(mutable, copies, maxBatchChars)
-  const width = Math.min(groups.length, Math.max(1, Math.min(8, Number(concurrency) || 1)))
+  const groups = planRequests(mutable, copies, maxBatchChars).filter((group) => {
+    if (!measurementsOnly(group)) return true
+    fixed.push(...group)
+    return false
+  })
+  if (fixed.length && active()) await write(Object.fromEntries(fixed.map((b) => [b.key, b.text])))
+  const recurring = recurringRows(mutable, replayLimit)
+  const width = Math.min(groups.length, capacity)
   const byPage = new Map()
   for (const group of groups) {
     const page = group[0].page
     if (!byPage.has(page)) byPage.set(page, new Set())
     byPage.get(page).add(group)
   }
+  let repeats
   // Priority pages retain reading order. Start long background requests
   // early so a single dense page is less likely to hold up the last wave.
   if (width > 1) {
     const lengths = new Map(groups.map((g) => [g, g.reduce((n, b) => n + b.text.length, 0)]))
     groups.sort((a, b) => lengths.get(b) - lengths.get(a))
+    repeats = repeatedRequests(groups, replayLimit, recurring)
+    // Reserve only for decks that also fit before deduplication. Larger
+    // decks could reserve every slot for rejected originals and block
+    // reuse of validated repairs. Keep their first-success cache policy.
+    if (repeats && groups.length <= replayLimit && mutable.length > replayLimit)
+      for (const run of repeats.values()) reserved.add(run.text)
+  }
+  // A single worker needs no lookahead for scheduling. Build the index
+  // only on a partial reply, without changing page priority or commit order.
+  // Caching a one-off composite could evict a later reusable repair.
+  let serialRepeats
+  function hasDuplicate(group) {
+    if (capacity !== 1) return repeats?.has(group)
+    if (serialRepeats === undefined)
+      serialRepeats = repeatedRequests(groups, replayLimit, recurring) ?? null
+    return serialRepeats?.has(group)
   }
   let cursor = 0,
     remaining = groups.length
   function take(group) {
+    repeats?.get(group)?.groups.delete(group)
     const bucket = byPage.get(group[0].page)
     bucket.delete(group)
     if (!bucket.size) byPage.delete(group[0].page)
   }
   function* takeRepeats(group, length) {
     const max = Math.min(32, Math.floor(65536 / length))
+    // Save each validated run immediately, including the initial probe.
+    // A reader may have selected a follower while the leader was in flight.
+    const run = repeats?.get(group)
+    if (run) {
+      let count = 1
+      for (const other of run.groups) {
+        if (count >= max || !remaining) break
+        take(other)
+        remaining--
+        count++
+        yield other
+      }
+      return
+    }
     for (let i = 1; remaining && i < max; i++) {
       const other = groups[cursor]
       if (!other || other.length !== group.length || other.some((b, j) => b.text !== group[j].text)) break
@@ -452,44 +705,73 @@ export async function translateBlocks(
       yield other
     }
   }
+  // A queued slot can wait behind another paper. Reserve capacity without
+  // choosing a page or a repair until the slot is actually available.
+  let waiting = 0
   async function next() {
-    if (!byPage.size || !active()) return
+    waiting--
+    if (!active() || (!remaining && !repairs.length)) return
     const location = priority?.()
     const current = typeof location === 'number' ? location : location?.page
     const page = byPage.get(current)
+    if (repairs.length) {
+      const index = repairs.findLastIndex((g) => g[0].page === current)
+      if (index >= 0) return batch(repairs.splice(index, 1)[0])
+      if (!page) return batch(repairs.pop())
+    }
+    remaining--
     let group
-    if (page) {
-      for (const candidate of page) {
-        group ??= candidate
-        if (!Number.isFinite(location?.offset)) break
-        if (candidate.some((b) => b.bottom >= location.offset)) {
-          group = candidate
+    if (page) group = visibleGroup(page, location?.offset)
+    else {
+      while (!byPage.get(groups[cursor][0].page)?.has(groups[cursor])) cursor++
+      group = groups[cursor]
+      // Leave the cursor at the original run. If an answer spans multiple
+      // commits, save its remaining keys before starting more background work.
+      if (repeats && inFlight.has(repeats.get(group)?.text)) {
+        for (let i = cursor + 1; i < groups.length; i++) {
+          const other = groups[i]
+          if (!byPage.get(other[0].page)?.has(other) || inFlight.has(repeats.get(other)?.text)) continue
+          group = other
           break
         }
       }
-    } else {
-      do group = groups[cursor++]
-      while (!byPage.get(group[0].page)?.has(group))
+      if (group === groups[cursor]) cursor++
     }
     take(group)
-    try {
-      await batch(group)
-    } catch (e) {
-      failed = true
-      throw e
-    }
+    return batch(group, true)
   }
   // Acquire a shared slot before choosing a page. A reader can scroll or
   // cancel while another paper occupies all available slots.
-  function step() {
-    remaining--
-    return schedule ? schedule(next) : next()
+  async function step() {
+    waiting++
+    try {
+      await (schedule ? schedule(next) : next())
+    } catch (error) {
+      failed = true
+      throw error
+    }
   }
-  if (probe && width > 1) {
+  if (probe && capacity > 1) {
     while (remaining && active() && !confirmed) await step()
   }
-  async function worker() {
+  if (capacity === 1) {
     while (remaining && active()) await step()
+    return
   }
-  await Promise.all(Array.from({ length: width }, worker))
+  // A malformed last response can create work after every other worker
+  // finished. Refill only the available slots, even for a one-page job.
+  await new Promise((resolve, reject) => {
+    let running = 0
+    function fill() {
+      while (running < capacity && repairs.length + remaining > waiting && active()) {
+        running++
+        step().then(() => {
+          running--
+          fill()
+        }, reject)
+      }
+      if (!running) resolve()
+    }
+    fill()
+  })
 }

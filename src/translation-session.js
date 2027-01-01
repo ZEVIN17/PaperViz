@@ -127,18 +127,34 @@ export function editionProjection(indexed, companion) {
   return (index) => {
     const pages = new Map()
     let count = 0
+    let kept = 0
+    let done = 0
+    let total = 0
     let marksChanged = false
     for (const entry of cache) {
       const { page, blocks } = entry
       let view = entry.view
       if (!view || view.bucket !== index[page]) {
         const prior = view?.high
-        view = { bucket: index[page], count: 0, values: [] }
+        // Use the original character count, independent of the target language.
+        // Cache code point lengths across edits to the same immutable page.
+        entry.sizes ??= blocks.map(({ text }) =>
+          /[\uD800-\uDBFF]/.test(text) ? Array.from(text).length : text.length,
+        )
+        view = { bucket: index[page], count: 0, values: [], kept: 0, done: 0, total: 0 }
         for (const block of blocks) {
           const row = editionAt(index, block)
           const value = companion && !block.ocrActive ? companion(block.text) : row?.text
+          const size = entry.sizes[view.values.length]
           view.values.push(value)
           if (value) view.count++
+          // A copied equation is complete for layout, but it contributes
+          // no translated text. Unresolved passages still count as work.
+          if (value && value === block.text) view.kept++
+          else {
+            view.total += size
+            if (value) view.done += size
+          }
           if (row?.high) (view.high ??= {})[block.key] = row.high
         }
         if ((prior || view.high) && !marksChanged) {
@@ -151,6 +167,9 @@ export function editionProjection(indexed, companion) {
       }
       pages.set(page, view.values)
       count += view.count
+      kept += view.kept
+      done += view.done
+      total += view.total
     }
     // An edition can have many linked marks. Keep the previous snapshot
     // when a new translation leaves that page’s marks untouched.
@@ -159,7 +178,14 @@ export function editionProjection(indexed, companion) {
       for (const { view } of cache) if (view.high) Object.assign(high, view.high)
       previous = high
     }
-    return { count, pages, high: previous }
+    const percent = total ? Math.floor((100 * done) / total) : kept ? 100 : 0
+    return {
+      count,
+      pages,
+      high: previous,
+      readable: count > kept,
+      progress: { kept, done, total, percent },
+    }
   }
 }
 

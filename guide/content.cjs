@@ -1,5 +1,6 @@
 // The guide doubles as a practice paper. Keep claims in the exercise fictional,
 // keep captions in the PDF text layer and collect the screens from an isolated app.
+const label = require('../desktop/version-label.cjs')(require('../package.json').version)
 module.exports = function content(lang) {
   const zh = lang === 'zh'
   const t = (cn, en) => (zh ? cn : en)
@@ -20,7 +21,7 @@ module.exports = function content(lang) {
   const pages = []
   function page(n, title, lead, body) {
     pages.push(`<section id="p${n}" class="${n === 1 ? 'hero' : ''}">
-      <header><strong>PaperViz</strong><span>${t('桌面版 V0.0  /  用户指南', 'Desktop V0.0  /  User guide')}</span></header>
+      <header><strong>PaperViz</strong><span>${t('桌面版 ' + label + '  /  用户指南', 'Desktop ' + label + '  /  User guide')}</span></header>
       <main><div class="eyebrow">${n === 1 ? t('快速入门    /    约 2 分钟', 'Quick start    /    2 minutes') : number(n - 1) + '　/　' + names[n - 1]}</div>
       <h${n === 1 ? 1 : 2}>${title}</h${n === 1 ? 1 : 2}><p class="intro">${lead}</p>${body}</main>
       <footer><span>${n === 1 ? t('可离线练习　·　中英文版', 'Practice offline　·　中文 / English') : names[n - 1]}</span><span>${number(n)}　/　${names.length}</span></footer></section>`)

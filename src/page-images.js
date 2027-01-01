@@ -54,3 +54,62 @@ export function holdPageImages(pdf, page) {
     }
   }
 }
+
+// During a zoom gesture, keep one completed temporary vector document
+// briefly. The owner creates a new session for each source page and mask.
+// A pending or cancelled render is never handed to another consumer.
+export function plateSession(clock = globalThis) {
+  let idle,
+    generation = 0
+  function take() {
+    const item = idle
+    if (item) {
+      clock.clearTimeout(item.timer)
+      idle = undefined
+    }
+    return item
+  }
+  function clear() {
+    generation++
+    take()
+      ?.doc.loadingTask.destroy()
+      .catch(() => {})
+  }
+  async function release(item, complete, page) {
+    const current = generation
+    let reusable = false
+    if (
+      complete &&
+      Number.isSafeInteger(item.bytes) &&
+      item.bytes > 0 &&
+      item.bytes <= 1024 * 1024 &&
+      ++item.uses < 6
+    ) {
+      try {
+        page ||= await item.doc.getPage(1)
+        reusable = current === generation && cleanVectorPage(page)
+      } catch {
+        // Unknown PDF.js object types or an unavailable page cannot be retained.
+      }
+    }
+    if (!reusable) {
+      await item.doc.loadingTask.destroy()
+      return
+    }
+    clear()
+    idle = item
+    item.timer = clock.setTimeout(clear, 430)
+  }
+  return { take, release, clear }
+}
+
+// Compressed size does not bound decoded bitmap memory. On an exclusive
+// temporary page, allow only plain shared fonts and no page-local objects.
+// Drop the display list too, since it can contain inline images and masks.
+function cleanVectorPage(page) {
+  if (page.destroyed || page.objs[Symbol.iterator]().next().done !== true) return false
+  for (const [, font] of page.commonObjs)
+    if (typeof font?.loadedName !== 'string' || font.isType3Font !== false || font.charProcOperatorList)
+      return false
+  return page.cleanup() === true
+}

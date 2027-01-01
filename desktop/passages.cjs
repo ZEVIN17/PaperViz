@@ -46,12 +46,23 @@ function prepare(db) {
   }
 }
 
+// Keep the first slice short. Later slices can combine many short pages
+// without making a dense page occupy the writer for a larger batch.
+const filling = new WeakSet()
 function fill(db) {
   db.exec('BEGIN IMMEDIATE')
   try {
-    const rows = db
-      .prepare('SELECT m.id,p.body FROM pv_map m JOIN pages p USING(paper,num) WHERE m.ready=0 LIMIT 16')
-      .all()
+    const rows = []
+    let bytes = 0
+    const limit = filling.has(db) ? 128 : 16
+    const pending = db.prepare(
+      'SELECT m.id,p.body FROM pv_map m JOIN pages p USING(paper,num) WHERE m.ready=0 LIMIT ?',
+    )
+    for (const row of pending.iterate(limit)) {
+      rows.push(row)
+      bytes += row.body.length * 2
+      if (rows.length >= 16 && bytes >= 32 * 1024) break
+    }
     const save = db.prepare('INSERT OR REPLACE INTO pv_text(rowid,body) VALUES(?,?)')
     const pairSave = db.prepare('INSERT OR REPLACE INTO pv_cjk(rowid,terms) VALUES(?,?)')
     const remove = db.prepare('DELETE FROM pv_cjk WHERE rowid=?')
@@ -66,6 +77,8 @@ function fill(db) {
       done.run(r.id)
     }
     db.exec('COMMIT')
+    if (rows.length) filling.add(db)
+    else filling.delete(db)
     return rows.length
   } catch (e) {
     db.exec('ROLLBACK')

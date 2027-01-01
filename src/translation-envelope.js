@@ -4,6 +4,26 @@ export function batchLimit(provider, model, lang) {
   if (provider === 'local' && model === 'qwen2.5:7b' && lang === 'zh') return 360
 }
 
+// A local-only repair hint, never model text. The decoder can close a
+// two-line quote on A, return an empty B marker and repeat that failure
+// when the same two lines become the first half of a smaller request.
+export const joinedQuote = Symbol('joined quote')
+
+function mergedQuote(lines, list, tags, labels) {
+  if (lines.length !== list.length || (lines.length !== 3 && lines.length !== 4)) return false
+  if (list[1] !== '@B' || !list[0].startsWith('@A ')) return false
+  const first = lines[0].slice(labels[0].length + 1).trim()
+  const second = lines[1].slice(labels[1].length + 1).trim()
+  if (!/^["“][^"“”]+$/u.test(first) || !/^\p{Ll}[^"“”]*["”]$/u.test(second)) return false
+  if (second.at(-1) !== (first[0] === '“' ? '”' : '"')) return false
+  if (!/^(?:“[^"“”]+”|"[^"“”]+")$/u.test(list[0].slice(3).trim())) return false
+  return list.every((line, i) => {
+    if (i === 1) return true
+    const body = line.slice(3).trim()
+    return line.startsWith(tags[i] + ' ') && body && !/[@⟦⟧]/u.test(body)
+  })
+}
+
 // Only use the compact line transport with the tested Chinese local model.
 // Titles and mastheads showed context bleed, so keep their original prompt.
 // Every accepted line must regain its exact application-level label.
@@ -21,16 +41,25 @@ export function compactPassages(text, model, lang) {
   return {
     text: lines.map((line, i) => tags[i] + line.slice(labels[i].length)).join('\n'),
     restore(answer) {
-      const list = answer
+      // A local decoder can copy a JSON newline escape between intact
+      // labels. Never decode escapes inside the text or in code samples.
+      const escaped = !text.includes('\\') && answer.includes('\\n@')
+      const value = escaped ? answer.replace(/(?<!\\)(?:\\r)?\\n(?=@[A-Z] )/gu, '\n') : answer
+      const list = value
         .trim()
         .split(/\r?\n/)
         .filter((line) => line.trim())
+      if (!escaped && list[1] === '@B' && mergedQuote(lines, list, tags, labels)) return joinedQuote
       if (
         list.length !== lines.length ||
-        list.some(
-          (line, i) =>
-            !line.startsWith(tags[i] + ' ') || /(?:^|\s)@[A-Z](?=\s|$)|⟦PV|PV\d+⟧/.test(line.slice(2)),
-        )
+        list.some((line, i) => {
+          const body = line.slice(2)
+          return (
+            !line.startsWith(tags[i] + ' ') ||
+            (escaped && (!body.trim() || /[\\@]/u.test(body))) ||
+            /(?:^|\s)@[A-Z](?=\s|$)|⟦PV|PV\d+⟧/.test(body)
+          )
+        })
       )
         return ''
       return list.map((line, i) => labels[i] + ' ' + line.slice(2).trim()).join('\n')

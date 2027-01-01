@@ -1,0 +1,37 @@
+'use strict'
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const os = require('node:os')
+const { exportPath } = require('../desktop/export-path.cjs')
+const { atomic } = require('../desktop/store.cjs')
+
+test('export rejects library aliases, keeps sibling directories and saves through a resolved parent', (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'pv-export-'))
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }))
+  const library = path.join(home, 'Library')
+  const originals = path.join(library, 'originals')
+  fs.mkdirSync(originals, { recursive: true })
+  const original = path.join(originals, 'source.pdf')
+  fs.writeFileSync(original, 'original')
+  const outside = library + '-exports'
+  fs.mkdirSync(outside)
+  const alias = path.join(home, 'alias')
+  fs.symlinkSync(originals, alias, 'junction')
+  for (const dir of [library, originals, alias]) {
+    assert.throws(() => exportPath(library, path.join(dir, 'source.pdf')), /outside the library/)
+    assert.throws(() => exportPath(library, path.join(dir, 'new.md')), /outside the library/)
+  }
+  const lower = path.join(home, 'library')
+  if (fs.existsSync(lower))
+    assert.throws(() => exportPath(library, path.join(lower, 'backup.json')), /outside the library/)
+  const destination = path.join(home, 'destination')
+  fs.symlinkSync(outside, destination, 'junction')
+  const target = exportPath(library, path.join(destination, 'source.pdf'))
+  fs.unlinkSync(destination)
+  fs.symlinkSync(originals, destination, 'junction')
+  atomic(target, 'exported')
+  assert.equal(fs.readFileSync(original, 'utf8'), 'original')
+  assert.equal(fs.readFileSync(path.join(outside, 'source.pdf'), 'utf8'), 'exported')
+})

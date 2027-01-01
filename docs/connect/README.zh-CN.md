@@ -30,6 +30,8 @@
 | 本机模型 | 启动 [Ollama](https://ollama.com/download) 或兼容服务。地址只接受回环主机，例如 `http://127.0.0.1:11434/v1`。 | 读取模型列表，使用 [Ollama 的 OpenAI 兼容接口](https://docs.ollama.com/api/openai-compatibility)时还会尝试读取所选模型的详细信息。不发送 API 密钥。 |
 | 自备 API | 填写 HTTPS 基础地址，密钥放在单独的密钥框。 | 点 **读取模型列表** 时，即使尚未保存设置，也可能向该地址发送密钥。已保存的密钥由 [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage) 保护。 |
 
+如果出现 **Codex 工作区连接超时**，请检查网络和 Codex 中的工作区，稍后重试。PaperViz 不会因这个错误自动重发问题或译文请求。翻译中断后可在原文献中继续，已保存的进度会保留。
+
 ### 本机模型与自备 API
 
 每个连接使用一种 **接口格式** 和一个 **地址**。按服务要求保留版本路径，例如 `https://api.anthropic.com/v1`。地址中请勿带凭据、查询参数、片段或具体操作路径。PaperViz 会自动拼接路径，通过 `GET /models` 读取列表，按所选格式流式请求问答和翻译。

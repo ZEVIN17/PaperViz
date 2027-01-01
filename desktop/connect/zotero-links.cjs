@@ -141,7 +141,16 @@ function review(before, next, proof) {
 }
 // Show distinct copies side by side. A shared DOI does not imply matching
 // pagination, and two PDFs on one item may include a separate supplement.
-function relation(a, b) {
+const normalized = new WeakMap()
+function sourceDOI(link) {
+  const entry = normalized.get(link)
+  if (entry && entry.raw === link.doi) return entry.value
+  const value = doi(link.doi)
+  normalized.set(link, { raw: link.doi, value })
+  return value
+}
+
+function relation(a, b, selectedDOI) {
   const sameParent =
     parent(a) === parent(b) && (!a.parentAdded || !b.parentAdded || a.parentAdded === b.parentAdded)
   if (sameParent && (!a.server || !b.server || a.server === b.server)) {
@@ -150,7 +159,7 @@ function relation(a, b) {
       return 'comparison'
     if (a.server && b.server) return sameFile ? 'attachment' : 'parent'
   }
-  if (doi(a.doi) && doi(a.doi) === doi(b.doi)) return 'doi'
+  if (selectedDOI && selectedDOI === sourceDOI(b)) return 'doi'
   return null
 }
 function localRow(row) {
@@ -160,11 +169,13 @@ function localRow(row) {
 // Reuse only the local listing while the settings pane is in use. The
 // in-process write count and SQLite's other-connection change indicator
 // invalidate it independently. Never consult this list for a write or GET.
+const folded = new WeakMap()
 function catalog(store) {
-  let rows, stamp, expiry
+  let rows, stamp, expiry, indexed
   function clear() {
     clearTimeout(expiry)
     rows = stamp = expiry = null
+    indexed = false
   }
   function* entries() {
     if (!store) return
@@ -173,6 +184,16 @@ function catalog(store) {
       .get()
     if (rows && stamp.writes === current.writes && stamp.data_version === current.data_version) {
       expiry.refresh()
+      // A one-off search should not build a second copy of the catalog.
+      // Promote only a reused, current listing. Both expire together.
+      if (!indexed) {
+        for (const row of rows) {
+          if (row.invalid) continue
+          Object.freeze(row.link)
+          folded.set(Object.freeze(row), null)
+        }
+        indexed = true
+      }
       yield* rows
       return
     }
@@ -210,19 +231,21 @@ function catalog(store) {
   return { entries, clear }
 }
 function related(rows, selected) {
+  const selectedDOI = doi(selected.link.doi)
   let count = 0
   // Recency breaks ties only. Keep the comparison that motivated this
   // screen above unrelated supplements and same-DOI reading copies.
   const groups = { comparison: [], attachment: [], parent: [], doi: [] }
   for (const row of rows) {
     if (row.invalid || row.id === selected.id) continue
-    const reason = relation(selected.link, row.link)
+    const reason = relation(selected.link, row.link, selectedDOI)
     if (!reason) continue
     count++
     const group = groups[reason]
     if (group.length < 12) group.push({ id: row.id, title: row.title, filename: row.link.filename, reason })
   }
-  return { count, items: Object.values(groups).flat().slice(0, 12) }
+  const { comparison, attachment, parent, doi: matches } = groups
+  return { count, items: comparison.concat(attachment, parent, matches).slice(0, 12) }
 }
 function lookup(q) {
   const term = String(q).trim().slice(0, 300).toLocaleLowerCase()
@@ -237,6 +260,36 @@ function lookup(q) {
   if (source) return source[1] || source[2]
   return doi(term) || term
 }
+function matchesTerm(row, term) {
+  const { id, title, author, link } = row
+  if (term.startsWith('10.') && link && sourceDOI(link).toLocaleLowerCase().includes(term)) return true
+  const cached = !term.includes('\0') && folded.has(row)
+  const current = cached && folded.get(row)
+  if (current) return current.includes(term)
+  const values = [
+    title,
+    author,
+    link?.key,
+    link?.parent,
+    link?.title,
+    link?.author,
+    link?.date,
+    link?.publicationTitle,
+    link?.volume,
+    link?.issue,
+    link?.pages,
+    link?.filename,
+    link?.citationKey,
+    link?.doi,
+    id,
+  ]
+  if (!cached) return values.some((v) => v?.toLocaleLowerCase().includes(term))
+  // A separator prevents matches across two distinct bibliographic fields.
+  const text = values.map((v) => v?.toLocaleLowerCase()).join('\0')
+  folded.set(row, text)
+  return text.includes(term)
+}
+
 function list(rows, { q = '', start = 0, attention = false }, state) {
   const term = lookup(q)
   const index = Number.isSafeInteger(start) && start > 0 ? start : 0
@@ -251,28 +304,7 @@ function list(rows, { q = '', start = 0, attention = false }, state) {
     if (pending) reviewCount++
     if (attention && !pending) continue
     const { id, title, author, link } = row
-    if (
-      term &&
-      ![
-        title,
-        author,
-        link?.title,
-        link?.author,
-        link?.date,
-        link?.publicationTitle,
-        link?.volume,
-        link?.issue,
-        link?.pages,
-        link?.filename,
-        link?.citationKey,
-        link?.doi,
-        term.startsWith('10.') ? doi(link?.doi) : undefined,
-        link?.key,
-        link?.parent,
-        id,
-      ].some((v) => v?.toLocaleLowerCase().includes(term))
-    )
-      continue
+    if (term && !matchesTerm(row, term)) continue
     if (count++ >= index && items.length < 20)
       items.push({
         id,

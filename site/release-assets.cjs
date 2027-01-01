@@ -15,7 +15,7 @@ function binding(env) {
 }
 
 function packageNames(version) {
-  const label = version === '0.0.0' ? 'V0.0' : version
+  const label = require('../desktop/version-label.cjs')(version)
   return ['mac-arm64.dmg', 'win-x64.exe'].map((suffix) => 'PaperViz-' + label + '-' + suffix)
 }
 

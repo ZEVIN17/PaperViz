@@ -31,13 +31,15 @@ Use the speaker with an available local English voice. On a Mac, **Entry actions
 4. With focus on the translated page, use ← / → to move between passages, including across pages. Navigation skips known empty pages and stops at pages awaiting indexing. Escape closes the passage panel. Click the page number to locate the source.
 5. **Mark translation** links to the source where it can be located. **Quote translation** adds the translation and a page link to the current note. If you enable [library-wide sync](connect/README.md#take-a-note-into-obsidian), translation marks and notes also go into Markdown. **Ask about this passage** opens a draft in Ask AI. Check your question, selection and chat provider before sending.
 
+**Want to start reading while the model works?** Choose **Read saved text** below the percentage when a translation is available. Pick a page to compare saved passages with the original. Gaps in the passage numbers indicate missing translations. New results appear without changing the selected page or moving your reading position in the PDF. Escape closes the preview. Opening it sends no extra requests.
+
 **Want to read the translations together?** Some PDFs need to keep the original fonts and graphics, so translations appear in notes. Once the paper is complete, choose **Translation settings → View passages** to read the translations in page order. Select a passage to check its source. Choose **Return to page layout** to switch back. This uses the saved text and leaves bilingual PDF export unchanged.
 
 **Where is the offline Chinese translation?** The four-page exercise [The Reading Gap](../sample/The-Reading-Gap.pdf) comes with a prepared Chinese translation. To try it, import the original PDF from the source package or reopen your existing copy. Choose Simplified Chinese in **Paper** and keep its original text layer. Its tables and statistics differ from those in the 11-page user guide.
 
 **How do translated pages work?** Text wraps within its original column. Shorter paragraphs can use more line spacing while keeping clear of figures, equations and superscripts. Highlights follow the translated lines. The page link still takes you to the source. Reopening an existing translation applies the new layout locally.
 
-New translations keep recognizable standalone equations and their detached indices in place. The model translates the surrounding explanations. Its wording, numbers and symbols within a passage stay as returned.
+New translations keep recognizable standalone equations and their detached indices in place. If a whole batch contains only unambiguous measurements such as 12 s and 5 mV, PaperViz keeps the original values, spaces and symbols locally. Measurements stay with their labels when a batch includes prose, spelled-out units or active OCR text. The model translates the surrounding explanations. Its wording, numbers and symbols within a passage stay as returned.
 
 ## Adjust speed for each provider
 
@@ -51,9 +53,17 @@ During setup or in **Settings → AI providers**, you can choose different trans
 
 Papers using the same provider share capacity. The next available slot prioritizes the current reading area. Results can arrive out of order. Progress counts saved passages. If a local or custom endpoint explicitly rejects a request with HTTP 429 and an integer delay of up to 15 seconds, PaperViz waits, switches the affected job to one batch at a time and retries each initial rejection once. After a timeout or disconnect, check the provider and usage before resuming.
 
+When slides build up one figure or alternate between two charts, the same job can reuse a response for an identical batch of text after checking the passage boundaries. Each page keeps its own source links, even when the matching pages are far apart. For Chinese translations with GPT-6 Luna or GPT-6.1 Terra through Codex, some batches use short letter keys. For these batches PaperViz also asks both models to preserve recognizable standalone measurements with abbreviated units. Missing, repeated or out-of-order keys trigger smaller retries with the original markers. Selections, individual passages and formulas with backslashes keep their original format. PaperViz keeps the model and reasoning level you chose.
+
+If a numbered passage and a nearby continuation receive the same long sentence, PaperViz retries the affected lines in separate batches. It discards replies with ambiguous boundaries. When the boundaries are clear and only a few translations are missing or unusable, PaperViz saves the other lines first and retries the gaps. It can reuse the result for an identical batch in the same job only after every passage has passed the checks and been saved.
+
+When local Qwen 2.5 7B merges both halves of a quotation into the first Chinese passage and leaves the second label empty, PaperViz can retry the two lines separately without asking it to translate the pair together again.
+
 ## Pause, review and resume
 
-While PaperViz parses the paper, the right pane shows how many pages are ready. You can keep reading the original. Once the passage count is known, the percentage tracks saved passages, including numbers and equations preserved as written. When all passages are ready, the translated pages open at your reading position. A complete saved edition opens directly.
+After you choose **Translate all**, Codex waits for indexing to finish and uses the selected concurrency. For other providers, PaperViz can send the first batch on the current page and the glossary as soon as that page has been indexed. It checks the reply against the complete plan before saving. While other pages are being indexed, the progress ring still counts pages. Even if indexing stops later, the provider may already have received that first batch and charged for it.
+
+While PaperViz parses the paper, the right pane shows how many pages are ready. You can keep reading the original. Once parsing finishes, progress measures the share of source characters with saved translations. Unchanged passages such as equations are shown separately. If 65 of 100 passages are kept as written and the other 35 are still pending, translation starts at 0%. Each saved batch advances the percentage in proportion to its source length. Resuming includes saved translations that still match their source. When all passages are ready, the translated pages open at your reading position. A complete saved edition opens directly.
 
 The first message appears immediately. Each following message types out over 1.5 seconds, stays for 2.5 seconds and fades over 0.3 seconds. Reduced motion keeps the first message still. The translated view opens as soon as it is ready.
 

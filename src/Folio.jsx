@@ -1,6 +1,6 @@
 import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { OPS } from 'pdfjs-dist'
-import { holdPageImages } from './page-images'
+import { holdPageImages, plateSession } from './page-images'
 import {
   Highlighter,
   Quote,
@@ -251,6 +251,8 @@ function usePaint(pdf, num, layout, width, scale) {
   if (target > resolution.current) resolution.current = target
   const pixels = resolution.current
   const ready = Boolean(layout)
+  const plates = useMemo(() => plateSession(), [pdf, num, selection, layout?.geometry])
+  useEffect(() => plates.clear, [plates])
   useEffect(() => {
     if (!ready) return
     let alive = true,
@@ -259,14 +261,22 @@ function usePaint(pdf, num, layout, width, scale) {
     async function draw(usePlate = layout.requiresPlate) {
       let page = await pdf.getPage(num)
       let temporary
-      if (usePlate) {
-        const [{ plate }, { openPdf }] = await Promise.all([import('./pdf-ink'), import('./Pdf')])
-        const data = await plate(pdf, num, layout)
-        if (!alive) return
-        temporary = await openPdf(data)
-        page = await temporary.getPage(1)
-      }
+      let complete = false
       try {
+        if (!alive) return
+        if (usePlate) {
+          temporary = plates.take()
+          if (!temporary) {
+            const [{ plate }, { openPdf }] = await Promise.all([import('./pdf-ink'), import('./Pdf')])
+            if (!alive) return
+            const data = await plate(pdf, num, layout)
+            if (!alive) return
+            // PDF.js may transfer the buffer during openPdf.
+            temporary = { bytes: data.byteLength, doc: await openPdf(data), uses: 0 }
+          }
+          if (!alive) return
+          page = await temporary.doc.getPage(1)
+        }
         if (!alive) return
         const base = page.getViewport({ scale: 1 })
         const effective = Math.min(
@@ -296,8 +306,9 @@ function usePaint(pdf, num, layout, width, scale) {
         if (old) old.width = old.height = 0
         display(selection)
         fail(null)
+        complete = true
       } finally {
-        await temporary?.loadingTask.destroy()
+        if (temporary) await plates.release(temporary, complete && alive, page)
       }
     }
     draw().catch((e) => {
@@ -308,7 +319,7 @@ function usePaint(pdf, num, layout, width, scale) {
       task?.cancel()
       if (!surface.parentElement) surface.width = surface.height = 0
     }
-  }, [pdf, num, ready, pixels, selection])
+  }, [pdf, num, ready, pixels, selection, plates])
   useEffect(() => {
     const node = paper.current
     return () => {

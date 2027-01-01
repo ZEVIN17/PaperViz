@@ -115,6 +115,39 @@ function bridge(dir, agent, atomic, ownsProfile = false) {
     )
       throw new Error('本机接口文件被占用或包含链接 · Local tool files are busy or linked.')
   }
+  // Only the bundled CLI and guide can be reused. Compare the full bytes
+  // on every start, on an owned, private, single-link regular file. Systems
+  // without no-follow opens keep the original atomic replacement path.
+  function matchesBundle(file, bytes) {
+    if (!fs.constants.O_NOFOLLOW || !process.geteuid) return false
+    const prior = stat(file)
+    if (
+      !prior?.isFile() ||
+      prior.uid !== BigInt(process.geteuid()) ||
+      prior.nlink !== 1n ||
+      (prior.mode & 0o7777n) !== 0o600n ||
+      prior.size !== BigInt(bytes.length)
+    )
+      return false
+    const same = (v) =>
+      v &&
+      ['dev', 'ino', 'uid', 'mode', 'nlink', 'size', 'mtimeNs', 'ctimeNs'].every((k) => v[k] === prior[k])
+    let fd
+    try {
+      fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK)
+      if (!same(fs.fstatSync(fd, { bigint: true }))) return false
+      const current = Buffer.alloc(bytes.length)
+      return fs.readSync(fd, current) === bytes.length && current.equals(bytes) && same(stat(file))
+    } catch {
+      return false
+    } finally {
+      if (fd !== undefined) fs.closeSync(fd)
+    }
+  }
+  function install(file, source) {
+    const bytes = fs.readFileSync(source)
+    if (!matchesBundle(file, bytes)) atomic(file, bytes)
+  }
   let active, pending, lease
   function close() {
     // A pending server has no credentials and will close when listen settles.
@@ -175,12 +208,10 @@ function bridge(dir, agent, atomic, ownsProfile = false) {
       await once(server, 'listening')
       if (pending !== server || !stillAllowed()) throw new Error('连接已取消 · Connection cancelled.')
       checkFiles()
-      atomic(script, fs.readFileSync(path.join(__dirname, 'cli.cjs')))
+      install(script, path.join(__dirname, 'cli.cjs'))
       fs.mkdirSync(skill, { recursive: true, mode: 0o700 })
-      atomic(
-        path.join(skill, 'SKILL.md'),
-        fs.readFileSync(path.join(__dirname, '../../integrations/paperviz/SKILL.md')),
-      )
+      install(path.join(skill, 'SKILL.md'), path.join(__dirname, '../../integrations/paperviz/SKILL.md'))
+      checkFiles()
       atomic(state, JSON.stringify({ port: server.address().port, token }))
       lease = stat(state)
       active = server

@@ -21,6 +21,7 @@ let win,
   copies,
   connection,
   relocation,
+  quitting,
   pending = [],
   ready = false
 const send = (e) => {
@@ -54,11 +55,11 @@ function accept(p) {
 }
 app.on('open-url', (e, u) => {
   e.preventDefault()
-  url(u)
+  if (!quitting) url(u)
 })
 app.on('open-file', (e, p) => {
   e.preventDefault()
-  accept(p)
+  if (!quitting) accept(p)
 })
 protocol.registerSchemesAsPrivileged([
   {
@@ -67,28 +68,7 @@ protocol.registerSchemesAsPrivileged([
   },
 ])
 const trusted = 'pv://reader/index.html'
-async function print(html) {
-  const w = new BrowserWindow({
-    show: false,
-    webPreferences: { sandbox: true, javascript: false, nodeIntegration: false, contextIsolation: true },
-  })
-  try {
-    await w.loadURL(
-      'data:text/html;charset=utf-8,' +
-        encodeURIComponent(
-          '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\';style-src \'unsafe-inline\';img-src data:"><style>@page{size:A4;margin:18mm}body{font:14px/1.72 Georgia,serif;color:#292929;overflow-wrap:anywhere}img{max-width:100%;max-height:210mm}blockquote{padding-left:12px;border-left:2px solid #ad6131}article{break-before:page}article:first-child{break-before:auto}a{color:#92411e}</style>' +
-            html,
-        ),
-    )
-    return await w.webContents.printToPDF({
-      printBackground: true,
-      preferCSSPageSize: true,
-      generateTaggedPDF: true,
-    })
-  } finally {
-    w.destroy()
-  }
-}
+const printer = require('./printer.cjs').createPrinter(electron)
 async function choose(extensions, properties = ['openFile'], title) {
   const r = await dialog.showOpenDialog(win, {
     properties,
@@ -267,8 +247,12 @@ async function call(op, d) {
       )
     case 'dismiss':
       return require('./connect/agent-drafts.cjs').dismissDraft(store.db, paper, id)
+    case 'print.prepare':
+      return printer.prepare(kind)
+    case 'print.discard':
+      return printer.discard(kind)
     case 'print':
-      return print(d.html)
+      return printer.print(d.html)
     case 'lens.export':
     case 'export':
     case 'backup': {
@@ -280,16 +264,15 @@ async function call(op, d) {
       })
       if (r.canceled) return false
       if (!/\.(?:md|json|pdf|png|txt)$/i.test(r.filePath)) throw Error('Unsupported extension / 无效扩展名')
-      if (path.resolve(r.filePath).startsWith(store.root + path.sep))
-        throw Error('Choose a location outside the library / 请另选书库外的位置')
+      const file = require('./export-path.cjs').exportPath(store.root, r.filePath)
       if (op === 'lens.export') {
         if (!/\.md$/i.test(r.filePath)) throw Error('Choose a Markdown file / 请选择 Markdown 文件')
         passages ??= require('./passages.cjs').service(store.root)
         return passages.search({
-          mode: 'exportSaved', q: d.q, lang: d.lang, version: d.version, file: r.filePath,
+          mode: 'exportSaved', q: d.q, lang: d.lang, version: d.version, file,
         })
       }
-      atomic(r.filePath, op === 'backup' ? store.jsonBackup() : (d.bytes ?? d.text))
+      atomic(file, op === 'backup' ? store.jsonBackup() : (d.bytes ?? d.text))
       return true
     }
     case 'library.copyStatus':
@@ -309,20 +292,20 @@ async function call(op, d) {
     case 'restore': {
       const f = await choose(['json'])
       if (!f) return null
-      return store.restoreReport(JSON.parse(fs.readFileSync(f, 'utf8')))
+      return store.restoreReport(require('./backup-json.cjs').readBackup(f))
     }
     case 'library.open':
     case 'library.default':
     case 'library.recover':
     case 'location': {
       if (relocation) return
-      const { planLibrary, recoveryTarget } = require('./library-location.cjs')
+      const { planLibrary, planRecovery, recoveryTarget } = require('./library-location.cjs')
       const zh = (store.get('prefs')?.lang || process.env.PV_LANG || app.getLocale()).startsWith('zh')
       let target, options
       if (op === 'library.recover') {
         const file = await choose(['json'], ['openFile'], zh ? '选择备份文件' : 'Choose a backup')
         if (!file) return
-        const restore = JSON.parse(fs.readFileSync(file, 'utf8'))
+        const restore = require('./backup-json.cjs').readBackup(file)
         if (!['paperviz/1', 'paperviz-web/1'].includes(restore?.format))
           throw Error('Invalid backup / 备份格式无效')
         const parent = await choose(null, ['openDirectory', 'createDirectory'],
@@ -340,10 +323,14 @@ async function call(op, d) {
         options = { open: true }
       }
       if (!target || target === store.root || relocation) return
-      const commit = planLibrary(store, target, options)
+      const commit = op === 'library.recover'
+        ? planRecovery(store, target, options.restore)
+        : planLibrary(store, target, options)
       relocation = () => {
-        commit()
-        atomic(config, JSON.stringify(target))
+        const result = commit()
+        const remember = () => atomic(config, JSON.stringify(target))
+        if (result?.then) return result.then(remember)
+        remember()
       }
       app.quit()
       return
@@ -359,32 +346,62 @@ async function call(op, d) {
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
   app.on('second-instance', (_, argv) => {
+    if (quitting) return
     win?.show()
     argv.slice(1).forEach(accept)
   })
   app.on('window-all-closed', () => app.quit())
   app.on('will-quit', (event) => {
+    if (quitting === 'closed') return
+    if (quitting) return event.preventDefault()
     const cleaning = copies?.idle()
     if (cleaning) {
       event.preventDefault()
+      quitting = 'copy'
       copies.cancel()
-      cleaning.then(() => app.quit())
+      cleaning.then(() => {
+        quitting = undefined
+        app.quit()
+      })
       return
     }
+    quitting = 'closing'
     mirrorPreview?.stop()
     passages?.close()
     connection?.close()
     // app.quit can be cancelled by the reader. Neither a library copy nor
     // a queued relaunch should remain behind when the user chooses Stay.
-    if (relocation) {
+    const report = (e) => dialog.showErrorBox('PaperViz', e.message)
+    const finish = () => {
       try {
-        relocation()
+        if (relocation) app.relaunch()
       } catch (e) {
-        dialog.showErrorBox('PaperViz', e.message)
+        report(e)
       }
-      app.relaunch()
+      try {
+        store?.close()
+      } catch (e) {
+        report(e)
+      } finally {
+        quitting = 'closed'
+      }
     }
-    store?.close()
+    try {
+      const recovery = relocation?.()
+      if (recovery) {
+        event.preventDefault()
+        // All windows have accepted close. Keep this process alive until
+        // publication or complete cleanup, even on another quit request.
+        recovery.catch(report).finally(() => {
+          finish()
+          app.quit()
+        })
+        return
+      }
+    } catch (e) {
+      report(e)
+    }
+    finish()
   })
   app
     .whenReady()
@@ -476,6 +493,7 @@ else {
           { role: 'windowMenu' },
         ]),
       )
+      win.once('closed', () => printer.shutdown())
       win.once('ready-to-show', () => win.show())
       process.argv.slice(1).forEach(accept)
       await win.loadURL(trusted)

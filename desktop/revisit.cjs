@@ -68,10 +68,13 @@ function revisit(db, { paper, entry }) {
   const note = [],
     chat = []
   const shared = last.noteOwner !== paper && linked(last.noteOwner, last.note)
-  const query = db.prepare(`SELECT rowid,* FROM records
+  const query = db.prepare(`SELECT rowid,kind,id,value,updated FROM records
     WHERE paper=? AND kind IN ('chat','note')`)
-  for (const r of query.iterate(paper)) {
+  query.setReturnArrays(true)
+  for (const [rowid, kind, id, value, updated] of query.iterate(paper)) {
+    const r = { rowid, paper, kind, id, value, updated }
     const raw = composer.merge(db, r, JSON.parse(r.value))
+    if (r.kind === 'note' && (raw?.archived || raw?.deletedAt || typeof raw?.html !== 'string')) continue
     const row = {
       ...raw,
       owner: paper,

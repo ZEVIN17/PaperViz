@@ -36,11 +36,12 @@ const readers = new WeakMap()
 function workerNotes(db) {
   const revision = db.prepare('PRAGMA data_version')
   const load = db.prepare("SELECT value FROM records WHERE rowid=? AND kind='note'")
+  load.setReturnArrays(true)
   const notes = new Map()
   let version, bytes, order
   function read(record) {
     if (notes.has(record)) return notes.get(record)
-    const value = load.get(record)?.value
+    const value = load.get(record)?.[0]
     const note = searchable(readNote(value))
     // Retain only visible text. Large notes still participate without eviction loops.
     const cost = 160 + (note ? 2 * (note.title.length + note.topic.length + note.body.length) : 0)
@@ -125,7 +126,8 @@ function findNotes(db, { q, folder, loose, offset = 0, entry }) {
     const rows = db.prepare(`SELECT r.rowid AS record,r.id FROM records r
       JOIN papers p ON p.id=r.paper WHERE ${filter.join(' AND ')}
       ORDER BY r.updated DESC,r.rowid DESC`)
-    for (const { record, id } of rows.iterate(...args)) if (validKey(id)) yield record
+    rows.setReturnArrays(true)
+    for (const [record, id] of rows.iterate(...args)) if (validKey(id)) yield record
   }
   const load = db.prepare(`SELECT r.value,r.paper AS owner,r.id,p.title AS paperTitle
     FROM records r JOIN papers p ON p.id=r.paper WHERE r.rowid=?`)

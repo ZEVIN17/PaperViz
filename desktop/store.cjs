@@ -18,6 +18,14 @@ const json = JSON.stringify,
   parse = JSON.parse
 const incomplete = '.paperviz-incomplete'
 const tables = ['papers', 'settings', 'pages', 'records', 'drafts']
+const modified = 'Missing or modified PDF / 缺失或损坏的原件'
+function originalVersion(s, open = false) {
+  check(s.isFile() && s.nlink === 1n, modified)
+  // Windows can defer timestamps until the last writer has closed.
+  const fields = [s.dev, s.ino, s.birthtimeNs, s.size]
+  if (!open) fields.push(s.mtimeNs, s.ctimeNs)
+  return fields.join('/')
+}
 function atomic(file, bytes) {
   const stage = file + '.' + crypto.randomUUID() + '.tmp'
   try {
@@ -28,11 +36,13 @@ function atomic(file, bytes) {
   }
 }
 class Store {
+  #creatingCopy
   constructor(root, { creatingCopy = false } = {}) {
     check(
       creatingCopy || !fs.lstatSync(path.join(root, incomplete), { throwIfNoEntry: false }),
       '副本尚未完成，请选择完整书库 · Incomplete library copy',
     )
+    this.#creatingCopy = creatingCopy
     this.root = root
     this.dir = path.join(root, 'originals')
     fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 })
@@ -42,20 +52,24 @@ class Store {
         'Unexpected link / 书库路径不允许使用符号链接',
       )
     this.db = new DatabaseSync(path.join(root, 'library.sqlite'))
-    this.databaseIdentity = fileIdentity(path.join(root, 'library.sqlite'))
-    this.db.exec(`PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
+    try {
+      this.databaseIdentity = fileIdentity(path.join(root, 'library.sqlite'))
+      this.db.exec('PRAGMA busy_timeout=5000')
+      const version = this.db.prepare('PRAGMA user_version').get().user_version
+      check(version <= 1, 'Newer library / 需要新版 PaperViz')
+      // Install indexes and tables atomically. An existing library with its
+      // current schema does not need a write or a new WAL entry on reopen.
+      this.db.exec(`PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; BEGIN;
  CREATE TABLE IF NOT EXISTS papers(id TEXT PRIMARY KEY,title TEXT,author TEXT,subtitle TEXT,deleted INTEGER,metadata TEXT,updated INTEGER);
  CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT);
  CREATE TABLE IF NOT EXISTS pages(paper TEXT REFERENCES papers ON DELETE CASCADE,num INTEGER,body TEXT,layout TEXT,PRIMARY KEY(paper,num));
  CREATE TABLE IF NOT EXISTS records(paper TEXT REFERENCES papers ON DELETE CASCADE,kind TEXT,id TEXT,value TEXT,updated INTEGER,PRIMARY KEY(paper,kind,id));
  CREATE TABLE IF NOT EXISTS drafts(id TEXT PRIMARY KEY,paper TEXT REFERENCES papers ON DELETE CASCADE,body TEXT,created INTEGER);
- CREATE INDEX IF NOT EXISTS recent ON papers(updated DESC);`)
-    check(
-      this.db.prepare('PRAGMA user_version').get().user_version <= 1,
-      'Newer library / 需要新版 PaperViz',
-    )
-    this.db.exec('PRAGMA user_version=1')
-    try {
+ CREATE INDEX IF NOT EXISTS record_window ON records(paper,kind,updated) WHERE kind IN ('note','chat');
+ CREATE INDEX IF NOT EXISTS linked_note ON records(kind) WHERE kind='note' AND (CASE WHEN json_valid(value) THEN json_type(value,'$.linkedPapers') IS NOT NULL ELSE 1 END);
+ CREATE INDEX IF NOT EXISTS recent ON papers(updated DESC);
+ ${version === 1 ? '' : 'PRAGMA user_version=1;'}
+ COMMIT;`)
       this.keyRepair = require('./repair-keys.cjs')(this)
       this.pendingRemovals = removal.recover(this)
       composer.compact(this)
@@ -76,7 +90,7 @@ class Store {
     }
   }
   get(k) {
-    const v = this.db.prepare('SELECT value FROM settings WHERE key=?').get(k)
+    const v = (this.getSetting ??= this.db.prepare('SELECT value FROM settings WHERE key=?')).get(k)
     return v && parse(v.value)
   }
   set(k, v) {
@@ -98,14 +112,16 @@ class Store {
     return b
   }
   item(id) {
-    const row = this.db.prepare('SELECT * FROM papers WHERE id=?').get(id)
+    const row = (this.getPaper ??= this.db.prepare('SELECT * FROM papers WHERE id=?')).get(id)
     return row && { ...row, metadata: parse(row.metadata) }
   }
   importPDF(bytes, name, meta = {}) {
     const b = Buffer.from(bytes)
     check(b.subarray(0, 1024).includes('%PDF-'), 'Not a PDF / PDF 文件头无效')
-    let id = hash(b),
-      found = this.item(id)
+    return this.#mergeOriginal(b, hash(b), name, meta)
+  }
+  #mergeOriginal(b, id, name, meta) {
+    const found = this.item(id)
     const created = !fs.existsSync(this.file(id))
     if (created || hash(fs.readFileSync(this.file(id))) !== id) atomic(this.file(id), b)
     return this.recordImport(id, name, meta, found, created)
@@ -117,7 +133,7 @@ class Store {
     check(b.subarray(0, 1024).includes('%PDF-'), 'Not a PDF / PDF 文件头无效')
     const id = hash(b),
       file = this.file(id)
-    if (fs.existsSync(file)) return this.importPDF(b, name, meta)
+    if (fs.existsSync(file)) return this.#mergeOriginal(b, id, name, meta)
     const stage = file + '.' + crypto.randomUUID() + '.tmp'
     const fd = fs.openSync(stage, 'wx', 0o600)
     try {
@@ -129,7 +145,7 @@ class Store {
       }
       check(this.file(id) === file)
       const found = this.item(id)
-      if (found && fs.existsSync(file)) return this.importPDF(b, name, meta)
+      if (found && fs.existsSync(file)) return this.#mergeOriginal(b, id, name, meta)
       fs.renameSync(stage, file)
       return this.recordImport(id, name, meta, found, true)
     } finally {
@@ -169,7 +185,10 @@ class Store {
     return this.item(id)
   }
   patch(id, p, automatic = false) {
-    let a = this.item(id)
+    const a = this.item(id)
+    return this.#applyPatch(id, p, automatic, a)
+  }
+  #applyPatch(id, p, automatic, a) {
     check(a)
     // An automatic metadata request may have been queued before a manual edit.
     if (automatic && a.metadata.manual) {
@@ -177,17 +196,18 @@ class Store {
       if (!Object.keys(other).length) return
       p = other
     }
-    this.db
-      .prepare('UPDATE papers SET title=?,author=?,subtitle=?,deleted=?,metadata=?,updated=? WHERE id=?')
-      .run(
-        p.title ?? a.title,
-        p.author ?? a.author,
-        p.subtitle ?? a.subtitle,
-        p.deleted ?? a.deleted,
-        json({ ...a.metadata, ...p.metadata }),
-        Date.now(),
-        id,
-      )
+    this.updatePaper ??= this.db.prepare(
+      'UPDATE papers SET title=?,author=?,subtitle=?,deleted=?,metadata=?,updated=? WHERE id=?',
+    )
+    this.updatePaper.run(
+      p.title ?? a.title,
+      p.author ?? a.author,
+      p.subtitle ?? a.subtitle,
+      p.deleted ?? a.deleted,
+      json({ ...a.metadata, ...p.metadata }),
+      Date.now(),
+      id,
+    )
   }
   list(q = '', matches) {
     this.bibliography ??= require('./bibliography.cjs')(this.db)
@@ -200,11 +220,12 @@ class Store {
   }
   removeFolder(folder) {
     this.tx(() => {
-      for (let p of this.list().papers)
-        if (p.metadata.folder === folder) this.patch(p.id, { metadata: { folder: null } })
+      const { papers, folders } = this.list()
+      for (const p of papers)
+        if (p.metadata.folder === folder) this.#applyPatch(p.id, { metadata: { folder: null } }, false, p)
       this.set(
         'folders',
-        (this.get('folders') || []).filter((f) => f.id !== folder),
+        folders.filter((f) => f.id !== folder),
       )
     })
   }
@@ -238,11 +259,13 @@ class Store {
             (item.metadata.folder || null) === origins[index++],
             'A paper changed collections. Reload before moving. / 论文所属课题已变动，请重新载入。',
           )
-        this.patch(
+        this.#applyPatch(
           id,
           action === 'move'
             ? { metadata: { folder: folder || null } }
             : { deleted: action === 'trash' ? Date.now() : 0 },
+          false,
+          item,
         )
       }
     })
@@ -252,14 +275,33 @@ class Store {
   }
   indexBatch(id, items, missingOnly = false) {
     check(Array.isArray(items) && items.length <= 128)
-    const query = this.db.prepare(
-      'INSERT OR ' + (missingOnly ? 'IGNORE' : 'REPLACE') + ' INTO pages VALUES (?,?,?,?)',
-    )
+    const mode = missingOnly ? 'IGNORE' : 'REPLACE'
+    const prefix = 'INSERT OR ' + mode + ' INTO pages VALUES '
+    // The reader normally sends twelve pages. Bind those in one SQLite call.
+    // Keep large pages and tail rows out of the two cached statements.
     return this.tx(() => {
+      const args = []
+      let length = 0,
+        single
+      const flush = () => {
+        if (args.length === 12 * 4 && length <= 128 * 1024) {
+          this.pageBatches ??= {}
+          this.pageBatches[mode] ??= this.db.prepare(prefix + Array(12).fill('(?,?,?,?)').join(','))
+          this.pageBatches[mode].run(...args)
+        } else if (args.length) {
+          single ??= this.db.prepare(prefix + '(?,?,?,?)')
+          for (let i = 0; i < args.length; i += 4) single.run(id, args[i + 1], args[i + 2], args[i + 3])
+        }
+        length = args.length = 0
+      }
       for (const { num, body, ...layout } of items) {
         check(Number.isInteger(num) && num > 0 && typeof body === 'string' && Array.isArray(layout.blocks))
-        query.run(id, num, body, json(layout))
+        const data = json(layout)
+        args.push(id, num, body, data)
+        length += body.length + data.length
+        if (args.length === 12 * 4 || length > 128 * 1024) flush()
       }
+      flush()
     })
   }
   index(id, num, data) {
@@ -268,13 +310,14 @@ class Store {
     this.db.prepare('INSERT OR REPLACE INTO pages VALUES (?,?,?,?)').run(id, num, body, json(layout))
   }
   pages(id) {
-    return this.db
-      .prepare('SELECT * FROM pages WHERE paper=? ORDER BY num')
-      .all(id)
-      .map(({ num, body, layout }) => {
-        const data = parse(layout)
-        return data.ocrAlternate ? ocrIndex.view(num, body, data) : { ...data, num, body }
-      })
+    if (!this.getPages) {
+      this.getPages = this.db.prepare('SELECT num,body,layout FROM pages WHERE paper=? ORDER BY num')
+      this.getPages.setReturnArrays(true)
+    }
+    return this.getPages.all(id).map(([num, body, layout]) => {
+      const data = parse(layout)
+      return data.ocrAlternate ? ocrIndex.view(num, body, data) : { ...data, num, body }
+    })
   }
   save(paper, kind, id, value) {
     check(['note', 'marks', 'chat', 'tr', 'pins', 'history', 'legacy', 'revision'].includes(kind))
@@ -284,13 +327,14 @@ class Store {
       table.prepare('DELETE FROM records WHERE paper=? AND kind=? AND id=?').run(paper, kind, id)
       return
     }
-    table
-      .prepare('INSERT OR REPLACE INTO records VALUES(?,?,?,?,?)')
-      .run(paper, kind, id, json(value), Date.now())
+    this.saveRecord ??= table.prepare('INSERT OR REPLACE INTO records VALUES(?,?,?,?,?)')
+    this.saveRecord.run(paper, kind, id, json(value), Date.now())
   }
   records(paper, reader = false) {
     let records = {
-      drafts: this.db.prepare('SELECT * FROM drafts WHERE paper=? ORDER BY created DESC').all(paper),
+      drafts: (this.getDrafts ??= this.db.prepare(
+        'SELECT * FROM drafts WHERE paper=? ORDER BY created DESC',
+      )).all(paper),
     }
     const filter =
       ' AND NOT (' + composer.pending + ')' + (reader ? " AND kind NOT IN ('note','chat','revision')" : '')
@@ -329,7 +373,13 @@ class Store {
       }
     }
     try {
-      return JSON.stringify(this.backup())
+      const { rows, originals } = this.backup()
+      // Every value comes directly from verified bytes encoded as base64.
+      // Encode arbitrary ids and rows with JSON.stringify, including Unicode.
+      const parts = Object.keys(originals).map((id) => JSON.stringify(id) + ':"' + originals[id] + '"')
+      return (
+        '{"format":"paperviz/1","rows":' + JSON.stringify(rows) + ',"originals":{' + parts.join(',') + '}}'
+      )
     } catch (e) {
       if (e.code === 'ERR_STRING_TOO_LONG' || (e instanceof RangeError && /string length/i.test(e.message)))
         throw Error(tooLarge)
@@ -350,23 +400,106 @@ class Store {
   }
   restore(pack, summary) {
     if (pack.format === 'paperviz-web/1') return require('./legacy.cjs')(this, pack, summary)
+    return this.#restore(pack, summary)
+  }
+  // Only an unpublished, empty native library may stage originals before
+  // starting the synchronous SQLite transaction. Never accept a receipt
+  // from the backup itself, an IPC argument, or an earlier restore.
+  async restoreSeparate(pack, guard) {
+    check(this.#creatingCopy && fs.lstatSync(path.join(this.root, incomplete)).isFile())
+    check(pack.format === 'paperviz/1' && pack.rows && pack.originals)
+    const initialVersion = this.db.prepare('PRAGMA data_version').get().data_version
+    check(
+      tables.every(
+        (t) => Array.isArray(pack.rows[t]) && !this.db.prepare('SELECT 1 FROM ' + t + ' LIMIT 1').get(),
+      ),
+    )
+    check(!fs.readdirSync(this.dir).length)
+    const papers = pack.rows.papers
+    const staged = new Map()
+    const flush = (fd) => new Promise((resolve, reject) => fs.fsync(fd, (e) => (e ? reject(e) : resolve())))
+    let i = 0,
+      width = 4
+    while (i < papers.length) {
+      guard()
+      const batch = []
+      let failure
+      try {
+        while (i < papers.length && batch.length < width) {
+          const { id } = papers[i]
+          const source = pack.originals[id]
+          check(typeof source === 'string' && !staged.has(id), modified)
+          const file = this.file(id)
+          let fd
+          try {
+            fd = fs.openSync(file, 'wx', 0o600)
+          } catch (error) {
+            if (!batch.length || !['EMFILE', 'ENFILE'].includes(error.code)) throw error
+            // Drain these handles, then retry this untouched file alone.
+            width = 1
+            break
+          }
+          batch.push(fd)
+          const bytes = Buffer.from(source, 'base64')
+          check(hash(bytes) === id && bytes.subarray(0, 1024).includes('%PDF-'), modified)
+          fs.writeFileSync(fd, bytes)
+          staged.set(id, { source, identity: originalVersion(fs.fstatSync(fd, { bigint: true }), true) })
+          i++
+        }
+        const results = await Promise.allSettled(batch.map(flush))
+        failure = results.find((r) => r.status === 'rejected')?.reason
+      } finally {
+        for (const fd of batch) {
+          try {
+            fs.closeSync(fd)
+          } catch (e) {
+            failure ??= e
+          }
+        }
+      }
+      if (failure) throw failure
+    }
+    guard()
+    const report = { skipped: 0, combined: 0 }
+    report.imported = this.#restore(pack, report, staged, initialVersion)
+    check(fs.readdirSync(this.dir).length === staged.size, modified)
+    for (const [id, entry] of staged)
+      check(originalVersion(fs.lstatSync(this.file(id), { bigint: true })) === entry.version, modified)
+    return report
+  }
+  #restore(pack, summary, staged, initialVersion) {
     check(pack.format === 'paperviz/1' && pack.rows && pack.originals)
     let made = []
     try {
       return this.tx(() => {
+        // After BEGIN IMMEDIATE, no other connection can change the staged
+        // library between this check and the end of the restore transaction.
+        if (staged)
+          check(
+            this.db.prepare('PRAGMA data_version').get().data_version === initialVersion,
+            'Recovery library changed / 恢复期间临时书库已被修改',
+          )
         const { rows, originals } = pack
         check(tables.every((t) => Array.isArray(rows[t])))
         const supplied = new Set(rows.papers.map((r) => r.id))
         check(supplied.size === rows.papers.length, 'Duplicate paper identity / 备份论文标识重复')
         const local = this.list()
+        if (staged) check(!local.papers.length && supplied.size === staged.size, modified)
         require('./guide.cjs').restoreStarter(this, rows, local)
         const exist = new Set(local.papers.map((p) => p.id))
         for (let r of rows.papers) {
+          if (staged) {
+            const entry = staged.get(r.id)
+            check(entry && entry.source === originals[r.id], modified)
+            const stat = fs.lstatSync(this.file(r.id), { bigint: true })
+            check(originalVersion(stat, true) === entry.identity, modified)
+            entry.version = originalVersion(stat)
+            // Decode once. Independently verify the complete file on disk.
+            this.read(r.id)
+            continue
+          }
           let b = Buffer.from(originals[r.id] || '', 'base64')
-          check(
-            hash(b) === r.id && b.subarray(0, 1024).includes('%PDF-'),
-            'Missing or modified PDF / 缺失或损坏的原件',
-          )
+          check(hash(b) === r.id && b.subarray(0, 1024).includes('%PDF-'), modified)
           if (!fs.existsSync(this.file(r.id))) {
             atomic(this.file(r.id), b)
             made.push(r.id)
@@ -431,12 +564,17 @@ class Store {
             if (['pages', 'drafts', 'records'].includes(t))
               check(supplied.has(r.paper) && Object.hasOwn(originals, r.paper))
             if (t === 'settings' && r.key === 'folders') {
-              let folders = this.get('folders') || []
+              const folders = this.get('folders') || []
               const incoming = parse(r.value)
               check(Array.isArray(incoming))
+              // Preserve local names and order. The first new occurrence wins.
+              const seen = new Set(folders.map((f) => f.id))
               for (const f of incoming) {
                 check(typeof f.name === 'string' && typeof f.id === 'string')
-                if (!folders.some((o) => o.id === f.id)) folders.push(f)
+                if (!seen.has(f.id)) {
+                  folders.push(f)
+                  seen.add(f.id)
+                }
               }
               this.set('folders', folders)
               continue
@@ -454,7 +592,8 @@ class Store {
               if (!reviewFlags.has(r.key)) continue
             }
             if (r.paper && exist.has(r.paper)) continue
-            for (const k of ['metadata', 'layout', 'value']) if (keys.includes(k)) parse(r[k])
+            // Paper metadata and page layouts were already decoded above.
+            if (t === 'records' || t === 'settings') parse(r.value)
             try {
               stmt.run(...keys.map((k) => r[k]))
             } catch (e) {

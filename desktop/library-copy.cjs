@@ -116,7 +116,7 @@ function copyRows(root, target) {
 
 // Clone on filesystems that support copy-on-write. Never hard-link a PDF.
 // Verify the destination from disk in bounded chunks before publishing it.
-function copyOriginal(root, target, id, buffer, check) {
+function cloneOriginal(root, target, id) {
   const name = id + '.pdf'
   const from = path.join(root, 'originals', name),
     to = path.join(target, 'originals', name)
@@ -124,7 +124,10 @@ function copyOriginal(root, target, id, buffer, check) {
   fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL | fs.constants.COPYFILE_FICLONE)
   requireTrue(identity(from) === before && identity(to) !== before, changed)
   fs.chmodSync(to, 0o600)
-  const file = fs.openSync(to, 'r+')
+  return to
+}
+
+function verifyOriginal(file, to, id, buffer, check) {
   try {
     const stamp = version(fs.fstatSync(file, { bigint: true }))
     const digest = createHash('sha256')
@@ -138,15 +141,14 @@ function copyOriginal(root, target, id, buffer, check) {
       length += count
     }
     requireTrue(digest.digest('hex') === id, '原件缺失或指纹不符，请先重新关联 · Missing or changed PDF')
-    fs.fsyncSync(file)
-    requireTrue(fileVersion(to) === stamp, changed)
-    return { length, to, stamp }
-  } finally {
+    return { file, length, to, stamp }
+  } catch (error) {
     fs.closeSync(file)
+    throw error
   }
 }
 
-function copyInto(
+function prepareCopy(
   root,
   target,
   { expected = fingerprint(root), check = () => {}, progress = () => {} } = {},
@@ -175,24 +177,78 @@ function copyInto(
   let bytes = 0,
     done = 0
   progress({ total: ids.length, done, bytes })
-  for (const id of ids) {
-    check()
+  // Keep one hash buffer. Limit open descriptors and report large copies
+  // promptly even when a drive is too slow to fill a group within 120 ms.
+  function* batches(limit) {
+    let pending
+    for (let i = 0; i < ids.length;) {
+      const batch = []
+      const deadline = performance.now() + 120
+      try {
+        do {
+          check()
+          intact()
+          const id = ids[i]
+          let to, file
+          try {
+            if (pending) requireTrue(fileVersion(pending.to) === pending.stamp, changed)
+            to = pending?.to ?? cloneOriginal(root, target, id)
+            file = fs.openSync(to, 'r+')
+          } catch (error) {
+            if (!batch.length || !['EMFILE', 'ENFILE'].includes(error.code)) throw error
+            // Drain the descriptors we hold, then continue one file at a time.
+            // A successful clone must be verified in place, never overwritten.
+            if (to) pending = { to, stamp: fileVersion(to) }
+            limit = 1
+            break
+          }
+          batch.push(verifyOriginal(file, to, id, buffer, check))
+          pending = undefined
+          i++
+        } while (i < ids.length && batch.length < limit && performance.now() < deadline)
+        yield batch
+      } finally {
+        // A failed open, cancellation, fsync or close must not leak other fds.
+        let failure
+        for (const { file } of batch) {
+          try {
+            fs.closeSync(file)
+          } catch (error) {
+            failure ??= error
+          }
+        }
+        if (failure) throw failure
+      }
+      for (const { to, stamp, length } of batch) {
+        check()
+        requireTrue(fileVersion(to) === stamp, changed)
+        files.push({ to, stamp })
+        bytes += length
+        progress({ total: ids.length, done: ++done, bytes })
+      }
+    }
+  }
+  function finish() {
+    // A file verified early in the transfer might since have moved, been
+    // replaced or edited by a sync client. Check its metadata before commit.
     intact()
-    const entry = copyOriginal(root, target, id, buffer, check)
-    files.push(entry)
-    bytes += entry.length
-    progress({ total: ids.length, done: ++done, bytes })
+    for (const { to, stamp } of files) {
+      check()
+      requireTrue(fileVersion(to) === stamp, changed)
+    }
+    intact()
+    fs.unlinkSync(flag)
+    return { done, bytes, total: ids.length }
   }
-  // A file verified early in the transfer might since have moved, been
-  // replaced or edited by a sync client. Check its metadata before commit.
-  intact()
-  for (const { to, stamp } of files) {
-    check()
-    requireTrue(fileVersion(to) === stamp, changed)
+  return { batches, finish }
+}
+
+function copyInto(root, target, options) {
+  const plan = prepareCopy(root, target, options)
+  for (const batch of plan.batches(1)) {
+    for (const { file } of batch) fs.fsyncSync(file)
   }
-  intact()
-  fs.unlinkSync(flag)
-  return { done, bytes, total: ids.length }
+  return plan.finish()
 }
 
 function destination(root, folder) {
@@ -206,7 +262,7 @@ function destination(root, folder) {
   return { parent, folderId: identity(parent, true) }
 }
 
-function snapshot(root, { parent, folderId, expected }, options = {}) {
+function staging({ parent, folderId }, options) {
   requireTrue(identity(parent, true) === folderId, changed)
   const tmp = fs.mkdtempSync(path.join(parent, '.pv-copy-'))
   const owned = ownership(tmp)
@@ -214,8 +270,7 @@ function snapshot(root, { parent, folderId, expected }, options = {}) {
   const localDay = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
   const target = path.join(parent, 'PaperViz Backup ' + localDay + ' ' + tmp.slice(-6))
   let published = false
-  try {
-    const report = copyInto(root, tmp, { ...options, expected })
+  function publish(report) {
     requireTrue(
       owned() && identity(parent, true) === folderId && !fs.lstatSync(target, { throwIfNoEntry: false }),
       changed,
@@ -224,8 +279,45 @@ function snapshot(root, { parent, folderId, expected }, options = {}) {
     fs.renameSync(tmp, target)
     published = true
     return { ...report, target }
-  } finally {
+  }
+  function cleanup() {
     if (!published && owned()) fs.rmSync(tmp, { recursive: true, force: true })
   }
+  return { tmp, publish, cleanup }
 }
-module.exports = { ownership, fingerprint, boundSource, destination, copyInto, snapshot, incomplete }
+function snapshot(root, descriptor, options = {}) {
+  const stage = staging(descriptor, options)
+  try {
+    return stage.publish(copyInto(root, stage.tmp, { ...options, expected: descriptor.expected }))
+  } finally {
+    stage.cleanup()
+  }
+}
+// The background worker can overlap each file's own fsync. Await even the
+// stragglers on failure before releasing descriptors or removing the stage.
+async function snapshotAsync(root, descriptor, options = {}) {
+  const stage = staging(descriptor, options)
+  try {
+    const plan = prepareCopy(root, stage.tmp, { ...options, expected: descriptor.expected })
+    const flush = ({ file }) =>
+      new Promise((resolve, reject) => fs.fsync(file, (error) => (error ? reject(error) : resolve())))
+    for (const batch of plan.batches(16)) {
+      const results = await Promise.allSettled(batch.map(flush))
+      const failure = results.find((item) => item.status === 'rejected')
+      if (failure) throw failure.reason
+    }
+    return stage.publish(plan.finish())
+  } finally {
+    stage.cleanup()
+  }
+}
+module.exports = {
+  snapshotAsync,
+  ownership,
+  fingerprint,
+  boundSource,
+  destination,
+  copyInto,
+  snapshot,
+  incomplete,
+}

@@ -26,10 +26,22 @@ export async function indexPages({ id, doc, cache, alive, paused, progress, erro
     }
     if (alive()) progress(cache.slice())
   }
+  // Let the PDF worker prepare one more page while we assemble or save the
+  // current one. Keep the first two pages serial and consume in source order.
+  let ahead
   for (let i = 0; i < doc.numPages && alive() && !paused(); i++) {
+    const pending = ahead
+    ahead = undefined
     if (cache[i]) continue
     try {
-      const pg = await extract(doc, i + 1)
+      const current = pending ?? extract(doc, i + 1)
+      if (i >= 2 && i + 1 < doc.numPages && !cache[i + 1]) {
+        ahead = extract(doc, i + 2)
+        // Report a failure at its own turn. A pause, a closed reader or
+        // an OCR replacement may mean this promise is never consumed.
+        ahead.catch(() => {})
+      }
+      const pg = await current
       if (!alive()) return failed
       if (!cache[i]) batch.push({ ...pg, num: i + 1 })
       if (i < 2 || batch.length >= 12) await flush()

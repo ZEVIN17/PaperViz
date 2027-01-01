@@ -85,6 +85,7 @@ function tokenWidths(text, words, style, measure) {
 }
 function lineBreaks(tokens, slots, size, style, measure, pad = 1, target = 0) {
   const { words, widths, limits, offsets } = tokens
+  const totalWidth = widths[widths.length - 1]
   // Each accepted run must satisfy the token estimate or the single
   // token check below. Reject only sizes that cannot possibly fit.
   let capacity = 0
@@ -100,7 +101,7 @@ function lineBreaks(tokens, slots, size, style, measure, pad = 1, target = 0) {
     if (n === words.length) return fragments
     const start = n
     const left = target - fragments.length
-    const desired = left > 1 ? Math.min(cap, (widths.at(-1) - widths[n]) / (left - 0.32)) : cap
+    const desired = left > 1 ? Math.min(cap, (totalWidth - widths[n]) / (left - 0.32)) : cap
     while (n < words.length) {
       const estimate = widths[n + 1] - widths[start] + limits[n]
       if (estimate > cap + 0.001 || (n > start && estimate > desired + 0.38)) break
@@ -259,7 +260,13 @@ function tokensFor(value, style, measure, multiple) {
   const groups = multiple && groupedWords(value, words)
   const plain = tokenWidths(value, words, style, measure)
   const grouped = groups && groups.length < words.length && tokenWidths(value, groups, style, measure)
-  const result = { plain, grouped }
+  const snippets =
+    multiple &&
+    value
+      .match(/[^。！？!?]+(?:[。！？!?]+|$)/gu)
+      ?.map((t) => t.trim())
+      .filter(Boolean)
+  const result = { plain, grouped, snippets }
   if (cache) {
     if (cache.size >= 48) cache.delete(cache.keys().next().value)
     cache.set(key, result)
@@ -281,19 +288,13 @@ function fit(item, value, geometry, measure, painted) {
   const min = Math.min(base, Math.max(7, base * 0.76))
   // A row of a two-column list can be a complete sentence. Avoid packing
   // two translated entries onto a line just because they became shorter.
-  const snippets =
-    rows.length > 1 &&
-    value
-      .match(/[^。！？!?]+(?:[。！？!?]+|$)/gu)
-      ?.map((t) => t.trim())
-      .filter(Boolean)
+  const { plain, grouped, snippets } = tokensFor(value, style, measure, slots.length > 1)
   const preserve =
     snippets?.length === rows.length &&
     snippets.join('').replace(/\s/g, '') === value.replace(/\s/g, '') &&
     rows.every((row) =>
       /[.!?。！？]$/u.test(runs.filter((r) => Math.abs(r.y - row.y) < row.size * 0.35).at(-1)?.key || ''),
     )
-  const { plain, grouped } = tokensFor(value, style, measure, slots.length > 1)
   const sentences =
     preserve && snippets.map((s) => tokenWidths(s, s.match(tokenPattern) || [], style, measure))
   const clear = (lines) =>

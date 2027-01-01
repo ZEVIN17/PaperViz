@@ -1,3 +1,4 @@
+import versionLabel from '../desktop/version-label.cjs'
 import { VaultSettings } from './Knowledge'
 import { ZoteroSettings } from './zotero-settings'
 import LibrarySettings from './LibrarySettings'
@@ -289,7 +290,7 @@ export default function Settings({ initial, close }) {
                 )}
               </p>
               <p>
-                PaperViz {lib.version === '0.0.0' ? 'V0.0' : lib.version} · {lib.platform} · {lib.papers.length} {t('篇论文', 'papers')} ·{' '}
+                PaperViz {versionLabel(lib.version)} · {lib.platform} · {lib.papers.length} {t('篇论文', 'papers')} ·{' '}
                 {t('本地存储，无遥测', 'Local storage, no telemetry')}
               </p>
               <h4>{t('导出反馈', 'Export feedback')}</h4>

@@ -6,6 +6,7 @@ const { initialize, blocked } = require('./mirror-files.cjs')
 function createMirror({ store, root, config, set, send }) {
   const library = store && path.join(store.root, 'library.sqlite')
   let worker,
+    warming,
     cancelled,
     retry,
     wake,
@@ -31,8 +32,14 @@ function createMirror({ store, root, config, set, send }) {
         return order[a.state] - order[b.state] || b.updatedAt - a.updatedAt
       }),
   })
+  function stopPreload() {
+    const pending = warming
+    warming = null
+    pending?.terminate().catch(() => {})
+  }
   function stop() {
     session++
+    stopPreload()
     clearTimeout(wake)
     clearTimeout(retry)
     retry = wake = null
@@ -62,14 +69,14 @@ function createMirror({ store, root, config, set, send }) {
     else status.set(item.paper, item)
     send?.({ type: 'mirror', ...item })
   }
-  function start() {
+  function start(preloaded) {
     if (!enabled()) throw blocked()
     if (worker) return
     const grant = config().mirror
     cancelled = new SharedArrayBuffer(4)
-    const local = (worker = new Worker(path.join(__dirname, 'mirror-worker.cjs'), {
-      workerData: { library, root, vault: config().vault, grant, cancelled },
-    }))
+    const workerData = { library, root, vault: config().vault, grant, cancelled }
+    const local = preloaded || new Worker(path.join(__dirname, 'mirror-worker.cjs'), { workerData })
+    worker = local
     local.on('message', (event) => {
       if (local !== worker) return
       if (event.event) {
@@ -93,6 +100,7 @@ function createMirror({ store, root, config, set, send }) {
     }
     local.on('error', failed)
     local.on('exit', failed)
+    if (preloaded) local.postMessage(workerData)
   }
   function request(op, data = {}) {
     start()
@@ -170,18 +178,50 @@ function createMirror({ store, root, config, set, send }) {
       schedule()
     else if (['guide', 'import', 'connect.attachment'].includes(op) && result?.id) schedule(result.id)
   }
+  function preload() {
+    // One empty worker at most, even when two settings windows overlap.
+    // If startup fails, the normal first sync starts a fresh worker.
+    if (worker || warming) return
+    try {
+      const local = new Worker(path.join(__dirname, 'mirror-start.cjs'), { workerData: { mirror: true } })
+      warming = local
+      local.unref()
+      const release = () => {
+        if (warming === local) warming = null
+      }
+      local.once('error', release)
+      local.once('exit', release)
+      return local
+    } catch {}
+  }
+  async function authorize(vault, zh, layout, check, apply) {
+    const pending = preload()
+    try {
+      const settings = await initialize(library, vault, zh, check, layout)
+      check()
+      apply(settings)
+      const ready = pending && pending === warming
+      if (ready) warming = null
+      stop()
+      if (ready) {
+        pending.ref()
+        start(pending)
+      }
+      schedule(null, 0)
+    } finally {
+      if (pending && pending === warming) stopPreload()
+    }
+  }
   async function activate({ vault, zh, layout, check, resetVault }) {
     const current = session
     const guard = () => {
       if (session !== current) throw blocked()
       check()
     }
-    const settings = await initialize(library, vault, zh, guard, layout)
-    guard()
-    set({ vault, note: config().vault === vault ? config().note : '', mirror: settings })
-    resetVault()
-    stop()
-    schedule(null, 0)
+    await authorize(vault, zh, layout, guard, (settings) => {
+      set({ vault, note: config().vault === vault ? config().note : '', mirror: settings })
+      resetVault()
+    })
   }
   async function enable({ vault, zh, allow }) {
     if (allow !== true || !library || !vault || vault !== config().vault) throw blocked()
@@ -189,11 +229,7 @@ function createMirror({ store, root, config, set, send }) {
     const check = () => {
       if (session !== current || vault !== config().vault) throw blocked()
     }
-    const settings = await initialize(library, vault, zh, check)
-    check()
-    set({ mirror: settings })
-    stop()
-    schedule(null, 0)
+    await authorize(vault, zh, undefined, check, (mirror) => set({ mirror }))
   }
   if (enabled()) schedule(null, 600)
   return { changed, activate, enable, stop, overview, paperStatus, sync, request, enabled }

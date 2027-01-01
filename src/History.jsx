@@ -35,6 +35,7 @@ import {
 import { recoverChats } from './chat-recovery'
 import { recoveryContent } from './emergency-export'
 import { usePaperMirror, mirrorLabel } from './usePaperMirror'
+import { createSearchQueue } from './search-queue'
 import './history.css'
 
 const cached = new WeakMap()
@@ -164,6 +165,7 @@ export function History({ kind, book, visible, disabled = false, mirror }) {
   const search = useRef(),
     request = useRef(0),
     list = useRef()
+  const [searchQueue] = useState(createSearchQueue)
   const q = query.trim()
   const localOnly = !book.partial && scope === 'paper' && !n
   // A saved comparison can arrive outside this reader's note editor.
@@ -197,25 +199,25 @@ export function History({ kind, book, visible, disabled = false, mirror }) {
     let live = true
     busy(true)
     setRemote(null)
-    const timer = setTimeout(
-      () =>
-        call('history', { kind, paper: paper.id, q, scope, includeHome: book.partial || !!changes })
-          .then(
-            (data) => {
-              if (live) setRemote({ scope, q, rows, data })
-            },
-            (e) => {
-              if (live) toast(e)
-            },
-          )
-          .finally(() => {
-            if (live) busy(false)
-          }),
-      q ? 100 : 0,
-    )
+    searchQueue.schedule(q, async () => {
+      try {
+        const data = await call('history', {
+          kind,
+          paper: paper.id,
+          q,
+          scope,
+          includeHome: book.partial || !!changes,
+        })
+        if (live) setRemote({ scope, q, rows, data })
+      } catch (e) {
+        if (live) toast(e)
+      } finally {
+        if (live) busy(false)
+      }
+    })
     return () => {
       live = false
-      clearTimeout(timer)
+      searchQueue.cancel()
     }
   }, [visible, scope, q, rows, localOnly, book.partial, changes])
   useLayoutEffect(() => {

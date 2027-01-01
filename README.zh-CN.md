@@ -19,7 +19,7 @@
     <source media="(prefers-color-scheme: dark)" srcset="media/press/brand-site-zh-CN-dark.png">
     <img alt="前往 PaperViz 官网看演示、下载安装包" width="234" src="media/press/brand-site-zh-CN.png">
   </picture></a><br>
-  <a href="https://github.com/ZEVIN17/PaperViz/releases/download/v0.0.0/PaperViz-V0.0-mac-arm64.dmg">Mac（Apple 芯片）</a> · <a href="https://github.com/ZEVIN17/PaperViz/releases/download/v0.0.0/PaperViz-V0.0-win-x64.exe">Windows x64</a> · <a href="docs/GUIDE.zh-CN.md">指南</a>
+  <a href="https://github.com/ZEVIN17/PaperViz/releases/download/v0.5.0/PaperViz-V0.5-mac-arm64.dmg">Mac（Apple 芯片）</a> · <a href="https://github.com/ZEVIN17/PaperViz/releases/download/v0.5.0/PaperViz-V0.5-win-x64.exe">Windows x64</a> · <a href="docs/GUIDE.zh-CN.md">指南</a>
 </p>
 
 <p align="center">
@@ -29,6 +29,8 @@
 <p align="center">
   <a href="#轻松上手">轻松上手</a> · <a href="#阅读工具">阅读工具</a> · <a href="#跨篇对读">跨篇对读</a> · <a href="#连接常用工具">工具连接</a> · <a href="#安装与数据">安装与数据</a>
 </p>
+
+**[V0.5 更新](https://github.com/ZEVIN17/PaperViz/releases/tag/v0.5.0)** · 全文翻译时可以先读已保存的译文。翻译与问答可分别选模型，聊天中也能直接切换常用模型。
 
 ## 轻松上手
 
@@ -82,7 +84,7 @@
   <a href="evidence/vzero/showcase/zh-translate.png"><img width="650" src="media/press/tour-zh-word.webp" alt="左侧原文高亮了 bidirectional，右侧本机词典显示音标、词性和中文释义「双向」。"></a>
 </p>
 
-接入翻译服务后，可以先试译一段，再翻译全文。等待时照常读原文，完成后能逐页对照，也能[导出双语 PDF](docs/TRANSLATION.zh-CN.md)。
+接入翻译服务后，可以先试译一段，也可以翻译全文。PaperViz 会优先处理当前页，并按服务能力并行翻译。进度按已保存译文对应的原文长度计算，原样保留的公式等段落单列。点 **先读译文** 就能边译边看，完成后可[导出双语 PDF](docs/TRANSLATION.zh-CN.md)。
 
 <details>
 <summary>看看双语对照时，图表和题注怎么排</summary>
@@ -164,7 +166,7 @@
 
 ### Codex、Claude Code 与本地模型
 
-接入你已经在用的客户端、本地模型或兼容 API。比如用本地模型翻译，再把读表时的问题交给 Codex。[翻译和问答可以分别选服务](docs/connect/README.zh-CN.md#选择服务)。
+可连接 Codex、Claude Code、本机模型，以及兼容 OpenAI 或 Anthropic Messages 的自定义接口。首次设置或在设置中，[分别选择翻译和问答模型](docs/connect/README.zh-CN.md#选择服务)，同一服务下也能分开选。把常用问答模型存好，读图、核对数据或讨论结论时可在对话中切换。
 
 <p align="center">
   <a href="evidence/vzero/showcase/zh-agent.png"><img width="620" src="media/press/tour-zh-agent.webp" alt="研读助手设置中列出了 Codex、Claude Code、本地模型和自备 API 等选项。检测到 Codex 后仍需授权。"></a>
@@ -172,7 +174,7 @@
 
 ## 安装与数据
 
-| [PaperViz V0.0](https://github.com/ZEVIN17/PaperViz/releases/tag/v0.0.0) | 安装方式 | 签名状态 |
+| [PaperViz V0.5](https://github.com/ZEVIN17/PaperViz/releases/tag/v0.5.0) | 安装方式 | 签名状态 |
 | --- | --- | --- |
 | Mac（Apple 芯片） | 打开 DMG，把 PaperViz 拖到「应用程序」 | 临时签名，未经 Apple 公证 |
 | Windows x64 | 运行 EXE，按提示安装 | 未签名 |

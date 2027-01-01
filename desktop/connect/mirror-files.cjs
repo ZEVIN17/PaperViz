@@ -2,6 +2,7 @@
 
 const fs = require('node:fs')
 const fsp = require('node:fs/promises')
+const { setImmediate: yieldTurn } = require('node:timers/promises')
 const path = require('node:path')
 const { randomUUID } = require('node:crypto')
 const { vaultRoot, target, hash, invalid, conflict } = require('./vault.cjs')
@@ -77,20 +78,22 @@ async function initialize(library, vault, zh, check, layout) {
 // Look for ASCII identifiers only, keeping one window and enough preceding
 // bytes to disambiguate a split marker from the middle of an ordinary line.
 async function managedIds(handle, guard) {
-  const stat = await handle.stat()
+  const stat = fs.fstatSync(handle)
   if (!stat.isFile() || stat.nlink !== 1) throw Error(invalid)
   const end = Math.min(stat.size, 20 * 1024 * 1024)
   const ids = new Set()
   let offset = 0,
-    carry = ''
+    carry = '',
+    windows = 0
   let buffer = Buffer.allocUnsafe(Math.min(end, 8192))
   while (offset < end) {
     if (offset) {
-      guard()
+      if (++windows % 16 === 0) await yieldTurn()
       if (offset === 8192) buffer = Buffer.allocUnsafe(Math.min(end - offset, 65536))
     }
     const size = Math.min(buffer.length, end - offset)
-    const { bytesRead } = await handle.read(buffer, 0, size, offset)
+    guard()
+    const bytesRead = fs.readSync(handle, buffer, 0, size, offset)
     if (!bytesRead) throw Error(conflict)
     const text = carry + buffer.toString('latin1', 0, bytesRead)
     for (const marker of text.matchAll(/^<!-- paperviz:([0-9a-f]{64}):/gm)) {
@@ -110,6 +113,7 @@ async function catalog(vault, guard, visit) {
     if (depth > 20) throw Error(invalid)
     guard()
     const dir = path.dirname(await target(vault, relative + '/probe.tmp'))
+    guard()
     for (const entry of await fsp.readdir(dir, { withFileTypes: true })) {
       if (entry.name.startsWith('.') || entry.isSymbolicLink()) continue
       const name = relative + '/' + entry.name
@@ -119,20 +123,27 @@ async function catalog(vault, guard, visit) {
       }
       if (!entry.isFile() || !/\.md$/i.test(entry.name)) continue
       if (++seen > 100000) throw Error(invalid)
+      // Leave room for watcher events during large scans. The main process
+      // can still revoke this worker via Atomics before any individual read.
+      if (seen % 16 === 0) await yieldTurn()
       guard()
       const file = await target(vault, name).catch((e) => {
         if (e.message === invalid) return null
         throw e
       })
       if (!file) continue
-      const handle = await fsp.open(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0))
+      // A grant can be revoked during path resolution or a blocking read.
+      guard()
+      const handle = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0))
       try {
-        for (const id of await managedIds(handle, guard)) {
+        const ids = await managedIds(handle, guard)
+        guard()
+        for (const id of ids) {
           visit?.(id, name)
           result.set(id, result.has(id) ? null : name)
         }
       } finally {
-        await handle.close()
+        fs.closeSync(handle)
       }
     }
   }

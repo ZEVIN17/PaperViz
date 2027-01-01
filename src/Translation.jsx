@@ -1,3 +1,4 @@
+import { usePrintIntent } from './print-intent'
 import React, { useState, useRef, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { Link2, Unlink2, FileDown, Bookmark, Settings2, RotateCw, ArrowUpRight, Square } from 'lucide-react'
@@ -16,7 +17,7 @@ import {
 } from './translation-session'
 import { companion } from './sample'
 import { Folio } from './Folio'
-import { TranslationWait } from './TranslationWait'
+import { TranslationPreview, TranslationWait } from './TranslationWait'
 import './translation.css'
 import { Lens, LensSwitch } from './Lens'
 export function Translation() {
@@ -43,6 +44,7 @@ export function Translation() {
   )
   const [menu, Menu] = useState(null)
   const [opened, Opened] = useState(false)
+  const [preview, setPreview] = useState(null)
   const [continuous, setContinuous] = useState(false)
   const reading = useRef({ scale: 1 })
   const [opening, openingPaper] = useState(false)
@@ -81,7 +83,13 @@ export function Translation() {
   const current = useRef()
   current.current = { pages, marks, change }
   const project = useMemo(() => editionProjection(indexed, s ? companion : null), [indexed, s])
-  const { count, pages: values, high } = useMemo(() => project(translations), [project, translations])
+  const {
+    count,
+    progress: textProgress,
+    pages: values,
+    high,
+    readable,
+  } = useMemo(() => project(translations), [project, translations])
   const visibleHigh = useMemo(() => translationHighlights(high, marks, blocks), [high, marks, blocks])
   function tr(b) {
     if (s && !b.ocrActive) return companion(b.text)
@@ -185,6 +193,7 @@ export function Translation() {
     Y('')
     progress('')
     try {
+      call('print.prepare', { kind: 'edition' }).catch(() => {})
       const { dual } = await import('./export')
       if (!active()) return
       let mode, counts
@@ -234,6 +243,7 @@ export function Translation() {
     } catch (e) {
       if (active()) Y(e.message)
     } finally {
+      call('print.discard', { kind: 'edition' }).catch(() => {})
       if (exporting.current === task) {
         if (!task.cancelled && current.current.pages !== pages)
           Y(
@@ -284,6 +294,17 @@ export function Translation() {
   }, [panel])
   const active = panel === 'translate'
   const full = mode === 'paper'
+  function closePreview() {
+    setPreview(null)
+    // The entry point disappears when the final batch lands with the dialog open.
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body)
+        header?.querySelector('button:not(:disabled)')?.focus({ preventScroll: true })
+    })
+  }
+  useEffect(() => {
+    if (!active || !full || !readable) setPreview(null)
+  }, [active, full, readable])
   const pageCount = useMemo(() => pages.filter(Boolean).length, [pages])
   const parsed = pageCount === pages.length
   const missing = useMemo(() => pages.find((p) => p && !p.blocks?.length), [pages])
@@ -291,6 +312,7 @@ export function Translation() {
   const complete = processed && !missing
   const sampleOcr = s && pages.some((p) => p?.ocrActive)
   const stage = task.target === target ? task.phase : 'idle'
+  const printIntent = usePrintIntent('edition', active && full && complete && !busy && !show)
   const interrupted = ['paused', 'cancelled', 'failed'].includes(stage)
   const checking = !s && task.stale
   const waiting =
@@ -497,7 +519,12 @@ export function Translation() {
               {exportStage === 'running' ? exportProgress || '…' : '…'}
             </Btn>
           ) : processed && !busy && !painting ? (
-            <Btn label={t('双语 PDF', 'Bilingual PDF')} icon={FileDown} onClick={download} />
+            <Btn
+              {...printIntent}
+              label={t('双语 PDF', 'Bilingual PDF')}
+              icon={FileDown}
+              onClick={download}
+            />
           ) : !s && (passages || (busy && !waiting)) ? (
             <Btn
               disabled={!all.length && !busy}
@@ -604,7 +631,9 @@ export function Translation() {
           {(waiting || painting) && (
             <TranslationWait
               phase={phase}
+              overlapping={task.overlapping}
               count={count}
+              textProgress={textProgress}
               total={all.length}
               indexed={pageCount}
               pages={pages.length}
@@ -615,12 +644,22 @@ export function Translation() {
               cancel={() => session.stop('cancelled')}
               resume={() => run(all, false, true)}
               passages={() => Opened(true)}
+              preview={readable ? () => setPreview(position.current.page) : undefined}
               connected={c.translationReady}
               destination={service.target}
               caution={service.caution}
             >
               {reviewButton}
             </TranslationWait>
+          )}
+          {preview != null && readable && (
+            <TranslationPreview
+              indexed={indexed}
+              values={values}
+              initial={preview}
+              close={closePreview}
+              complete={complete && !busy}
+            />
           )}
           {passages && (
             <small className="legend">
