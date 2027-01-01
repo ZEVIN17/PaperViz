@@ -1,7 +1,7 @@
 {
   "name": "paperviz-community",
   "productName": "PaperViz",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Local-first research reader and notebook",
   "author": "PaperViz contributors",
   "license": "Apache-2.0",

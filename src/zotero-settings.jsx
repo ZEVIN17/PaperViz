@@ -5,6 +5,7 @@ import { LibraryLinks } from './LibraryLinks'
 import Detail from './zotero-detail'
 import './zotero-settings.css'
 
+const ZoteroSync = React.lazy(() => import('./ZoteroSync'))
 const stateLabel = (status, t) =>
   ({
     new: t('已关联', 'Linked'),
@@ -282,6 +283,11 @@ export function ZoteroSettings({ children, busy, clear }) {
             </summary>
             {manage && <LibraryLinks mode="collection" disabled={busy} />}
           </details>
+          {config.collection && (
+            <React.Suspense fallback={null}>
+              <ZoteroSync key={config.collection.key} collection={config.collection} />
+            </React.Suspense>
+          )}
           {children}
         </>
       ) : (

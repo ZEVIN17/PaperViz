@@ -295,4 +295,4 @@ function createZotero({ electron, request = fetch }) {
     test: () => get('', 'test'),
   }
 }
-module.exports = { createZotero, keyOf, serverId }
+module.exports = { createZotero, keyOf, serverId, entry, publicationField }

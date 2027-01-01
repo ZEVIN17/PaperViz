@@ -265,6 +265,7 @@ function App() {
     window.addEventListener('unhandledrejection', err)
     window.addEventListener('error', err)
     const stop = window.pv.watch(async (e) => {
+      if (e.type === 'zoteroSync' && e.refresh) await refresh()
       if (e.type === 'open-note') await openNote(e)
       if (e.type === 'open') {
         const wanted = destination()

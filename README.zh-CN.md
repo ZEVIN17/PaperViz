@@ -19,7 +19,7 @@
     <source media="(prefers-color-scheme: dark)" srcset="media/press/brand-site-zh-CN-dark.png">
     <img alt="前往 PaperViz 官网看演示、下载安装包" width="234" src="media/press/brand-site-zh-CN.png">
   </picture></a><br>
-  <a href="https://github.com/ZEVIN17/PaperViz/releases/download/v0.5.0/PaperViz-V0.5-mac-arm64.dmg">Mac（Apple 芯片）</a> · <a href="https://github.com/ZEVIN17/PaperViz/releases/download/v0.5.0/PaperViz-V0.5-win-x64.exe">Windows x64</a> · <a href="docs/GUIDE.zh-CN.md">指南</a>
+  <a href="https://github.com/ZEVIN17/PaperViz/releases/download/v0.6.0/PaperViz-V0.6-mac-arm64.dmg">Mac（Apple 芯片）</a> · <a href="https://github.com/ZEVIN17/PaperViz/releases/download/v0.6.0/PaperViz-V0.6-win-x64.exe">Windows x64</a> · <a href="docs/GUIDE.zh-CN.md">指南</a>
 </p>
 
 <p align="center">
@@ -30,7 +30,7 @@
   <a href="#轻松上手">轻松上手</a> · <a href="#阅读工具">阅读工具</a> · <a href="#跨篇对读">跨篇对读</a> · <a href="#连接常用工具">工具连接</a> · <a href="#安装与数据">安装与数据</a>
 </p>
 
-**[V0.5 更新](https://github.com/ZEVIN17/PaperViz/releases/tag/v0.5.0)** · 全文翻译时可以先读已保存的译文。翻译与问答可分别选模型，聊天中也能直接切换常用模型。
+**[V0.6 更新](https://github.com/ZEVIN17/PaperViz/releases/tag/v0.6.0)** · 在书桌添加的 PDF 可以自动进入 Zotero 集合，收藏到这个集合的论文也能回到书桌。先预览，再开启双向同步。删除不会传到另一端。
 
 ## 轻松上手
 
@@ -146,9 +146,11 @@
 
 ## 连接常用工具
 
-### Zotero · 把收藏的论文带到书桌
+### Zotero · 在书桌与集合之间双向同步
 
 保持 Zotero 运行并允许本机通信，点书桌上的 **Zotero**。按题名或作者找到论文，确认附件后[导入 PDF 副本](docs/connect/README.zh-CN.md#从-zotero-带入附件)。新建集合和添加题录需要分别授权。
+
+如需[双向同步论文和 PDF](docs/connect/README.zh-CN.md#双向同步论文和-pdf)，连接集合后在设置里单独开启。先预览，再同步整库、补齐附件和对应课题。删除不会传播到另一端。
 
 <p align="center">
   <img width="720" src="media/press/tour-zh-zotero.webp" alt="书桌上的 Zotero 入口和设置助手中的 Zotero 个人文库检测选项。">
@@ -174,7 +176,7 @@
 
 ## 安装与数据
 
-| [PaperViz V0.5](https://github.com/ZEVIN17/PaperViz/releases/tag/v0.5.0) | 安装方式 | 签名状态 |
+| [PaperViz V0.6](https://github.com/ZEVIN17/PaperViz/releases/tag/v0.6.0) | 安装方式 | 签名状态 |
 | --- | --- | --- |
 | Mac（Apple 芯片） | 打开 DMG，把 PaperViz 拖到「应用程序」 | 临时签名，未经 Apple 公证 |
 | Windows x64 | 运行 EXE，按提示安装 | 未签名 |

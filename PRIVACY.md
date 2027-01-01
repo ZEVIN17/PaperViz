@@ -44,7 +44,8 @@ PaperViz 默认在本机阅读、检索、识别文字和整理笔记。离线�
 
 Zotero 本机检索只读，确认后导入 PDF 副本。开启本机通信期间其他程序也可能访问 Zotero。集合选择与账户、服务器等可用标识保存在应用配置中。已关联的条目、集合和论文标识可随书库备份转移。
 
-- 支持本机写入的 Zotero 10+ 可按提示授权创建集合。7–9 本机只读。选择网页写入后，程序向 `api.zotero.org` 发送个人文库读写密钥，核验同一账户，查询集合并按需创建。程序不保存 Zotero 密钥，网页密钥需在 Zotero 撤销。
+- 支持本机写入的 Zotero 10+ 可按提示授权创建集合。7–9 本机只读。选择网页写入后，程序向 `api.zotero.org` 发送个人文库读写密钥，核验同一账户，查询集合并按需创建。单次操作不保存 Zotero 密钥，网页密钥需在 Zotero 撤销。
+- 双向同步单独授权。预览读取个人文库题录和授权 storage 目录下的托管 PDF 用于去重。启用后同步当前和新增论文原件、文件名、指纹、题录和所选分类。本机写入由 Zotero 接管，网页模式将文件发送到 Zotero 授权的存储服务。已启用的 Obsidian 同步也可能导出新增论文的题录。应用使用系统加密存储保存持续授权密钥，目录授权、文献关联、冲突比对所需题录和中断步骤保留在本机 connections 目录中。关闭同步删除应用留存的密钥，保留去重和移除记录。
 - 添加单篇题录需另行确认。所选接口会收到查重所需的标题和标识，创建「文档」时写入题名、作者、集合标识、含 PDF 指纹的标签和 PaperViz 回链。不会传送 PDF、笔记或对话。Zotero 自身可按同步设置上传更改。取消或断开不会删除已写入的内容。详见[连接说明](docs/connect/README.zh-CN.md#连接文献集合)。
 
 ### 导入、导出和反馈
@@ -93,7 +94,8 @@ The app profile’s `connections/reading-notes.sqlite` records paths and sync st
 
 Zotero searches use read-only local requests. Confirm the PDF before importing a copy. Other local programs may access Zotero while local communication is enabled. The app profile remembers the collection and available account and server IDs. Library backups can include linked item, collection and paper IDs.
 
-- Compatible Zotero 10+ clients can prompt for local collection creation. Versions 7–9 have read-only local access. If you choose a web write, PaperViz sends a personal read/write key to `api.zotero.org` to verify the same account, list collections and create one if needed. PaperViz does not store Zotero keys. Revoke web keys in Zotero.
+- Compatible Zotero 10+ clients can prompt for local collection creation. Versions 7–9 have read-only local access. If you choose a web write, PaperViz sends a personal read/write key to `api.zotero.org` to verify the same account, list collections and create one if needed. One-time actions do not retain Zotero keys. Revoke web keys in Zotero.
+- Two-way sync requires separate approval. Preview checks personal library metadata and stored PDFs under the selected storage directory. Sync copies existing and future originals, filenames, fingerprints, citations and selected folder names. Local writes go through Zotero. Web mode sends files to Zotero’s authorized storage service. Active Obsidian sync may also export new citations. The app encrypts ongoing credentials using system storage. Directory grants, paper mappings, comparison metadata and unfinished steps stay in the local connections folder. Stopping sync removes the app’s key and keeps duplicate and removal records.
 - Adding a citation requires separate confirmation. The selected API receives title and identifier queries to check for duplicates. A new Document contains the title, author, collection ID, a tag with the PDF fingerprint and a PaperViz link. No PDF, notes or chats are sent. Zotero’s own sync may upload changes. Cancelling or disconnecting leaves committed writes intact. See [Connect tools](docs/connect/README.md#connect-a-collection).
 
 ### Imports, exports and feedback

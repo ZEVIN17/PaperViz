@@ -92,9 +92,33 @@ function CollectionPaging({ strip, count }) {
   )
 }
 
+function SyncBadge() {
+  const {t} = useApp()
+  const [value, set] = useState(null)
+  React.useEffect(() => {
+    let live = true
+    call('connect.zoteroSync', { action: 'status' })
+      .then((s) => live && set({ ...s, count: s.stats?.count }))
+      .catch(() => {})
+    const stop = window.pv.watch((event) => {
+      if (event.type === 'zoteroSync') set(event)
+    })
+    return () => { live = false; stop() }
+  }, [])
+  if (!value?.enabled) return null
+  const {phase, count} = value
+  const title = phase === 'error' ? t('同步需要处理', 'Sync needs attention')
+    : phase === 'running' ? t('正在同步', 'Syncing')
+    : count ? t('待核对', 'Needs review') : t('已同步', 'Synced')
+  return <span aria-label={title} title={title}>
+    {phase === 'error' ? ' · !' : phase === 'running' ? ' …' : count ? ' · ' + count : ' ✓'}
+  </span>
+}
+
 export default function Desk() {
   const {
     labels,
+    config,
     lib: { folders, papers, listed = '' },
     toast,
     t,
@@ -115,6 +139,7 @@ export default function Desk() {
   const shelfPosition = useRef()
   const strip = useRef(null)
   const [adding, Add] = useState(false)
+  const [citationOpen,showCitation] = useState(false)
   const [removing, reviewRemoval] = useState(null)
   const [edit, E] = useState(),
     [batch, B] = useState(false),
@@ -131,6 +156,7 @@ export default function Desk() {
     () => shelf(papers, folders, pref.folder, pref.filter),
     [papers, folders, pref.folder, pref.filter],
   )
+  React.useEffect(()=>showCitation(false),[edit?.id])
   const original = edit?.id && edit.name == null && papers.find((p) => p.id === edit.id)
   const reviewed = original && !original.deleted && !!original.metadata.page
   const unchanged =
@@ -138,7 +164,8 @@ export default function Desk() {
     original.title === edit.title &&
     original.author === edit.author &&
     original.subtitle === edit.subtitle &&
-    original.metadata.folder === edit.metadata.folder
+    original.metadata.folder === edit.metadata.folder &&
+    original.metadata.bibliography === edit.metadata.bibliography
   const chosen = React.useMemo(() => new Set(selected), [selected])
   const pending = q !== listed
   const searchable = !trash && !batch && !!q.trim()
@@ -161,7 +188,7 @@ export default function Desk() {
       const { id, title, author, subtitle, metadata } = edit
       await call('patch', {
         id,
-        patch: { title, author, subtitle, metadata: { folder: metadata.folder, manual: true } },
+        patch: { title, author, subtitle, metadata: { folder: metadata.folder, manual: true, ...(metadata.bibliography && {bibliography: metadata.bibliography}) } },
       })
     }
     E(null)
@@ -311,7 +338,7 @@ export default function Desk() {
               {!trash && (
                 <>
                   <Btn className="secondary" onClick={() => settings('zotero')}>
-                    Zotero
+                    Zotero{config?.collection && <SyncBadge key={config.collection.key} />}
                   </Btn>
                   <Btn className="primary" icon={Upload} onClick={choose}>
                     {t('导入论文', 'Import PDF')}
@@ -600,6 +627,20 @@ export default function Desk() {
               {picker(edit.metadata.folder || '', (folder) =>
                 E({ ...edit, metadata: { ...edit.metadata, folder } }),
               )}
+              {!edit.metadata.zotero && <details className="zs-fields" onToggle={e=>showCitation(e.currentTarget.open)}>
+                <summary>{t('补充题录 · Zotero','Citation details · Zotero')}</summary>
+                {citationOpen&&<><small>{t('只填写已核实的信息。多名作者可用分号隔开。','Enter verified fields only. Separate authors with a semicolon.')}</small>
+                <Picker label={t('文献类型','Item type')} value={edit.metadata.bibliography?.itemType||''}
+                  options={{'':t('自动识别','Automatic'),journalArticle:t('期刊论文','Journal article'),conferencePaper:t('会议论文','Conference paper')}}
+                  onChange={itemType=>E({...edit,metadata:{...edit.metadata,bibliography:{...edit.metadata.bibliography,itemType}}})}/>
+                {[
+                  ['doi','DOI','DOI'],['publicationTitle','期刊或会议录','Journal or proceedings'],
+                  ['date','发表时间','Publication date'],['volume','卷','Volume'],['issue','期','Issue'],['pages','页码','Pages']
+                ].map(([field,zh,en])=><Field key={field} title={t(zh,en)} maxLength={500}
+                  value={edit.metadata.bibliography?.[field]??edit.metadata[field]??''}
+                  onChange={value=>E({...edit,metadata:{...edit.metadata,bibliography:{...edit.metadata.bibliography,[field]:value}}})}/>)}
+              </>}
+              </details>}
               <p>SHA-256 · {edit.id.slice(0, 16)}</p>
               {Array.isArray(edit.metadata.legacySources) && edit.metadata.legacySources.length > 1 && (
                 <details>

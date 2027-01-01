@@ -274,8 +274,8 @@ module.exports = function content(lang) {
       'Review the suggested location and sharing permissions. Choose Confirm automatic setup, pick your own vault, folder or collection, or skip.',
     ),
     t(
-      '<h3>Zotero　/　使用个人文库</h3><p>启动 Zotero 并允许本机通信。选已有集合，或在支持写入的版本里授权创建 PaperViz 集合。旧版可选已有集合。书桌点 Zotero，按集合找到 PDF，导入后核对题录。</p>',
-      '<h3>Zotero　/　Your personal library</h3><p>Open Zotero and allow local connections. Choose a collection or authorize creation of PaperViz on supported versions. Older versions can use existing collections. Import from Zotero on the desk.</p>',
+      '<h3>Zotero　/　使用个人文库</h3><p>在书桌点 Zotero 可单次导入。要双向同步，先连接个人集合，在设置中选择 Zotero 数据目录下的 storage 文件夹。预览后再授权，范围包括全书库现有和新增论文。删除不联动。</p>',
+      '<h3>Zotero　/　Your personal library</h3><p>Import once from the desk or connect a personal collection. For two-way sync, select the storage folder in Zotero’s data directory. Preview first. Sync covers all current and future papers. Deletions stay local.</p>',
     ) +
       t(
         '<h3>Obsidian　/　整理阅读笔记</h3><p>确认后在选定位置建立 PaperViz 目录。整库自动同步可写入题录、阅读页、标注、便笺和图片。PDF 和对话留在书库。用 Obsidian 打开仓库，从 Start.md 进入，在「我的思考」下补记，点页码回原文。</p><p>有冲突先检查两版。若文件失踪，检查磁盘和位置。停用同步会保留已写的文件。</p>',

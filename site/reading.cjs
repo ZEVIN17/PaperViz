@@ -188,8 +188,8 @@ function reading(t) {
     [
       t('Zotero 会收到我的论文吗？', 'Does PaperViz upload my PDFs to Zotero?'),
       t(
-        'PaperViz 不会向 Zotero 上传 PDF。打开本机通信，就能从已有集合导入附件。单独确认添加题录后，只会发送题名、作者、标识标签和回链。Zotero 的同步设置由你单独管理。',
-        'No. Enable local connections to import attachments from a Zotero collection. Adding a reference requires separate confirmation. PaperViz sends only the title, author, ID tag and link. Zotero has its own sync settings.',
+        '默认只在你确认导入时从 Zotero 复制附件。单独开启双向同步后，书桌上已有和新增的论文会复制到所选个人集合，两边各留一份 PDF。删除不会传到另一端。Zotero 可按自身设置上传文件，选择网页写入会使用 Zotero 云端存储。',
+        'By default, importing copies PDFs from Zotero. If you enable two-way sync, existing and new papers on your desk go to the selected personal collection. Both apps keep a copy. Deletions stay on one side. Zotero may upload files according to its settings. Web writes use Zotero cloud storage.',
       ),
       10,
     ],

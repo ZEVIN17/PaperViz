@@ -1,4 +1,4 @@
-# PaperViz V0.5 · From paper to notes
+# PaperViz V0.6 · From paper to notes
 
 [简体中文](GUIDE.zh-CN.md) · [Built-in user guide PDF](../sample/PaperViz-Guide-en.pdf) · [Translation](TRANSLATION.md) · [Connect tools](connect/README.md) · [Backups and migration](MIGRATION.md)
 
@@ -18,7 +18,7 @@ Comparison searches use the text index. If a passage is missing, wait for the pa
 
 ## Install and open
 
-Download the [Mac DMG](https://github.com/ZEVIN17/PaperViz/releases/download/v0.5.0/PaperViz-V0.5-mac-arm64.dmg) or [Windows EXE](https://github.com/ZEVIN17/PaperViz/releases/download/v0.5.0/PaperViz-V0.5-win-x64.exe). [Back up your library](MIGRATION.md) before upgrading.
+Download the [Mac DMG](https://github.com/ZEVIN17/PaperViz/releases/download/v0.6.0/PaperViz-V0.6-mac-arm64.dmg) or [Windows EXE](https://github.com/ZEVIN17/PaperViz/releases/download/v0.6.0/PaperViz-V0.6-win-x64.exe). [Back up your library](MIGRATION.md) before upgrading.
 
 - **Mac** — Open the DMG and drag PaperViz to Applications. This build has an ad hoc signature and no Apple notarization.
 - **Windows** — Run the EXE and follow the installer. This build is unsigned.
@@ -124,6 +124,7 @@ A selection spanning two pages carries a separate label and return link for each
 | Maintain reading notes automatically | Choose **Settings → Obsidian → Choose vault → Preview sync scope**. Inspect a paper’s generated Markdown locally. **Allow automatic sync** covers the entire current library, including future notes, archived notes, marked translations and images. Review who can access the folder first. In **All notes**, choose **…** beside a note for **Paper Markdown** status. See [sync and conflicts](connect/README.md#take-a-note-into-obsidian). |
 | Read additions from the vault | If text outside the managed section changes, choose **External edits** in the note toolbar. The read-only view shows Markdown below that section. Reopen it for the latest text. Choose **Open in Obsidian** to edit the file, or view the full Markdown in Settings. |
 | Bring in a Zotero PDF | Allow local apps in Zotero’s advanced settings. Leave Zotero running, choose Zotero on the desk, find the item and confirm the attachment in the system picker. Review changes in **Settings → Zotero → Linked papers → Check reference**. Updates need confirmation. Checks on open are available only for eligible records with a verifiable library. |
+| Sync PDFs and citations | Connect a personal collection, then preview [two-way sync](connect/README.md#sync-papers-and-pdfs-both-ways). Review matches before enabling. Pause or resume at any time. Deletions never propagate. |
 | Add a local citation | In **Settings → Zotero → Connected collection**, choose a local paper and **Add citation**. Approve the local write on compatible Zotero 10+ clients or use an optional personal read/write key on 7–9. Only bibliographic details, an ID tag and a link go into the Document. |
 | Let an external assistant check a quote | In **Settings → CLI · MCP**, keep **Only shared passage**. Choose **Enable local tools → Show setup** and follow the [connection guide](connect/README.md). On one indexed page, select text and choose **Share selection with agent**. Nearby text needs a separate grant. Review drafts in Notes. If the quote is sound but the interpretation is weak, choose **Keep quote only…**. Confirm to add the quotation and page link and discard that interpretation. |
 

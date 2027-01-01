@@ -1,4 +1,4 @@
-# PaperViz V0.5 · 从原文到便笺
+# PaperViz V0.6 · 从原文到便笺
 
 [English](GUIDE.md) · [内置用户指南 PDF](../sample/PaperViz-Guide-zh.pdf) · [双语阅读](TRANSLATION.zh-CN.md) · [连接工具](connect/README.zh-CN.md) · [备份与迁移](MIGRATION.md)
 
@@ -18,7 +18,7 @@
 
 ## 安装和首次打开
 
-下载 [Mac 版 DMG](https://github.com/ZEVIN17/PaperViz/releases/download/v0.5.0/PaperViz-V0.5-mac-arm64.dmg) 或 [Windows 版 EXE](https://github.com/ZEVIN17/PaperViz/releases/download/v0.5.0/PaperViz-V0.5-win-x64.exe)。升级前请先[备份书库](MIGRATION.md)。
+下载 [Mac 版 DMG](https://github.com/ZEVIN17/PaperViz/releases/download/v0.6.0/PaperViz-V0.6-mac-arm64.dmg) 或 [Windows 版 EXE](https://github.com/ZEVIN17/PaperViz/releases/download/v0.6.0/PaperViz-V0.6-win-x64.exe)。升级前请先[备份书库](MIGRATION.md)。
 
 - **Mac**　打开 DMG，把 PaperViz 拖入「应用程序」。当前版本使用本机临时签名，未经 Apple 公证。
 - **Windows**　运行 EXE，按提示选择安装位置。当前版本未签名。
@@ -124,6 +124,7 @@
 | 自动维护阅读笔记 | 在 **设置 → Obsidian → 选择库** 后点 **预览同步范围**，可在本机查看每篇的 Markdown 样例。**允许并开启自动同步** 包含全库现有和今后的便笺（含归档及图片）与文字标注。先确认谁能访问目标目录。在 **全部便笺** 点条目旁的 **…**，查看 **所属论文的 Markdown** 同步状态。[同步与冲突处理](connect/README.zh-CN.md#把便笺送到-obsidian) |
 | 在便笺里读到外部补充 | 同步后，若在库中改过管理段外的内容，便笺上方会显示 **含外部修改**。点它可以只读查看管理段后方的 Markdown。关掉再开可读取新内容。点击 **在 Obsidian 打开** 可以回到原文件。其他区域的变化请在设置中查看完整 Markdown。 |
 | 从 Zotero 读入 PDF | 在 Zotero 高级设置中允许本机应用通信，保持 Zotero 运行。从书桌选 Zotero，找条目，在系统窗口确认附件。以后到 **设置 → Zotero → 已关联论文 → 核对题录** 查看差异。更新需确认。只有能核实资料库的记录才提供打开时自动核对。 |
+| 同步书库与 PDF | 连接个人集合后，在设置单独开启[双向同步](connect/README.zh-CN.md#双向同步论文和-pdf)。先预览，检查重复项和复制量。支持暂停与恢复，不联动删除。 |
 | 添加本机论文题录 | 在 **设置 → Zotero → 已连接集合** 选本机论文，点 **确认添加题录**。支持本机写入的 10+ 需单独授权，7–9 可选个人文库网页读写密钥。仅以「文档」保存题名、作者、标识标签和回链。 |
 | 让外部助手核对原句 | 在 **设置 → CLI · MCP** 保持 **仅分享选段**，点 **启用本机接口 → 查看配置**，按[连接说明](connect/README.zh-CN.md)配置客户端。在有索引的单页选中文字，点 **授权代理读取该选段**。邻文另行授权。在便笺中核对待采纳草稿。引文准确、解读不合适时，点 **只摘原文…**。确认后只写入引文和页码链接，丢弃该份解读。 |
 

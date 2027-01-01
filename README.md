@@ -19,7 +19,7 @@
     <source media="(prefers-color-scheme: dark)" srcset="media/press/brand-site-dark.png">
     <img alt="Visit the PaperViz website for a tour and downloads" width="234" src="media/press/brand-site.png">
   </picture></a><br>
-  <a href="https://github.com/ZEVIN17/PaperViz/releases/download/v0.5.0/PaperViz-V0.5-mac-arm64.dmg">Mac (Apple silicon)</a> · <a href="https://github.com/ZEVIN17/PaperViz/releases/download/v0.5.0/PaperViz-V0.5-win-x64.exe">Windows x64</a> · <a href="docs/GUIDE.md">Guide</a>
+  <a href="https://github.com/ZEVIN17/PaperViz/releases/download/v0.6.0/PaperViz-V0.6-mac-arm64.dmg">Mac (Apple silicon)</a> · <a href="https://github.com/ZEVIN17/PaperViz/releases/download/v0.6.0/PaperViz-V0.6-win-x64.exe">Windows x64</a> · <a href="docs/GUIDE.md">Guide</a>
 </p>
 
 <p align="center">
@@ -30,7 +30,7 @@
   <a href="#get-started">Get started</a> · <a href="#reading-tools">Reading tools</a> · <a href="#compare-papers">Compare papers</a> · <a href="#integrations">Integrations</a> · <a href="#installation-and-data">Installation</a>
 </p>
 
-**[New in V0.5](https://github.com/ZEVIN17/PaperViz/releases/tag/v0.5.0)** · Start reading translated passages while the rest of the paper is in progress. Choose separate models for translation and chat, and switch between saved models in a conversation.
+**[New in V0.6](https://github.com/ZEVIN17/PaperViz/releases/tag/v0.6.0)** · Add a PDF to your desk and it can appear in Zotero. Save a paper to that collection and it comes back to your desk. Preview changes before enabling two-way sync. Deletions stay on one side.
 
 ## Get started
 
@@ -146,9 +146,11 @@ Choose **Save as note** and write your take under the two quotes. You can reopen
 
 ## Integrations
 
-### Zotero · Read papers from your collection
+### Zotero · Sync your desk and collection both ways
 
 Allow local access in Zotero and leave it running. Choose **Zotero** on your desk, search by title or author, then confirm the attachment to [import a PDF copy](docs/connect/README.md#bring-in-a-zotero-attachment). Creating a collection and adding a reference require separate permissions.
+
+For [two-way PDF sync](docs/connect/README.md#sync-papers-and-pdfs-both-ways), connect a collection and opt in separately. Preview the library, add missing attachments and map folders before syncing. Deletions never propagate.
 
 <p align="center">
   <img width="720" src="media/press/tour-en-zotero.webp" alt="The Zotero button on the desk and the control for checking the Zotero personal library during setup.">
@@ -174,7 +176,7 @@ Use Codex, Claude Code, a local model or a custom endpoint with OpenAI or Anthro
 
 ## Installation and data
 
-| [PaperViz V0.5](https://github.com/ZEVIN17/PaperViz/releases/tag/v0.5.0) | Installation | Signing status |
+| [PaperViz V0.6](https://github.com/ZEVIN17/PaperViz/releases/tag/v0.6.0) | Installation | Signing status |
 | --- | --- | --- |
 | Mac (Apple silicon) | Open the DMG and drag PaperViz to Applications | Ad hoc signature, no Apple notarization |
 | Windows x64 | Run the EXE and follow the prompts | Unsigned |

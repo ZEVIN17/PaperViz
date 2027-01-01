@@ -1,7 +1,7 @@
 {
-  "version": "0.5.0",
+  "version": "0.6.0",
   "packaged": true,
-  "asar": "2a4d1bb11c0ca6e6d7b8f415f8401b01c91da12e28f08addc6fc7fe444fcd9f8",
+  "asar": "5d9bcd5806b7a39e9fab8fb28a99e60c1db3b13cf006ebc118850d635bcec46e",
   "sources": {
     "2020.acl-main.119": "72f46e741d698d52dcb41a91351851b3c7d81f28d9dec61ecc0ebf1571892b15",
     "P18-1031": "357805f5bbe6b0672e9cceabce4ccbdcb09943d7e1d567de0cea1f593aca1352",
@@ -16,17 +16,17 @@
     "zh-agent.png": "f687ebda08a0b33ccf1c44993a8e96131689affd2f63dc6bfec44b977b199472",
     "zh-note.png": "afda7e37e272e8ac26a824f568f2b5500dd24cfe1f7a97a4c2474cc39a8ff9ea",
     "zh-vision.png": "a069d21c0281a1d6d3eebe56431259bcd8aad14709abca4ba5b1b930c238bf59",
-    "zh-chat.png": "893d5c80a4282e86fceaca800f9b7d871b0191360a92621b947ded17cb539823",
+    "zh-chat.png": "8fda61c1d884318b013c2cd9940016a9b3834d5e7a962c30a541dabf5dede09c",
     "zh-translate.png": "816a8b9751e1aae813c0cfb3e95312e968366ffe6b2365aa257832954a82a1a0",
-    "zh-desk.png": "688a7df9da071915b1250f521099849a49290e2bf2959604a63ad23dc68922fa",
+    "zh-desk.png": "8299cc129de7437a619ed00f0629336e5f74f88cacabc77af0a533543e6b58d3",
     "en-welcome.png": "83e322c8bf3fae0a4aebc962a7c5febcd4c2f5841e544ef61bdbfb8d199b9f7e",
     "en-space.png": "360fb4dbac9387f83e9840b587c477bd4abe0a5489c8b73c79dd4c06cdd3fbb1",
     "en-agent.png": "bcda1414c8059485d9c9d098562ac7aa3af104282157f02280971f12ea3cd19d",
-    "en-note.png": "ad637580663cc011e06a95748791efc6dbb3cd4495f78f6577016171bc7bb3ff",
-    "en-vision.png": "d580871efc504406f7854c8b9116c033abdd5406c607b59da15869ffa51ae151",
-    "en-chat.png": "1af21781f5de6fab7ccb0029c4b3c36ccf66f0474f8c21678037f7bc165878dc",
+    "en-note.png": "282cbea6e72fc0d6ad2a15d6c577461abee06ad3ce5e9c760eedf069ccf2c7bd",
+    "en-vision.png": "1378f552ed16bb1ccdab30ee65d09062732765b7ca71044d78974ce977b0ff86",
+    "en-chat.png": "4e0d7b6e256f88f0e820d33ba249eeb0e7c142e913a2614090f0fa2b43420325",
     "en-translate.png": "2a0080919b7007c84ae5ead0ca3dd6673c86cd6163dd28447c9e91375af1b1d2",
-    "en-desk.png": "7d1b62ddac2ecfd14bddb10118cf611de3c82e3d88e9b3b4d2dbd77e4e0f004d"
+    "en-desk.png": "6d5390976ad6961e94c824202501f206c38aacebb012902d61f31a3ed9cc76ba"
   },
   "passed": true
 }

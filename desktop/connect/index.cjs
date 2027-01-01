@@ -128,6 +128,17 @@ function create({ dir, electron, send, agent, store, zoteroRequest }) {
     send,
     changed: linked,
   })
+  let sync
+  function synchronization() {
+    return (sync ??= require('./zotero-sync.cjs').createSync({
+      root, config, electron, store, collections, send, request: zoteroRequest,
+      notify(id) {
+        references.invalidate(id)
+        linked(id)
+      },
+    }))
+  }
+  if (state.collection && fs.existsSync(path.join(root, 'zotero-sync.json'))) synchronization()
   const ai = createAI({
     store,
     electron,
@@ -264,6 +275,7 @@ function create({ dir, electron, send, agent, store, zoteroRequest }) {
           choices: { [provider]: null },
         })
       case 'collection':
+        sync?.stop()
         collections.disconnect()
         break
       case 'zotero':
@@ -387,10 +399,13 @@ function create({ dir, electron, send, agent, store, zoteroRequest }) {
         return references.apply(data)
       case 'connect.zoteroWatch':
         return references.enable(data)
+      case 'connect.zoteroSync':
+        return synchronization().invoke(data)
       case 'connect.collectionPlan':
         return collections.plan()
       case 'connect.collectionConnect':
         await collections.connect(data)
+        sync?.stop()
         return status()
       case 'connect.collectionCancel':
         return collections.cancel(data)
@@ -420,6 +435,7 @@ function create({ dir, electron, send, agent, store, zoteroRequest }) {
   function close() {
     closed = true
     workspace.reset()
+    sync?.close()
     collections.reset()
     references.close()
     mirror.stop()
@@ -428,6 +444,7 @@ function create({ dir, electron, send, agent, store, zoteroRequest }) {
     client.close()
   }
   function changed(op, data, result) {
+    sync?.changed(op, data)
     if (op === 'records' && data.reader === true) references.opened(data.id)
     if (op === 'restore') references.reset()
     if (op === 'connect.attachment' && result?.id) references.invalidate(result.id)

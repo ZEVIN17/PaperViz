@@ -133,7 +133,7 @@ ${frames(highlights, true)}
 <div class="chapter-copy">
 <div class="kicker"><span></span>${t('快速上手', 'Getting started')}</div>
 <h2 id="setup-title">${t('从你常用的工具开始。', 'Start with the tools you know.')}</h2>
-<p>${t('选好集合和笔记库，确认后由 PaperViz 自动配置。从 Zotero 导入论文，把便笺和引文同步到 Obsidian。', 'Import papers from a Zotero collection and sync notes and quotes to Obsidian. Confirm your collection and vault, and PaperViz handles the setup.')}</p>
+<p>${t('在书桌和 Zotero 集合之间双向同步论文与 PDF。先预览，再授权。便笺和引文可另行同步到 Obsidian。', 'Sync papers and PDFs both ways with a Zotero collection. Preview changes before you opt in. Send notes and quotes to Obsidian separately.')}</p>
 <p>${t('连接 Codex、Claude Code 或自己的模型服务。翻译和问答可以分开选模型，提问时还能切换常用模型。也可以跳过设置，直接读。', 'Connect Codex, Claude Code or your own service. Pick separate models for chat and translation, and switch saved models as you ask. You can also skip setup.')}</p>
 </div>
 <div class="setup-tour" data-rotation role="group" aria-label="${t('首次设置', 'First launch')}" aria-roledescription="${t('轮播', 'carousel')}">

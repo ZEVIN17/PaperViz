@@ -172,3 +172,22 @@
     color: var(--ink);
   }
 }
+
+.zs .zr { padding-block: .8rem; }
+.zs-counts { display:grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap:.7rem; }
+.zs-counts > div,.zs-issue { display:grid; gap:.24rem; border-left: 2px solid var(--strong); padding-inline:.8rem; }
+.zs-counts strong { font-size:1.2rem; font-variant-numeric:tabular-nums; }
+.zs input[type=checkbox] { accent-color:var(--strong); }
+.zs summary { color:var(--strong); overflow-wrap:anywhere; }
+.zs .zr { gap:.55rem; line-height:1.4; }
+.zs .zr p { margin:0; }
+.zs button { white-space:normal; }
+.zs .zs-actions { gap:.5rem; }
+.zs-counts > div { display:flex; gap:.48rem; align-items:baseline; flex-wrap:wrap; }
+.zs-counts small { overflow-wrap:normal; }
+@media (max-width:810px) { .zs-counts { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+
+.zs { margin-block:.8rem; padding:.8rem 1rem; border:1px solid var(--border); border-radius:12px; }
+.zs summary, .zs-fields summary{ cursor:pointer; font-weight:550; }
+.zs-fields[open] { display:grid; gap:.5rem; margin-block:.5rem; }
+.zs-fields select { width:100%; }

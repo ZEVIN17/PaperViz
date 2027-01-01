@@ -1,3 +1,17 @@
+# PaperViz V0.6
+
+2027-01-01 · 构建标识 0.6.0
+
+- 在设置中连接 Zotero 个人文库的一个集合，先预览，再单独授权双向同步。书桌上已有和新增的论文都在同步范围内。可将课题对应到一级子集合。
+- 已有题录可以补附 PDF。比对文件内容后复用相同副本，同名或同 DOI 的不同版本留给你核对。中断后可继续，删除不会传到另一端。
+- 支持暂停同步和清除授权。标注、便笺、问答与译文留在 PaperViz。原有的单次导入仍然可用。
+
+2027-01-01 · Build 0.6.0
+
+- Connect a personal Zotero collection, preview changes and opt in to two-way sync. This covers current and future papers on your desk. Optionally map projects to direct subcollections.
+- Attach missing PDFs to existing references. PaperViz checks file contents before reusing a copy and asks you to review different versions with matching titles or DOIs. Interrupted work can resume. Deletions never propagate.
+- Pause sync or clear its authorization. Annotations, notes, chats and translations stay in PaperViz. One-time import remains available.
+
 # PaperViz V0.5
 
 2027-01-01 · 构建标识 0.5.0
