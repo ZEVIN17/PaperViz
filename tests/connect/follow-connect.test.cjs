@@ -160,6 +160,10 @@ test('refreshing tool paths observes creation, executable bits and removal immed
     fs.rmSync(dir, { recursive: true, force: true })
   })
   process.env.PATH = [dir + '/', dir, '.', process.cwd()].join(delimiter)
+  // The host may also have a real DSH Desktop outside the fixture PATH.
+  const dsh = require('../../desktop/connect/dsh.cjs')
+  const discover = dsh.discover
+  t.mock.method(dsh, 'discover', (dirs) => discover(dirs, { apps: [] }))
   const name = 'dsh'
   const file = join(dir, name + (process.platform === 'win32' ? '.exe' : ''))
   const exists = fs.existsSync

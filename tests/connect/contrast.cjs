@@ -232,7 +232,7 @@ async function run(lang) {
         }
         if (name === t('模型服务', 'AI providers')) {
           const field = dialog.getByLabel(t('模型名称', 'Model ID'), { exact: true })
-          const local = dialog.getByRole('button', { name: t('本机模型', 'Local model'), exact: true })
+          const local = dialog.getByRole('button', { name: t('本地模型', 'Local model'), exact: true })
           await local.click()
           await field.fill('pending-local-model')
           await audit('local-model')

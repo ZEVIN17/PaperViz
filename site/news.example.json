@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "revision": 2,
+  "items": [
+    {
+      "id": "dsh-desktop",
+      "kind": "announcement",
+      "from": "2027-01-01T00:00:00Z",
+      "until": "2027-04-01T00:00:00Z",
+      "min": "1.0.0",
+      "action": "none",
+      "zh": {
+        "title": "DSH 桌面版支持",
+        "body": "现已支持 DSH 与 DSH NEXT，欢迎在设置中连接体验！"
+      },
+      "en": {
+        "title": "DSH desktop support",
+        "body": "You can now connect DSH or DSH NEXT in Settings."
+      }
+    },
+    {
+      "id": "antigravity-connect",
+      "kind": "announcement",
+      "from": "2027-01-01T00:00:00Z",
+      "until": "2027-04-01T00:00:00Z",
+      "min": "1.0.0",
+      "action": "none",
+      "zh": {
+        "title": "Antigravity 一键连接",
+        "body": "打开设置中的「模型服务」，一键连接 Google Antigravity。"
+      },
+      "en": {
+        "title": "Connect Antigravity in one click",
+        "body": "Choose Google Antigravity in Settings → AI providers."
+      }
+    },
+    {
+      "id": "library-sync",
+      "kind": "announcement",
+      "from": "2027-01-01T00:00:00Z",
+      "until": "2027-04-01T00:00:00Z",
+      "min": "1.0.0",
+      "action": "none",
+      "zh": {
+        "title": "文献管理更轻松",
+        "body": "开启同步后，在书桌修改论文信息，Zotero 和 Obsidian 也会更新。"
+      },
+      "en": {
+        "title": "Easier library management",
+        "body": "With sync on, edits to paper details on your desk also appear in Zotero and Obsidian."
+      }
+    },
+    {
+      "id": "note-page",
+      "kind": "tip",
+      "from": "2027-01-01T00:00:00Z",
+      "until": "2027-04-01T00:00:00Z",
+      "min": "1.0.0",
+      "action": "none",
+      "zh": {
+        "title": "让笔记回到原文",
+        "body": "点击便笺中的页码，即可返回论文对应位置。"
+      },
+      "en": {
+        "title": "Back to the source",
+        "body": "Click a page number in your note to return to that passage in the paper."
+      }
+    },
+    {
+      "id": "compare-passages",
+      "kind": "tip",
+      "from": "2027-01-01T00:00:00Z",
+      "until": "2027-04-01T00:00:00Z",
+      "min": "1.0.0",
+      "action": "none",
+      "zh": {
+        "title": "试试对读便笺",
+        "body": "在「跨篇对读」中，从两篇论文各选一段，存为同一份便笺。"
+      },
+      "en": {
+        "title": "Try a comparison note",
+        "body": "In Compare passages, save excerpts from two papers in one note."
+      }
+    }
+  ]
+}

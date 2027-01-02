@@ -79,9 +79,11 @@ async function run(lang) {
       if (before) return
       assert.equal((await api('connect.libraries')).vaults[0], vault)
       await click(t('允许并开启自动同步', 'Allow automatic sync'))
-      await p.getByRole('button', { name: t('停用自动同步', 'Stop automatic sync'), exact: true }).waitFor()
+      await p.locator('.ll-setup .ll-title').filter({hasText:t('已同步','Synced')}).waitFor()
+      assert((await api('connect.status')).mirror)
       await click(t('继续', 'Continue'))
       await click(t('进入书桌', 'Open my desk'))
+      await require('../first-welcome.cjs')(p)
       await p.locator('.pv-welcome').waitFor({ state: 'hidden' })
       const { id: paper } = await seedPractice(api)
       const save = (html, expected, stamp) =>

@@ -8,11 +8,13 @@ const nextTurn = () => new Promise(setImmediate)
 
 // Run the real handlers with stand-ins for all native effects. No Electron
 // process, user profile or filesystem permissions are needed for these tests.
-async function fixture({ sync, failWrite, failLaunch } = {}) {
+async function fixture({ sync, failWrite, failLaunch, broken } = {}) {
   const log = []
   const gate = Promise.withResolvers()
   const app = Object.assign(new EventEmitter(), {
     getPath: () => '.',
+    getLocale: () => 'en',
+    getVersion: () => require('../package.json').version,
     requestSingleInstanceLock: () => true,
     whenReady: () => Promise.resolve(),
     quit: () => log.push('quit'),
@@ -52,7 +54,12 @@ async function fixture({ sync, failWrite, failLaunch } = {}) {
     },
     'node:path': require('node:path'),
     'node:url': require('node:url'),
-    'node:fs': { existsSync: () => false },
+    'node:fs': {
+      existsSync: (file) =>
+        !!broken && (file.endsWith('originals') || (broken === 'empty' && file.endsWith('library.sqlite'))),
+      statSync: () => ({ size: 0 }),
+      readdirSync: () => ['retained.pdf'],
+    },
     './store.cjs': {
       Store: class {
         root = 'original'
@@ -69,6 +76,8 @@ async function fixture({ sync, failWrite, failLaunch } = {}) {
       },
     },
     './guide.cjs': {},
+    './setup-defaults.cjs': { flag: require('../desktop/setup-defaults.cjs').flag },
+    './news.cjs': { createNews: () => ({ close() {} }) },
     './printer.cjs': { createPrinter: () => ({}) },
     './connect/index.cjs': {
       createAgent() {},
@@ -92,6 +101,7 @@ async function fixture({ sync, failWrite, failLaunch } = {}) {
     process: { env: {}, argv: [] },
   })
   await nextTurn()
+  if (broken) return { log, invoke }
   assert.deepEqual(log, [])
   await invoke({ sender: contents, senderFrame: contents.mainFrame }, 'library.recover', {})
   assert.deepEqual(log, ['quit'])
@@ -163,3 +173,12 @@ test('small recoveries complete synchronously, even when the relaunch itself fai
     'close',
   ])
 })
+
+for (const broken of ['missing', 'empty'])
+  test('Protect existing originals when database is ' + broken, async () => {
+    const { log, invoke } = await fixture({ broken })
+    assert.equal(invoke, undefined)
+    assert.match(log[0], /Library database missing/)
+    assert.match(log[0], /separate folder/)
+    assert.equal(log[1], 'quit')
+  })

@@ -364,7 +364,7 @@ test('native adapters receive independent option pairs without adding threads, t
     require.cache[modulePath] = old
   })
   const { createAI } = require(modulePath)
-  for (const provider of ['codex', 'claude', 'dsh', 'opencode']) {
+  for (const provider of ['codex', 'claude', 'dsh', 'agy']) {
     const cfg = configure(defaults, {
       provider,
       translation: provider,

@@ -53,12 +53,6 @@ export default function CollectionPaper({ collection, disabled }) {
   }
   return (
     <div className="ll-paper">
-      <span>
-        {t(
-          '新集合开始时为空。连接不会移动已有文献或自动上传论文。',
-          'New collections start empty. Connecting leaves all references in place. No papers are uploaded automatically.',
-        )}
-      </span>
       {options.length > 0 && (
         <Picker
           disabled={busy || disabled}
@@ -83,8 +77,8 @@ export default function CollectionPaper({ collection, disabled }) {
           </strong>
           <span>
             {t(
-              '仅添加题名、作者、论文标识标签和 PaperViz 回链，按「文档」保存。不会上传 PDF、笔记或对话。',
-              'Adds a Document with title, author, paper ID tag and a PaperViz link. PDFs, notes and chats stay local.',
+              '添加题名、作者、标识和回链。已开启同步时，也将按授权同步 PDF 和笔记。',
+              'Adds title, author, ID and link. Active sync also copies PDFs and notes as authorized.',
             )}
           </span>
           {online && (

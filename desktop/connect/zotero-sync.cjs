@@ -49,6 +49,77 @@ const safeCodes = new Set([
 ])
 function createSync({ root, config, electron, request, store, collections, send, notify }) {
   const file = path.join(root, 'zotero-sync.json')
+  // A suggestion is a short-lived capability, never a renderer-supplied path.
+  let recommendation
+  async function suggest() {
+    recommendation = null
+    const home = process.env.PV_HOME ? path.dirname(root) : electron.app?.getPath('home')
+    if (!home || !config().collection) return null
+    const expected = identity()
+    const collection = config().collection
+    const accept = async (dir) => {
+      const base = path.dirname(dir)
+      if (
+        !path.isAbsolute(dir) ||
+        /^[\\/]{2}/.test(dir) ||
+        !(await fs.promises.lstat(base)).isDirectory() ||
+        !(await fs.promises.lstat(path.join(base, 'zotero.sqlite'))).isFile() ||
+        (await fs.promises.realpath(dir)) !== dir
+      )
+        return null
+      const id = await storageID(dir)
+      if (closed || expected !== identity()) return null
+      const ticket = randomUUID()
+      recommendation = { ticket, dir, id, scope: expected, until: Date.now() + 600000 }
+      return { ticket, dir }
+    }
+    // A custom data directory is only a suggestion. Require a stored PDF in
+    // this collection, the exact key/filename, a local path and a sibling DB.
+    if (collection.server && !collection.pending && (request || !process.env.PV_HOME)) {
+      try {
+        const client = transport({
+          collection,
+          request,
+          guard: () => check(!closed && identity() === expected, 'scope'),
+          signal: AbortSignal.timeout(3500),
+        })
+        await client.root()
+        const { value: rows } = await client.api(
+          'collections/' +
+            require('./zotero.cjs').keyOf(collection.key) +
+            '/items?itemType=attachment&limit=10',
+        )
+        for (const r of rows.slice(0, 10)) {
+          if (
+            !['imported_url', 'imported_file'].includes(r.data.linkMode) ||
+            r.data.contentType !== 'application/pdf' ||
+            !r.data.filename
+          )
+            continue
+          const file = require('./zotero-file.cjs').candidate(
+            (
+              await client.api('items/' + require('./zotero.cjs').keyOf(r.key) + '/file/view/url', {
+                text: true,
+              })
+            ).value,
+          )
+          if (
+            !file ||
+            path.basename(file) !== r.data.filename ||
+            path.basename(path.dirname(file)) !== r.key
+          )
+            continue
+          const option = await accept(path.dirname(path.dirname(file)))
+          if (option) return option
+        }
+      } catch {}
+    }
+    try {
+      return await accept(path.join(home, 'Zotero', 'storage'))
+    } catch {
+      return null
+    }
+  }
   const identity = () => {
     const c = config().collection
     return fingerprint([store.root, store.databaseIdentity, c?.user, c?.server, c?.key, c?.parent])
@@ -82,9 +153,14 @@ function createSync({ root, config, electron, request, store, collections, send,
       phase,
       error,
       lastSuccess,
-      folders: active?.folders,
+      folders: (plan?.scope || active)?.folders,
+      mode: (plan?.scope || active)?.mode || 'sync',
+      range: (plan?.scope || active)?.range || 'all',
+      shareNotes: !!(plan?.scope || active)?.shareNotes,
+      deletions: !!(plan?.scope || active)?.deletions,
       web: !!config().collection && !config().collection.server,
       ticket: plan?.ticket,
+      directory: (plan?.scope || active)?.storage?.dir,
       stats: stats && {
         ...stats,
         issues: stats.issues.slice(start, start + 25),
@@ -96,6 +172,9 @@ function createSync({ root, config, electron, request, store, collections, send,
     if (!closed)
       send?.({
         type: 'zoteroSync',
+        error,
+        lastSuccess,
+        conflict: !!stats?.issues.some((i) => i.choices?.length),
         phase,
         count: stats?.issues.length || 0,
         enabled: !!active,
@@ -105,9 +184,11 @@ function createSync({ root, config, electron, request, store, collections, send,
   }
   function schedule(delay) {
     clearTimeout(timer)
-    if (active && !closed && !controller) timer = setTimeout(() => run().catch(() => {}), delay).unref()
+    // Only the local connector may poll. Web transfers require a user action.
+    if (active && config().collection?.server && !closed && !controller)
+      timer = setTimeout(() => run().catch(() => {}), delay).unref()
   }
-  function stop(forget = true) {
+  function stop(forget = true, nextPhase = 'off') {
     if (forget && fs.existsSync(file)) fs.unlinkSync(file)
     clearTimeout(timer)
     clearTimeout(expiry)
@@ -116,23 +197,21 @@ function createSync({ root, config, electron, request, store, collections, send,
     epoch++
     journal?.close()
     journal = null
-    active = plan = stats = null
+    active = plan = stats = recommendation = null
     cache = {}
     dirty = true
     backoff = last = lastSuccess = 0
     decisions.clear()
     owners.clear()
-    phase = 'off'
+    phase = nextPhase
     error = ''
     publish()
     return status()
   }
   function pause() {
-    if (!active) return stop()
+    if (!active) return status()
     atomic(file, JSON.stringify({ ...active, paused: true }))
-    stop(false)
-    phase = 'paused'
-    publish()
+    stop(false, 'paused')
     return status()
   }
   function failed(e) {
@@ -146,8 +225,16 @@ function createSync({ root, config, electron, request, store, collections, send,
     if (controller) return status()
     const preview = action === 'preview',
       enable = action === 'enable'
-    if (preview) check(!active && data.allow === true)
-    else if (enable)
+    if (preview) {
+      check(!active && phase !== 'paused' && data.allow === true)
+      check(data.mode === undefined || ['manage', 'sync'].includes(data.mode), 'scope')
+      check(data.range === undefined || ['all', 'collection'].includes(data.range), 'scope')
+      if (data.mode === 'manage')
+        check(
+          ['deletions', 'shareNotes'].every((k) => data[k] === undefined || typeof data[k] === 'boolean'),
+          'scope',
+        )
+    } else if (enable)
       check(
         !active &&
           data.allow === true &&
@@ -163,7 +250,22 @@ function createSync({ root, config, electron, request, store, collections, send,
       return status()
     }
     const id = identity()
-    const scope = preview ? { id, folders: data.folders === true } : enable ? plan.scope : active
+    const scope = preview
+      ? {
+          id,
+          folders: data.folders === true,
+          ...(data.range === 'collection' && { range: 'collection' }),
+          ...(data.mode === 'manage' && {
+            mode: 'manage',
+            grant: randomUUID(),
+            shareNotes: data.shareNotes === true,
+            deletions: data.deletions === true,
+          }),
+        }
+      : enable
+        ? plan.scope
+        : active
+    if (enable && scope.mode === 'manage') check(data.manage === true, 'permission')
     if (scope.id !== id) {
       failed({ code: 'scope' })
       publish()
@@ -190,17 +292,32 @@ function createSync({ root, config, electron, request, store, collections, send,
         clearTimeout(expiry)
         plan = null
         stats = null
-        const result = await electron.dialog.showOpenDialog({
-          title: '选择 Zotero 数据目录中的 storage 文件夹 · Select the Zotero storage folder',
-          properties: ['openDirectory'],
-        })
-        guard()
-        if (result.canceled) {
-          phase = 'off'
-          return status()
+        if (data.suggestion) {
+          const selected = recommendation
+          recommendation = null
+          check(
+            selected &&
+              selected.ticket === data.suggestion &&
+              selected.scope === id &&
+              selected.until > Date.now() &&
+              selected.id === (await storageID(selected.dir)),
+            'storage',
+          )
+          guard()
+          scope.storage = { dir: selected.dir, id: selected.id }
+        } else {
+          const result = await electron.dialog.showOpenDialog({
+            title: '选择 Zotero 数据目录中的 storage 文件夹 · Select the Zotero storage folder',
+            properties: ['openDirectory'],
+          })
+          guard()
+          if (result.canceled) {
+            phase = 'off'
+            return status()
+          }
+          const dir = await fs.promises.realpath(result.filePaths[0])
+          scope.storage = { dir, id: await storageID(dir) }
         }
-        const dir = await fs.promises.realpath(result.filePaths[0])
-        scope.storage = { dir, id: await storageID(dir) }
       }
       phase = preview ? 'previewing' : enable ? 'authorizing' : 'running'
       error = ''
@@ -255,7 +372,12 @@ function createSync({ root, config, electron, request, store, collections, send,
       }
       guard()
       journal ??= openJournal(path.join(root, 'zotero-' + id + '.sqlite'))
-      await catalog(client, collection, cache)
+      await catalog(
+        client,
+        collection,
+        cache,
+        !preview && scope.mode === 'manage' && scope.shareNotes && scope,
+      )
       guard()
       phase = preview ? 'previewing' : 'running'
       stats = await reconcile({
@@ -272,7 +394,7 @@ function createSync({ root, config, electron, request, store, collections, send,
         incremental: action === 'sync' && !data.force && lastSuccess > 0,
         changed: (paper) => {
           needsRefresh = true
-          if (paper) notify(paper)
+          notify(paper || null)
         },
         progress: (s) => {
           if (Date.now() - time > 350) {
@@ -315,21 +437,78 @@ function createSync({ root, config, electron, request, store, collections, send,
         controller = null
         if (!quiet) publish()
         if (!['permission', 'secure', 'scope', 'quota'].includes(error))
-          schedule(backoff || (dirty ? 1200 : collection.server ? 6500 : 60000))
+          schedule(backoff || (dirty ? 1200 : 6500))
       }
     }
     return status()
   }
+  let approvedDelete
+  async function confirmTrash(ids, zh) {
+    approvedDelete = null
+    if (!active?.deletions || !journal || !Array.isArray(ids)) return true
+    const targets = ids.flatMap((id) => {
+      const bound = journal.get('p:' + id)?.bound
+      if (!bound || bound.grant !== active.grant) return []
+      return [{ id, bound, title: store.item(id)?.title || '' }]
+    })
+    const shared = targets.filter((t) => t.bound.external.length || t.bound.companion)
+    if (!shared.length) return true
+    const before = active
+    const single = shared.length === 1 && ids.length === 1
+    const labels = shared
+      .flatMap((t) => t.bound.names)
+      .slice(0, 6)
+      .map((n) => n.replace(/[\r\n]/g, ' ').slice(0, 80))
+    const message = zh ? '这篇论文还关联其他资料。' : 'This paper is also used elsewhere.'
+    const action = await electron.dialog.showMessageBox({
+      type: 'question',
+      title: 'PaperViz · Zotero',
+      defaultId: 0,
+      cancelId: 1,
+      message: single ? message : zh ? '保留其他集合和附件？' : 'Keep other collections and attachments?',
+      detail:
+        (single ? shared[0].title.slice(0, 90) + '\n' : '') +
+        labels.join(' · ') +
+        '\n' +
+        (zh
+          ? '默认只移出关联集合，保留其他资料。'
+          : 'By default, only the link to this collection is removed.'),
+      buttons: zh
+        ? ['仅移出关联集合', '取消', ...(single ? ['整条移入 Zotero 废纸篓'] : [])]
+        : ['Remove from collection', 'Cancel', ...(single ? ['Trash entire Zotero item'] : [])],
+    })
+    if (closed || before !== active || action.response === 1) return false
+    if (single && action.response === 2) {
+      const second = await electron.dialog.showMessageBox({
+        type: 'warning',
+        defaultId: 1,
+        cancelId: 1,
+        title: 'Zotero',
+        message: zh
+          ? '所有集合中的这条文献及其附件、笔记都会移入废纸篓。'
+          : 'Trash this item, its files and notes in every collection?',
+        buttons: zh ? ['移入废纸篓', '取消'] : ['Move to trash', 'Cancel'],
+      })
+      if (second.response !== 0 || closed || before !== active) return false
+      const { id, bound } = shared[0]
+      approvedDelete = { id, grant: active.grant, snapshot: require('./zotero-life.cjs').signature(bound) }
+    }
+    return true
+  }
   async function invoke({ action, ...data }) {
+    if (action === 'suggest') return suggest()
     if (action === 'status') return status(data)
+    if (action === 'discard') return plan && !active && phase === 'ready' ? stop(false) : status()
     if (action === 'stop') return stop()
     if (action === 'pause') return pause()
     if (action === 'resume') {
       check(!controller && !active && phase === 'paused')
+      if (data.localOnly) check(config().collection?.server, 'scope')
       const state = JSON.parse(fs.readFileSync(file, 'utf8'))
       check(state.id === identity())
-      active = { ...state, paused: false }
-      atomic(file, JSON.stringify(active))
+      const resumed = { ...state, paused: false }
+      atomic(file, JSON.stringify(resumed))
+      active = resumed
       return run()
     }
     if (action === 'resolve') {
@@ -370,6 +549,7 @@ function createSync({ root, config, electron, request, store, collections, send,
   }
   return {
     invoke,
+    confirmTrash,
     stop,
     close() {
       closed = true
@@ -377,6 +557,18 @@ function createSync({ root, config, electron, request, store, collections, send,
     },
     changed(op, data) {
       if (!active) return
+      if (op === 'organize' && data.action === 'trash') {
+        if (
+          approvedDelete &&
+          data.ids?.includes(approvedDelete.id) &&
+          approvedDelete.grant === active.grant
+        )
+          journal?.put('all:' + approvedDelete.id, {
+            ...approvedDelete,
+            when: store.item(approvedDelete.id)?.deleted,
+          })
+        approvedDelete = null
+      }
       if (
         [
           'import',
@@ -388,6 +580,7 @@ function createSync({ root, config, electron, request, store, collections, send,
           'purge',
           'connect.zoteroApply',
         ].includes(op) ||
+        (active.shareNotes && op === 'save' && ['marks', 'note'].includes(data.kind)) ||
         (op === 'setting' && data.key === 'folders') ||
         (op === 'patch' &&
           (data.patch?.title !== undefined ||
@@ -398,6 +591,10 @@ function createSync({ root, config, electron, request, store, collections, send,
       ) {
         epoch++
         dirty = true
+        if (!config().collection?.server && phase === 'idle') {
+          lastSuccess = 0
+          publish()
+        }
         if (!['permission', 'scope', 'quota', 'secure'].includes(error)) schedule(backoff || 1800)
       }
     },

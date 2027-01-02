@@ -1,0 +1,17 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const { zoteroState, vaultState } = require('../src/sync-state.js')
+test('only a completed comparison is synced, even after cold start, failure or pause', () => {
+  const active = { enabled: true, phase: 'idle', lastSuccess: 0 }
+  const state = (patch) => zoteroState({ ...active, ...patch }, {})
+  assert.equal(state({}), 'pending')
+  assert.equal(state({ lastSuccess: 1 }), 'synced')
+  assert.equal(state({ phase: 'paused', enabled: false }), 'paused')
+  assert.equal(state({ phase: 'ready', enabled: false }), 'approval')
+  assert.equal(state({ phase: 'error', error: 'offline', lastSuccess: 1 }), 'offline')
+  assert.equal(state({ count: 1, conflict: true }), 'conflict')
+  assert.equal(state({ phase: 'off', enabled: false }), 'connected')
+  assert.equal(zoteroState({}, null, true), 'detected')
+  assert.equal(vaultState({ items: [] }, { mirror: true }), 'pending')
+  assert.equal(vaultState({ items: [{ state: 'conflict' }], checked: true }, { mirror: true }), 'conflict')
+})

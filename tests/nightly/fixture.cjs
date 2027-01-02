@@ -30,8 +30,10 @@ async function launch({ home, lang = 'zh', width = 1360, height = 840, entry = r
     )
     assert.equal(runtime.packaged, !!binary)
     await p.locator('.app').waitFor()
-    if (skip && (await p.locator('[data-skip-setup]').isVisible()))
+    if (skip && (await p.locator('[data-skip-setup]').isVisible())) {
       await p.locator('[data-skip-setup]').click()
+      await require('../first-welcome.cjs')(p)
+    }
     if (skip) await p.locator(".pv-welcome").waitFor({ state: "hidden" })
     const api = (op, data = {}) => p.evaluate(([op, data]) => window.pv.call(op, data), [op, data])
     const btn = (name) => p.getByRole('button', { name, exact: true }).first()

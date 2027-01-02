@@ -15,6 +15,7 @@ const { render } = require('../../site/page.cjs')
 const base = path.resolve(__dirname, '../..')
 const catalog = JSON.parse(fs.readFileSync(path.join(base, siteDir, 'catalog.json'), 'utf8'))
 const version = require('../../package.json').version
+assert.deepEqual(catalog.highlights, require('../../desktop/news-format.cjs').releaseGuide(version).update)
 const repo = 'example/paperviz'
 const prefix = 'https://example.invalid/papers/'
 const receipt = require('../../evidence/vzero/showcase/capture.json')
@@ -31,7 +32,7 @@ for (const lang of ['zh', 'en']) {
   const edition = catalog.catalog[lang]
   const downloads = catalog.downloads.map((d) => ({
     ...d,
-    url: 'https://github.com/' + repo + '/releases/download/v' + version + '/' + d.name,
+    url: 'https://github.com/' + repo + '/releases/download/' + require('../../desktop/version-label.cjs').tag(version) + '/' + d.name,
   }))
   const html = render({ lang, version, repo, prefix, downloads, sourceOnly, ...edition })
   assert(html.includes('href="https://github.com/' + repo + '"'))

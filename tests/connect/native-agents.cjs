@@ -54,11 +54,6 @@ async function check(kind, work) {
     DSH_HOME: home + '/dsh',
     CLAUDE_CONFIG_DIR: home + '/.claude',
     CLAUDE_CODE_SIMPLE: '1',
-    OPENCODE_DISABLE_AUTOUPDATE: '1',
-    OPENCODE_DISABLE_DEFAULT_PLUGINS: '1',
-    OPENCODE_DISABLE_MODELS_FETCH: '1',
-    OPENCODE_DISABLE_EXTERNAL_SKILLS: '1',
-    OPENCODE_DISABLE_SHARE: '1',
   }
   const version = execFileSync(bin, ['--version'], {
     env: { ...env, PATH: process.env.PATH },
@@ -72,7 +67,7 @@ async function check(kind, work) {
   const menu = await runAgent(kind, cwd, { signal: AbortSignal.timeout(22000) }, env)
   assert.equal(menu.verified, false, 'Empty test profile must not be reported as signed in')
   assert(menu.items.every((m) => typeof m.id === 'string' && Array.isArray(m.effort)))
-  if (kind !== 'opencode') assert(menu.items.length)
+  assert(menu.items.length)
   return {
     kind,
     version,
@@ -89,7 +84,7 @@ async function main() {
     throw Error('Requires --fixtures and explicit CLI fixtures in tmp/agent-fixtures/bin')
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'pv-native-'))
   try {
-    const kinds = ['dsh', 'claude', 'opencode']
+    const kinds = ['dsh', 'claude', 'agy']
     if (process.argv.includes('--chatgpt')) kinds.unshift('codex')
     for (const kind of kinds) {
       try {

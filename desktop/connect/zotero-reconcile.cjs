@@ -3,6 +3,7 @@ const { randomUUID, createHash } = require('node:crypto')
 const fs = require('node:fs')
 const { setImmediate: yieldIO } = require('node:timers/promises')
 const { check, digest, receive, stamp } = require('./zotero-transfer.cjs')
+const life = require('./zotero-life.cjs')
 const { entry } = require('./zotero.cjs')
 const {
   fold,
@@ -51,6 +52,8 @@ async function reconcile({
   guard,
 }) {
   const { items, collections } = cache
+  const managed = scope.mode === 'manage' && !!scope.grant
+  const limited = scope.range === 'collection'
   const root = collection.key
   let version = cache.version
   const stats = {
@@ -84,7 +87,9 @@ async function reconcile({
     guard()
     version = result.version
     const r = result.row
-    ;(kind === 'items' ? items : collections).set(r.key, r)
+    const map = kind === 'items' ? items : collections
+    if (r.data.deleted) map.delete(r.key)
+    else map.set(r.key, r)
     return r
   }
   const current = () => store.get('folders') || []
@@ -110,6 +115,7 @@ async function reconcile({
   }
   if (scope.folders) {
     for (const f of folders) {
+      if (limited && !get('f:' + f.id) && !names.get(fold(f.name))) continue
       const prior = get('f:' + f.id)
       const candidates = names.get(fold(f.name)) || []
       let r = prior ? collections.get(prior.key) : candidates[0]
@@ -172,7 +178,15 @@ async function reconcile({
       mapFolder(f, r)
     }
   }
-  const inside = (r) => members(r).some((k) => k === root || byKey.has(k))
+  const insideKey = (k) => k === root || byKey.has(k)
+  const inside = (r) => members(r).some(insideKey)
+  const children = managed ? group([...items.values()], (r) => [r.data.parentItem]) : new Map()
+  const pendingTrash = new Set()
+  if (managed && scope.deletions && !preview) {
+    for (const row of store.db.prepare('SELECT id FROM papers WHERE deleted<>0').all()) {
+      if (get('p:' + row.id)?.bound?.grant === scope.grant) pendingTrash.add(row.id)
+    }
+  }
   const folderOf = (r, preferred) => {
     const ids = members(r)
       .map((k) => byKey.get(k))
@@ -191,6 +205,16 @@ async function reconcile({
     for (const row of batch) {
       row.metadata = JSON.parse(row.metadata)
       if (!eligible(row)) continue
+      if (
+        limited &&
+        !get('p:' + row.id) &&
+        !inside(
+          items.get(
+            row.metadata.zotero?.parent || row.metadata.zotero?.key || row.metadata.zoteroCitation?.key,
+          ) || { data: {} },
+        )
+      )
+        continue
       if (!row.metadata.zotero && !row.metadata.bibliography && !row.metadata.doi) {
         const text = page.get(row.id)?.body || ''
         const ids = new Set(
@@ -213,6 +237,7 @@ async function reconcile({
   const proofs = new Map()
   if (rows.some((p) => !p.metadata.zotero)) {
     for (const file of ix.files) {
+      if ((managed || limited) && !inside(items.get(rowID(file)) || { data: {} })) continue
       if (file.data.md5 || !['imported_file', 'imported_url'].includes(file.data.linkMode)) continue
       try {
         const source = await client.source(file)
@@ -279,6 +304,11 @@ async function reconcile({
       folder: next.folder || '',
       parentVersion: parent.version,
       remote: short(link),
+      ...(managed && {
+        bound: life.binding(store, scope, store.item(p.id), parent, file, insideKey, children, collections),
+        localBib: next.bibliography || {},
+        remoteBib: require('./zotero-bibliography.cjs').read(parent),
+      }),
       remoteFolder: folderOf(parent, next.folder),
       md5: file.data.md5 || '',
       version: file.version,
@@ -286,11 +316,31 @@ async function reconcile({
     save('a:' + file.key, p.id)
   }
 
-  async function outgoing(p) {
+  async function outgoing(p, match) {
     const { id, metadata: m } = p
     const prior = get('p:' + id)
     const link = m.zotero || m.zoteroCitation
     const localFolder = m.folder || ''
+    if (managed && scope.deletions && !preview) {
+      const handled = await life.transition({
+        p,
+        store,
+        scope,
+        version,
+        items,
+        collections,
+        insideKey,
+        client,
+        get,
+        save,
+        guard,
+        write,
+        issue,
+        changed,
+        children,
+      })
+      if (handled || p.deleted) return
+    }
     if (blocked.has(localFolder)) return
     let approved = false
     if (
@@ -301,9 +351,9 @@ async function reconcile({
     ) {
       return issue(id, 'foreign', p.title)
     }
-    const key = prior?.parent || link?.parent || link?.key
+    const key = prior?.parent || link?.parent || link?.key || match?.parent
     let parent = items.get(key)
-    const oldFile = prior?.file || m.zotero?.key
+    const oldFile = prior?.file || m.zotero?.key || match?.file
     let file = items.get(oldFile)
     if (oldFile) occupied.add(oldFile)
     if (
@@ -328,6 +378,7 @@ async function reconcile({
       return issue(id, 'foreign', p.title)
     if (
       incremental &&
+      !managed &&
       prior &&
       m.zotero &&
       prior.version === file.version &&
@@ -432,6 +483,13 @@ async function reconcile({
         approved = true
       }
     }
+    if (parent && !inside(parent) && (managed || limited)) {
+      if (
+        limited ||
+        !issue(id, 'outside', short(p), short(entry(parent)), ['link'], [parent.key, parent.version])
+      )
+        return
+    }
     if (file) {
       occupied.add(file.key)
       if (file.data.md5 && file.data.md5 !== info.md5)
@@ -482,7 +540,17 @@ async function reconcile({
         const remoteChanged = prior && prior.remote !== short(meta)
         let choice
         if (prior && !localChanged && !remoteChanged) choice = 'keep'
-        else if (prior && remoteChanged && !localChanged && !m.manual) choice = 'pull'
+        else if (prior && remoteChanged && !localChanged && (!m.manual || managed)) choice = 'pull'
+        else if (
+          managed &&
+          prior &&
+          localChanged &&
+          !remoteChanged &&
+          parent.data.itemType !== 'attachment' &&
+          (!fields.includes('author') ||
+            !(parent.data.creators || []).some((c) => c.firstName || c.lastName))
+        )
+          choice = 'push'
         else if (
           prior &&
           localChanged &&
@@ -515,6 +583,12 @@ async function reconcile({
             ]
         }
       }
+      if (managed && inside(parent) && !isPDF(parent)) {
+        const result = require('./zotero-bibliography.cjs').merge(p, parent, prior, issue)
+        if (!result) return
+        if (result.local) patch.metadata = { bibliography: result.local }
+        Object.assign(remote, result.remote)
+      }
       if (scope.folders) {
         const from = folderOf(parent, prior?.remoteFolder || localFolder)
         if (!approved && from !== localFolder && (prior ? prior.remoteFolder !== from : !!from)) {
@@ -531,7 +605,7 @@ async function reconcile({
               : 'pull'
           if (!action) return
           if (action === 'pull') {
-            patch.metadata = { folder: from || null }
+            patch.metadata = { ...patch.metadata, folder: from || null }
             targetFolder = byFolder.get(from)
           }
         }
@@ -587,6 +661,30 @@ async function reconcile({
       parent = await client.item('items', parent.key)
       check(inside(parent))
     }
+    if (managed && scope.shareNotes) {
+      await require('./zotero-writing.cjs').synchronize({
+        p,
+        store,
+        parent,
+        file,
+        items,
+        children,
+        inspect: async (k) => {
+          try {
+            return await client.item('items', k, true)
+          } catch (e) {
+            if (e.code !== 'missing') throw e
+          }
+        },
+        write,
+        issue,
+        get,
+        save,
+        guard: () => ensure(p),
+        changed,
+        scope,
+      })
+    }
     bind(p, parent, file, patch)
     if (get('pending:' + id)) save('pending:' + id, null)
   }
@@ -611,11 +709,16 @@ async function reconcile({
       } else throw e
     }
   }
+  for (const id of pendingTrash) {
+    const p = store.item(id)
+    if (p?.deleted) await attempt(id, p.title, () => outgoing(p))
+  }
   for (const p of rows) {
     await attempt(p.id, p.title, () => outgoing(p))
     await tick()
   }
   for (const parent of inbound) {
+    if (!items.has(parent.key) || !inside(items.get(parent.key))) continue
     const files = ix.children.get(parent.key) || []
     const record = entry(parent)
     if (!files.length && !held.has(parent.key)) issue(parent.key, 'noPDF', record.title)
@@ -631,7 +734,31 @@ async function reconcile({
         const source = await client.source(file)
         const info = await digest(source, signal)
         check(!file.data.md5 || file.data.md5 === info.md5, 'waiting')
-        if (store.item(info.id) || get('p:' + info.id)) return issue(file.key, 'duplicate', label)
+        const existing = store.item(info.id)
+        if (
+          limited &&
+          eligible(existing) &&
+          !existing.metadata.zotero &&
+          !existing.metadata.zoteroCitation &&
+          !get('p:' + info.id)
+        ) {
+          // Byte identity is necessary, but linking still brings a formerly
+          // private paper (and possibly its notes) into the approved set.
+          if (
+            !issue(
+              file.key,
+              'samePDF',
+              label,
+              short(existing),
+              ['linkExisting'],
+              [info.id, parent.version, file.version, scope.grant],
+            )
+          )
+            return
+          await outgoing(existing, { parent: parent.key, file: file.key })
+          return
+        }
+        if (existing || get('p:' + info.id)) return issue(file.key, 'duplicate', label)
         const same = localTitles.get(fold(record.title)) || localDOIs.get(doi(record.doi))
         if (
           same &&
@@ -658,6 +785,7 @@ async function reconcile({
             title: record.title,
             author: record.author,
             manual: true,
+            ...(managed && { bibliography: require('./zotero-bibliography.cjs').read(parent) }),
             folder: folderOf(parent) || null,
             zotero: reference(parent, file, info.id, collection.server),
           })

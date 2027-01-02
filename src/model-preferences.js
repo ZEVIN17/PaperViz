@@ -116,7 +116,11 @@ export function availableChoice(live, pref, row, saved) {
   // ACP can reveal a non-default model's levels only after selecting it.
   // Only a previously saved pair can defer that check to the adapter.
   const deferred =
-    saved && ['dsh', 'opencode'].includes(live.provider) && row && !row.default && !row.effort?.length
+    saved &&
+    ['dsh', 'agy', 'workbuddy', 'opencode'].includes(live.provider) &&
+    row &&
+    !row.default &&
+    !row.effort?.length
   return !!(
     live?.ready &&
     live.binding &&

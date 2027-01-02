@@ -1,3 +1,15 @@
+# PaperViz V1.0
+
+- 新增[一句话安装](INSTALL.md)。通过助手安装后，打开书桌即可阅读《用户指南》。
+- 在 **设置 → 模型服务** 一键连接 WorkBuddy，也可选择 OpenCode。
+- 首次进入书桌时可打开《用户指南》。新版本、公告和技巧在下次启动时提示一次。点击信封可删除已读通知、撤销删除或恢复本机 Zotero 同步。
+- Zotero 首次连接和设置共用同步预览。新增完整管理，支持题录编辑、回收与恢复，便笺和标注另选。修复子集合改名后 Markdown 未更新、重启误报已同步和暂停状态丢失。
+- Obsidian 可随论文归档和恢复笔记，支持核对后采用纯文本修改。对读便笺可从两篇论文回到原文。保留手写区和既有授权。
+- Google Antigravity 可按需配置官方组件。DSH 统一识别独立 CLI、官方桌面版与社区版 DSH NEXT。切换来源需重新授权。
+- [升级与回退](docs/MIGRATION.md) · [发布与公告](docs/RELEASE.md)
+
+[Install with an assistant](INSTALL.md) to start directly on the desk with the User Guide. In Settings, connect WorkBuddy or select OpenCode. A welcome letter introduces the User Guide. Updates, announcements and tips appear once on your next launch. Open the desk envelope to delete read notifications or undo the last deletion. Resume paused local Zotero sync from the same place. Manage Zotero records, trash, restoration and optional annotations after preview. Obsidian can archive notes in place and import reviewed edits. Both papers link to their shared note. Antigravity can set up its official component on request. DSH discovers standalone, Desktop and DSH NEXT installations. [Upgrade safely](docs/MIGRATION.md).
+
 # PaperViz V0.6
 
 2027-01-01 · 构建标识 0.6.0

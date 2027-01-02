@@ -8,10 +8,12 @@ const { sliceText } = require('../slice-text.cjs')
 
 function inspect(db, { paper, zh, layout }) {
   const { snapshot, render, nameOf, isPaper } = require('./reading-note.cjs')
+  let links
   function generated(id) {
     const archived = new Set()
     const data = snapshot(db, id, archived, layout)
     if (!data || ((!layout || data.guide) && !data.notes.length && !data.marks.length)) return null
+    if (links?.has(id)) data.related = links.get(id)
     const { ids, assets, body } = render(data, nameOf(data), zh)
     if ((!layout || data.guide) && !ids.length) return null
     const notes = ids.filter((name) => name.startsWith('note:'))
@@ -27,6 +29,7 @@ function inspect(db, { paper, zh, layout }) {
   }
   db.exec('BEGIN')
   try {
+    if (layout) links = require('./related-notes.cjs').relatedNotes(db)
     if (paper != null) {
       if (!isPaper(paper)) throw Error('Invalid paper')
       const result = generated(paper)

@@ -51,8 +51,8 @@ module.exports = function content(lang) {
     1,
     t('PaperViz 用户指南', 'PaperViz User Guide'),
     t(
-      '试着留下一条可以回到原文的便笺。你可以直接在这份 PDF 上操作，无需连接模型。',
-      'Make a note you can trace back to the page. Try it right here in this PDF. You can work offline.',
+      '在这份 PDF 上，试着留一条能回到原文的便笺。',
+      'Make a note that links back to this page.',
     ),
     `<blockquote><span class="quote">Finding a sentence faster</span> does not tell us whether the reader understood it better.<small>${t('选中整句英文，点浮动栏的「引用」。在引文下写“更快就等于读懂了吗？”，点 p. 1 回到这里。', 'Select the sentence. Choose Quote. Type “Did they understand more?” below it. Click p. 1 to return.')}</small></blockquote>
     <h3>${t('点击目录中的章节跳转', 'Choose a section')}</h3><div class="toc">${names
@@ -270,22 +270,22 @@ module.exports = function content(lang) {
     10,
     t('连接已有的科研工具', 'Connect your research tools'),
     t(
-      '在首次设置中核对建议位置和共享范围，点「确认并自动配置」。也可自选仓库、目录或集合，或跳过。',
-      'Review the suggested location and sharing permissions. Choose Confirm automatic setup, pick your own vault, folder or collection, or skip.',
+      '选好笔记目录和文献集合，点「确认连接」。也可以稍后设置。',
+      'Choose a notes folder and collection. Select Connect or finish later.',
     ),
     t(
-      '<h3>Zotero　/　使用个人文库</h3><p>在书桌点 Zotero 可单次导入。要双向同步，先连接个人集合，在设置中选择 Zotero 数据目录下的 storage 文件夹。预览后再授权，范围包括全书库现有和新增论文。删除不联动。</p>',
-      '<h3>Zotero　/　Your personal library</h3><p>Import once from the desk or connect a personal collection. For two-way sync, select the storage folder in Zotero’s data directory. Preview first. Sync covers all current and future papers. Deletions stay local.</p>',
+      '<h3>Zotero　/　管理论文</h3><p>选「仅导入」可按需取用 PDF。「双向同步」时删除互不影响。「完整管理」可联动回收和恢复。核对集合与复制量，再点「授权并同步」。</p>',
+      '<h3>Zotero　/　Papers</h3><p>Import individual PDFs or sync both ways. Full management can also sync trash and restore. Review the collection and copies, then choose Authorize and sync.</p>',
     ) +
       t(
-        '<h3>Obsidian　/　整理阅读笔记</h3><p>确认后在选定位置建立 PaperViz 目录。整库自动同步可写入题录、阅读页、标注、便笺和图片。PDF 和对话留在书库。用 Obsidian 打开仓库，从 Start.md 进入，在「我的思考」下补记，点页码回原文。</p><p>有冲突先检查两版。若文件失踪，检查磁盘和位置。停用同步会保留已写的文件。</p>',
-        '<h3>Obsidian　/　Reading notes</h3><p>Automatic sync writes references, reading positions, marks, notes and images across your library. PDFs and chats stay in PaperViz. Open the vault in Obsidian, start with Start.md and follow a page link back.</p><p>Review conflicts and check the disk if files are missing. Disconnecting leaves your files in place.</p>',
+        '<h3>Obsidian　/　整理便笺</h3><p>开启同步后，在 PaperViz/Start.md 找到指南，打开第 5 页的图表便笺。在「我的思考」下补记，点页码回原文。</p><p>书桌信封里有更新与同步提示。</p>',
+        '<h3>Obsidian　/　Notes</h3><p>After enabling sync, find this guide from PaperViz/Start.md. Open your figure note, write under My reflections and follow the page link back.</p><p>The envelope on your desk shows sync issues and updates.</p>',
       ) +
       tip(
         t('让外部助手参与', 'Working with another assistant'),
         t(
-          '在「设置 → CLI · MCP」查看权限，按需复制配置。只分享允许处理的选段。收到带引文的草稿，先点「查看原文」。引文有用但解读有误？选「只摘原文」，确认后保留引文和页码。',
-          'Check access in Settings → CLI · MCP. Share only authorized passages. In a linked draft, choose View source. If the interpretation is wrong, choose Keep quote only and confirm.',
+          '在「设置 → 模型服务」连接 Antigravity 或 DSH。问答和翻译可以分开选。给外部助手分享选段时，在「CLI · MCP」核对权限。收到草稿后，点「只摘原文」可保留引文与页码。',
+          'Connect Antigravity or DSH in Settings → AI providers. Choose chat and translation separately. Review passage sharing in CLI · MCP. In a draft, choose Keep quote only to save the quote and page link.',
         ),
       ),
   )

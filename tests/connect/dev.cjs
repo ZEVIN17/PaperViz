@@ -19,6 +19,7 @@ async function withReader(action, { lang = 'en', fresh = process.argv.includes('
       (await p.locator('[data-skip-setup]').isVisible())
     ) {
       await p.locator('[data-skip-setup]').click()
+      await require('../first-welcome.cjs')(p)
       await p.locator('.pv-welcome').waitFor({ state: 'hidden' })
     }
     const click = (name) => p.getByRole('button', { name, exact: true }).first().click()

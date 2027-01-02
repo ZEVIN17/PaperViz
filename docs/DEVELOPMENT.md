@@ -58,7 +58,12 @@ npm start
 | `npm run e2e` | 构建后运行桌面测试 / Exercise the built app in a desktop session |
 | `npm run pack:mac` | 在 Apple Silicon Mac 构建本地 DMG / Build a local DMG on Apple Silicon |
 | `npm run pack:win` | 在 Windows x64 构建本地安装包 / Build a local Windows x64 installer |
-| `npm run site:public` | 用发行包生成官网 / Build the site with release assets |
+| `npm run verify` | 核对版本与公告、跑单测、构建桌面与源码站 / Check versions, news, tests and builds |
+| `npm run news:preview` | 双语公告预览 / Preview bilingual notices |
+| `npm run release:sums` | 检查两份安装包并生成 SHA-256 / Check both installers and produce hashes |
+| `npm run site:public` | 核实公开 Release 后生成官网 / Confirm the public release before rebuilding the site |
+
+[发布、回退与独立公告 / Release and announcements](RELEASE.md)
 
 开发构建仅供本机测试，公开分发前需另行检查签名、平台验证和许可。详见[官网构建](site/README.md)、[连接设置](connect/README.zh-CN.md)与[隐私说明](../PRIVACY.md)。
 

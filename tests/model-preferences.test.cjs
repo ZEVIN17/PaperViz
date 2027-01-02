@@ -124,7 +124,7 @@ test('Stored chat shortcuts survive a cold catalog but retain their exact author
 test('indexed shortcut labels match the live choice after a refresh, including stale tiers and duplicate IDs', async () => {
   const { chatShortcuts } = await import('../src/model-preferences.js')
   const { routeFor } = await import('../src/entries.js')
-  for (const provider of ['codex', 'opencode', 'claude', 'local', 'api', 'dsh']) {
+  for (const provider of ['codex', 'agy', 'claude', 'local', 'api', 'dsh']) {
     const items = Array.from({ length: 200 }, (_, i) => ({
       id: 'm' + i,
       name: 'Model ' + i,

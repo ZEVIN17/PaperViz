@@ -1,7 +1,8 @@
 'use strict'
-
-// Match the public artifact names while retaining full versions in package metadata.
-module.exports = function versionLabel(version, prefix = '') {
-  if (version === '0.0.0' || version === '0.5.0' || version === '0.6.0') return 'V' + version.slice(0, -2)
-  return prefix + version
+// Keep SemVer for Electron and comparison. Zero-patch releases use two
+// components in the interface, installer names and new GitHub release tags.
+function label(version, prefix = 'V') {
+  return prefix + version.replace(/^(\d+\.\d+)\.0$/, '$1')
 }
+label.tag = (version) => (version.startsWith('0.') ? 'v' + version : label(version, 'v'))
+module.exports = label

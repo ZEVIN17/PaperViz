@@ -4,6 +4,9 @@ import {
   X,
   Terminal,
   Orbit,
+  BriefcaseBusiness,
+  MessageCircle,
+  CodeXml,
   Waves,
   SquareTerminal,
   Cpu,
@@ -35,24 +38,31 @@ import {
   chatShortcuts,
 } from './model-preferences'
 import './agents.css'
-const native = ['codex', 'claude', 'dsh', 'opencode']
+const acp = ['agy', 'dsh', 'workbuddy', 'opencode']
+const native = ['codex', 'claude', ...acp]
+const quick = ['agy', 'workbuddy']
 const icons = {
   codex: Orbit,
   claude: Terminal,
+  agy: SquareTerminal,
   dsh: Waves,
-  opencode: SquareTerminal,
+  workbuddy: BriefcaseBusiness,
+  doubao: MessageCircle,
+  opencode: CodeXml,
   local: Cpu,
   api: Plug,
 }
-const acp = ['dsh', 'opencode']
 export function providerName(name, t) {
   return (
     {
       codex: 'Codex',
       claude: 'Claude Code',
       dsh: 'DSH',
+      agy: 'Antigravity',
+      workbuddy: 'WorkBuddy',
+      doubao: t('豆包工作版', 'Doubao Work'),
       opencode: 'OpenCode',
-      local: t('本机模型', 'Local model'),
+      local: t('本地模型', 'Local model'),
       api: t('自备 API', 'API key'),
     }[name] || name
   )
@@ -70,6 +80,7 @@ function options(t, levels) {
     medium: '中',
     high: '高',
     xhigh: '很高',
+    extra: '很高',
     max: '最大',
     ultra: '极高',
     minimal: '最少',
@@ -79,7 +90,7 @@ function options(t, levels) {
   }
   return Object.fromEntries([
     ['', t('服务默认', 'Provider default')],
-    ...levels.map((v) => [v, t(localized[v] || v, v)]),
+    ...levels.map((v) => [v, t(localized[v.toLowerCase()] || v, v)]),
   ])
 }
 function modelOptions(items) {
@@ -271,6 +282,17 @@ function useChange(onChange, ready, busy, provider, label) {
 }
 export function AgentStep({ onChange }) {
   const { t, config: c, C } = useApp()
+  useEffect(() => {
+    let live = true
+    call('connect.agentRefresh')
+      .then((v) => {
+        if (live && task.current === 0) C(v)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [])
   const [kind, setKind] = useState(() =>
     c.ready
       ? c.provider
@@ -309,19 +331,40 @@ export function AgentStep({ onChange }) {
   const missing = apply !== 'translate' && presets.some((item) => !item.model.trim())
   const selected = apply === 'translate' ? (translation?.model ?? model) : model
   const task = useRef(0)
+  const pending = useRef(null)
   useEffect(
     () => () => {
       task.current++
+      if (pending.current) call('connect.cancelComponent', { provider: pending.current }).catch(() => {})
     },
     [],
   )
+  const simple = quick.includes(kind)
+  const sources = c.installed?.[kind + 'Sources'] || []
+  const sourceName = (s) =>
+    s?.label ||
+    (s?.source === 'managed'
+      ? kind === 'agy'
+        ? t('Google 官方组件', 'Google component')
+        : t('官方组件', 'Official component')
+      : s?.source === 'desktop'
+        ? t('桌面版', 'Desktop')
+        : t('独立 CLI', 'Standalone CLI'))
+  const desktop = kind === 'agy' && c.installed?.agyDesktop
+  async function chooseSource(id) {
+    const result = await call('connect.agentSource', { id, kind })
+    C(result)
+    setCache((prev) => ({ ...prev, [kind]: null }))
+    setDrafts((prev) => ({ ...prev, [kind]: modelDraft(result, kind) }))
+    M(t('已选择入口，请重新允许本机连接。', 'Source selected. Allow the new connection to continue.'))
+  }
   const configured = c.ready || c.translationReady
   const provider = c.ready ? c.provider : c.translation
   useChange(onChange, !!configured, busy, provider, configured ? providerName(provider, t) : '')
   function chooseKind(k) {
     if (busy || k === kind) return
     setKind(k)
-    A(modelPurpose(c, k))
+    if (k !== 'doubao') A(modelPurpose(c, k))
     setManual(false)
     E('')
     M('')
@@ -340,12 +383,16 @@ export function AgentStep({ onChange }) {
     E('')
     M('')
     B(true)
+    if (simple) pending.current = kind
     try {
       await action()
     } catch (e) {
       if (id === task.current) E(reason(e, t))
     } finally {
-      if (id === task.current) B(false)
+      if (id === task.current) {
+        pending.current = null
+        B(false)
+      }
     }
   }
   async function save(value = draft) {
@@ -354,9 +401,10 @@ export function AgentStep({ onChange }) {
     setDrafts((prev) => ({ ...prev, [kind]: modelDraft(result, kind) }))
     M(t('设置已保存', 'Preferences saved'))
   }
-  async function probe(id = selected, commit = false, inspectOnly = false) {
+  async function probe(id = selected, commit = false, inspectOnly = false, login = false) {
     const turn = task.current
     const result = await call('connect.models', {
+      ...(login && ['agy', 'workbuddy'].includes(kind) && { login: true }),
       provider: kind,
       model: id,
       ...(!isNative ? { [kind]: { ...endpointFields(draft), model: id } } : {}),
@@ -381,10 +429,7 @@ export function AgentStep({ onChange }) {
     if (commit && (value || acp.includes(kind))) await save({ ...draft, ...patch })
     M(
       acp.includes(kind)
-        ? t(
-            '已建立本机连接。实际问答仍需服务商授权。',
-            'Local connection established. Provider access is required to answer.',
-          )
+        ? t('已连接，尚未提问。', 'Connected. No request sent.')
         : result.items.length
           ? t('已读取模型列表', 'Model list received')
           : t('未返回模型，请检查服务。', 'No models returned. Check the service.'),
@@ -403,54 +448,100 @@ export function AgentStep({ onChange }) {
       withTask(() => probe(id, false, true))
   }
   const install = () => withTask(() => call('connect.install', { provider: kind }))
+  const quickConnect = () =>
+    withTask(async () => {
+      const turn = task.current
+      M(t('正在准备连接…', 'Preparing…'))
+      const next = await call('connect.installComponent', {
+        provider: kind,
+        allow: true,
+        zh: t('zh', 'en') === 'zh',
+      })
+      if (!next || task.current !== turn) return M('')
+      C(next)
+      setCache((prev) => ({ ...prev, [kind]: null }))
+      M(t('请在浏览器中确认登录。', 'Finish sign-in in your browser.'))
+      await probe('', true, false, true)
+    })
+  const grid = (
+    <div className="pa-grid" role="group" aria-label={t('可选服务', 'Available providers')}>
+      {Object.keys(icons).map((k) => {
+        const Symbol = icons[k]
+        const detected = k === 'api' ? null : k === 'local' ? c.installed?.ollama : c.installed?.[k]
+        const chat = c.ready && c.provider === k
+        const translate = c.translationReady && c.translation === k
+        const hint =
+          chat && translate
+            ? t('问答和翻译', 'Chat & translation')
+            : chat
+              ? t('问答', 'Chat')
+              : translate
+                ? t('翻译', 'Translation')
+                : allowed(c, k)
+                  ? t('已配置', 'Configured')
+                  : c.installed?.[k + 'Desktop'] && !detected
+                    ? t('桌面版', 'Desktop')
+                    : detected
+                      ? t('已检测', 'Detected')
+                      : quick.includes(k)
+                        ? t('一键连接', 'Quick connect')
+                        : native.includes(k)
+                          ? t('安装指引', 'Install guide')
+                          : k === 'api'
+                            ? 'HTTPS'
+                            : 'localhost'
+        return (
+          <Btn
+            key={k}
+            className="pa-provider"
+            active={kind === k}
+            disabled={busy}
+            label={providerName(k, t)}
+            onClick={() => chooseKind(k)}
+          >
+            <Symbol size={20} strokeWidth={1.65} />
+            <span>
+              {providerName(k, t)}
+              <small>{k === 'doubao' ? t('开发中', 'Coming soon') : hint}</small>
+            </span>
+          </Btn>
+        )
+      })}
+    </div>
+  )
+  if (kind === 'doubao')
+    return (
+      <section className="pa-stage" aria-label={t('连接研读助手', 'Connect a reading assistant')}>
+        {grid}
+        <div className="pa-card" role="status">
+          {t('正在开发中，即将上线。', 'In development. Coming soon.')}
+        </div>
+      </section>
+    )
   const Icon = icons[kind]
   return (
     <section className="pa-stage" aria-label={t('连接研读助手', 'Connect a reading assistant')}>
-      <div className="pa-grid" role="group" aria-label={t('可选服务', 'Available providers')}>
-        {Object.keys(icons).map((k) => {
-          const Symbol = icons[k]
-          const detected = k === 'api' ? null : k === 'local' ? c.installed?.ollama : c.installed?.[k]
-          const chat = c.ready && c.provider === k
-          const translate = c.translationReady && c.translation === k
-          const hint =
-            chat && translate
-              ? t('问答和翻译', 'Chat & translation')
-              : chat
-                ? t('问答', 'Chat')
-                : translate
-                  ? t('翻译', 'Translation')
-                  : allowed(c, k)
-                    ? t('已配置', 'Configured')
-                    : detected
-                      ? t('已检测', 'Detected')
-                      : native.includes(k)
-                        ? t('安装指引', 'Install guide')
-                        : k === 'api'
-                          ? 'HTTPS'
-                          : 'localhost'
-          return (
-            <Btn
-              key={k}
-              className="pa-provider"
-              active={kind === k}
-              disabled={busy}
-              label={providerName(k, t)}
-              onClick={() => chooseKind(k)}
-            >
-              <Symbol size={20} strokeWidth={1.65} />
-              <span>
-                {providerName(k, t)}
-                <small>{hint}</small>
-              </span>
-            </Btn>
-          )
-        })}
-      </div>
+      {grid}
+      {busy && simple && (
+        <div className="pa-row">
+          <Btn
+            onClick={() => {
+              task.current++
+              B(false)
+              M('')
+              pending.current = null
+              call('connect.cancelComponent', { provider: kind }).catch(() => {})
+            }}
+          >
+            {t('取消连接', 'Cancel connection')}
+          </Btn>
+        </div>
+      )}
       <fieldset className="pa-card" key={kind} aria-label={name} disabled={busy}>
         <div className="pa-row">
           <Icon size={19} />
           <strong>
-            {kind === 'dsh' ? 'DeepSeek Harness' : name}
+            {kind === 'dsh' ? 'DeepSeek Harness' : kind === 'agy' ? 'Google Antigravity' : name}
             {active ? ' · ' + (isNative ? t('已授权', 'Allowed') : t('已配置', 'Configured')) : ''}
           </strong>
           <span className="grow" />
@@ -462,43 +553,170 @@ export function AgentStep({ onChange }) {
         </div>
         {isNative ? (
           <>
-            <div className="pa-caption">
-              {!found
-                ? t(
-                    '未找到命令行程序。安装后重新检测，仍可离线阅读。',
-                    'No command-line tool detected. Install and check again, or keep reading offline.',
-                  )
-                : acp.includes(kind)
-                  ? t(
-                      '通过 ACP 新建独立会话。应用拒绝工具授权请求，但该代理可能自行执行已许可的操作并保留记录。仅连接可信配置。',
-                      'ACP creates a fresh session. PaperViz refuses tool requests. Your agent may still run pre-authorized actions or retain transcripts. Connect only trusted profiles.',
-                    )
-                  : t(
-                      '使用本机工具的登录状态。只读研读，不开放命令或文件操作。',
-                      'Uses your local sign-in. Reading sessions do not grant command or file access.',
+            {acp.includes(kind) && (
+              <>
+                {(sources.length > 1 || (!found && sources.length > 0)) && (
+                  <div className="pa-dsh">
+                    <Picker
+                      label={name + t(' 来源', ' source')}
+                      disabled={busy}
+                      value={found ? c.installed[kind + 'Source'] : ''}
+                      options={Object.fromEntries([
+                        ...(!found
+                          ? [['', t('上次的入口不可用，请选择', 'Saved source missing. Choose a source')]]
+                          : []),
+                        ...sources.map((s) => [
+                          s.id,
+                          sourceName(s) +
+                            (found && c.installed[kind + 'Source'] === s.id
+                              ? t('（当前）', ' (current)')
+                              : '') +
+                            (sources.filter((v) => sourceName(v) === sourceName(s)).length > 1
+                              ? ' · ' + s.file
+                              : ''),
+                        ]),
+                      ])}
+                      onChange={(id) => id && withTask(() => chooseSource(id))}
+                    />
+                    {active && sources.length > 1 && (
+                      <small>
+                        {t(
+                          '切换来源会停止当前任务，新入口需要重新授权。',
+                          'Changing source stops current work and requires new permission.',
+                        )}
+                      </small>
                     )}
+                  </div>
+                )}
+                {kind === 'dsh' &&
+                  c.installed?.dshDesktop &&
+                  !sources.some((i) => i.source === 'desktop') && (
+                    <small>
+                      {t(
+                        '检测到 Desktop，但没有可运行的内置 CLI。请更新 Desktop 或安装独立 CLI。',
+                        'Desktop was detected without a working CLI. Update Desktop or install the standalone CLI.',
+                      )}
+                    </small>
+                  )}
+              </>
+            )}
+            {acp.includes(kind) && found && (
+              <div className="pa-row">
+                <small>
+                  {sourceName(sources.find((s) => s.id === c.installed[kind + 'Source']))} ·{' '}
+                  {c.routes?.[kind]?.lastInference
+                    ? t('已成功回答', 'Response received')
+                    : info?.handshake
+                      ? t('已连接，尚未提问', 'Connected · No answer yet')
+                      : t('等待连接', 'Ready to connect')}
+                </small>
+              </div>
+            )}
+            <div className="pa-caption">
+              {kind === 'workbuddy'
+                ? t(
+                    '用 WorkBuddy 账号登录腾讯 CodeBuddy。',
+                    'Sign in to CodeBuddy with your WorkBuddy account.',
+                  )
+                : kind === 'agy' && !found
+                  ? t(
+                      '按需下载 Google 官方组件，在浏览器中登录。',
+                      'Download Google’s component on request and sign in with your browser.',
+                    )
+                  : !found
+                    ? t('安装后请重新检测。', 'Check again after installation.')
+                    : acp.includes(kind)
+                      ? t(
+                          '请选可信来源。已拒绝工具权限，服务可能保留会话。',
+                          'Use a trusted source. Tool requests are denied. The service may retain chats.',
+                        )
+                      : t(
+                          '使用本机工具的登录状态。只读研读，不开放命令或文件操作。',
+                          'Uses your local sign-in. Reading sessions do not grant command or file access.',
+                        )}
             </div>
             <div className="pa-row">
+              {kind === 'dsh' && (
+                <Btn
+                  onClick={() =>
+                    withTask(async () => {
+                      const next = await call('connect.dshApplication')
+                      if (next) {
+                        C(next)
+                        setCache((prev) => ({ ...prev, dsh: null }))
+                        setDrafts((prev) => ({ ...prev, dsh: modelDraft(next, 'dsh') }))
+                      }
+                    })
+                  }
+                >
+                  {t('选择应用', 'Choose app')}
+                </Btn>
+              )}
+              {acp.includes(kind) && (
+                <Btn
+                  icon={RefreshCw}
+                  onClick={() =>
+                    withTask(async () => {
+                      const next = await call('connect.agentRefresh')
+                      C(next)
+                      setCache((prev) => ({ ...prev, [kind]: next.routes[kind]?.catalog }))
+                    })
+                  }
+                >
+                  {t('重新检测', 'Check again')}
+                </Btn>
+              )}
+              {desktop && (
+                <Btn icon={ArrowUpRight} onClick={() => withTask(() => call('connect.openAntigravity'))}>
+                  {t('打开桌面版', 'Open Desktop')}
+                </Btn>
+              )}
+              {simple && found && error && !sources.some((s) => s.source === 'managed') && (
+                <Btn onClick={quickConnect}>
+                  {kind === 'agy'
+                    ? t('使用 Google 官方组件', 'Use Google component')
+                    : t('使用官方组件', 'Use official component')}
+                </Btn>
+              )}
               {!found ? (
                 <>
-                  <Btn className="secondary" icon={ArrowUpRight} onClick={install}>
-                    {t('查看安装指南', 'Installation guide')}
-                  </Btn>
-                  <Btn
-                    icon={RefreshCw}
-                    onClick={() => withTask(async () => C(await call('connect.status')))}
-                  >
-                    {t('重新检测', 'Check again')}
-                  </Btn>
+                  {simple && (
+                    <Btn className="primary" onClick={quickConnect}>
+                      {t('一键连接', 'Connect')}
+                    </Btn>
+                  )}
+                  {!simple && (
+                    <Btn className="secondary" icon={ArrowUpRight} onClick={install}>
+                      {t('查看安装指南', 'Installation guide')}
+                    </Btn>
+                  )}
+                  {!acp.includes(kind) && (
+                    <Btn
+                      icon={RefreshCw}
+                      onClick={() => withTask(async () => C(await call('connect.status')))}
+                    >
+                      {t('重新检测', 'Check again')}
+                    </Btn>
+                  )}
                 </>
               ) : (
                 <>
                   <Btn
                     className={active ? 'secondary' : 'primary'}
                     disabled={busy}
-                    onClick={() => withTask(() => probe(selected, !active))}
+                    onClick={() =>
+                      withTask(async () => {
+                        if (['agy', 'workbuddy'].includes(kind))
+                          M(t('如需登录，请在浏览器中确认。', 'If prompted, sign in with your browser.'))
+                        await probe(selected, !active, false, simple && !active)
+                      })
+                    }
                   >
-                    {active ? t('同步模型', 'Refresh models') : t('允许本机直连', 'Allow connection')}
+                    {active
+                      ? t('同步模型', 'Refresh models')
+                      : simple
+                        ? t('一键连接', 'Connect')
+                        : t('允许本机直连', 'Allow connection')}
                   </Btn>
                   {kind === 'codex' && (
                     <Btn
@@ -596,26 +814,28 @@ export function AgentStep({ onChange }) {
             </div>
           </>
         )}
-        <div className="pa-use">
-          <label>
-            {t('用途', 'Use for')}
-            <Picker
-              label={t('用途', 'Use for')}
-              options={{
-                both: t('问答和翻译', 'Ask & translate'),
-                ask: t('仅问答', 'Ask only'),
-                translate: t('仅翻译', 'Translate only'),
-              }}
-              value={apply}
-              onChange={(v) => {
-                A(v)
-                M('')
-                E('')
-              }}
-            />
-          </label>
-        </div>
-        {showPlan && (
+        {(found || simple) && (
+          <div className="pa-use">
+            <label>
+              {t('用途', 'Use for')}
+              <Picker
+                label={t('用途', 'Use for')}
+                options={{
+                  both: t('问答和翻译', 'Ask & translate'),
+                  ask: t('仅问答', 'Ask only'),
+                  translate: t('仅翻译', 'Translate only'),
+                }}
+                value={apply}
+                onChange={(v) => {
+                  A(v)
+                  M('')
+                  E('')
+                }}
+              />
+            </label>
+          </div>
+        )}
+        {showPlan && found && (
           <ModelPlan
             draft={draft}
             info={info}
@@ -679,7 +899,7 @@ export function AgentStep({ onChange }) {
             ) : (
               <Check size={15} />
             )}
-            {busy ? t('正在连接…', 'Connecting…') : error || status}
+            {busy ? status || t('正在连接…', 'Connecting…') : error || status}
           </div>
         )}
       </fieldset>
@@ -687,8 +907,8 @@ export function AgentStep({ onChange }) {
         <ShieldCheck size={15} />
         <span>
           {t(
-            '授权会读取登录与模型信息。仅在提问或翻译时发送所选材料，远端服务可能计费。',
-            'Connecting reads sign-in status and model information. Only asking or translating sends selected material. Remote providers may charge.',
+            '连接时读取登录状态与模型。问答和翻译会发送所选材料，可能计费。',
+            'Connect to check sign-in and models. Chat and translation send selected material and may incur charges.',
           )}
         </span>
       </div>
@@ -779,8 +999,6 @@ export function ModelButton({ disabled, route, select }) {
     I(r.catalog)
     V(r.model || '')
     R(r.effort || '')
-    if (!r.presets?.length && (!r.catalog || Date.now() - r.catalog.checkedAt > 300000))
-      refresh(r.model, r.provider, r.effort)
   }
   function show() {
     const target = route?.ready

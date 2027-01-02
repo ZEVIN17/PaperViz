@@ -103,7 +103,7 @@ function createWorkspace({ dir, store, electron, config, mirror, vault }) {
       }),
     }
   }
-  async function enable({ ticket, layout, allow, zh }) {
+  async function enable({ ticket, layout, allow, zh, manage }) {
     const candidate = grants.get(ticket)
     if (
       allow !== true ||
@@ -140,6 +140,7 @@ function createWorkspace({ dir, store, electron, config, mirror, vault }) {
       check()
       const current = config()
       await mirror.activate({
+        manage: manage === true,
         vault: root,
         zh: current.vault === root && current.mirror ? current.mirror.zh : zh === true,
         layout,

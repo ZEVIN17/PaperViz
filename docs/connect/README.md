@@ -11,6 +11,14 @@ To start reading, choose **Open user guide** on first launch. The [exercise on p
 | Check a reference or import a PDF | [Settings → Zotero](#bring-in-a-zotero-attachment). Confirm the attachment in the file picker. |
 | Let an external agent check one quotation | [Settings → CLI · MCP](#verify-evidence-with-an-external-agent). In-app questions work with this interface off. |
 
+## Quick connections in V1.0
+
+- **Notes**　Choose a folder or vault and select **Connect**. Both papers link to their shared note.
+- **References**　Choose a Zotero collection. Check the copies before you select **Authorize and sync**. To bring in individual PDFs, choose **Import only**.
+- **Antigravity**　Choose **Connect** in **AI providers**. PaperViz checks Desktop and existing [agy](https://antigravity.google/docs/ide/extensions/acp/) installations. If needed, approve the Google component and finish signing in through your browser.
+- **DeepSeek Harness**　Use **DSH** for standalone, [official Desktop](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/desktop/README.zh.md) and community [DSH NEXT](https://github.com/anywhere-labs/dsh-desktop/releases) installations. Use **Choose app** if needed. Switching sources requires new permission.
+- **WorkBuddy**　Click **Connect** and sign in to CodeBuddy with your WorkBuddy account if prompted.
+
 ## Pick a service
 
 1. During setup or in **Settings → AI providers**, choose a trusted client, **Local model** or **API key**. **Detected** means PaperViz found an executable. Detection runs no client and reads no login files.
@@ -25,8 +33,10 @@ A connection check may contact the service for sign-in, model or usage details. 
 | --- | --- | --- |
 | Codex | Install the [official CLI](https://developers.openai.com/codex/cli/). Use **Sign in** if needed. Follow the [authentication guide](https://developers.openai.com/codex/auth/) for plan versus API usage. | [App Server](https://developers.openai.com/codex/app-server/) sign-in type, visible models, image inputs, effort choices and reported usage windows. |
 | Claude Code | Follow the [installation guide](https://code.claude.com/docs/en/setup). Run `claude auth login` in your terminal, then connect. | [Claude Code](https://code.claude.com/docs/en/cli-reference) login status and aliases returned during initialization. An alias may be visible before authentication. |
-| DSH | Install [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness), select a trusted provider in DSH and confirm its login. | [DSH ACP](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/acp/acp/README.md) session, model and thought-level options. A session alone cannot establish provider entitlement. |
-| OpenCode | Install and sign in through the [official CLI](https://opencode.ai/docs/cli/acp/). Use a trusted profile. | The same [ACP option protocol](https://agentclientprotocol.com/protocol/session-config-options) as DSH. Transport support for images does not guarantee that a particular model can interpret them. |
+| DSH | Select a source and **Allow connection**. | All sources use [dsh --profile acp](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/bundle/acp-app/README.md). If the profile is missing, update Desktop or switch to the standalone CLI. Discovery, connection and a successful answer are separate checks. |
+| Google Antigravity | Desktop uses [agy acp](https://antigravity.google/docs/ide/extensions/acp/). | Model and effort choices come from the session. Sign in through your browser or the official CLI if prompted. |
+| WorkBuddy | Connect through Tencent’s [CodeBuddy](https://www.codebuddy.cn/docs/cli/acp). | Uses an existing CLI or an optional private download. The CLI may need a separate sign-in. |
+| OpenCode | Install the [CLI](https://opencode.ai/docs/cli/acp/), set up a provider and check again. | Uses local authorization with tools denied. Choose a trusted source. |
 | Local model | Start [Ollama](https://ollama.com/download) or a compatible server. Use a loopback URL such as `http://127.0.0.1:11434/v1`. | Model list and, for [OpenAI-compatible Ollama](https://docs.ollama.com/api/openai-compatibility), selected model details when available. No API key is sent. |
 | API key | Enter an HTTPS base URL. Put your key in the separate field. | **Find models** can send the key to this address before you save. [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage) protects saved keys. |
 
@@ -81,7 +91,7 @@ If a chat cannot be read in full, choose **Backup settings → Back up**. The or
 
 - Codex runs over standard input and output. PaperViz checks isolation support and requests an ephemeral, read-only thread with network-disabled sandbox, no dynamic tools and no approvals. It rejects server-initiated actions. Unsupported versions fail closed before paper transfer.
 - Claude Code uses a restricted print session, an empty tool list, strict MCP configuration, no session persistence and denied control requests. The stream and option handshake depend on the installed CLI version. Unknown image capability remains unknown.
-- ACP opens a separate session in a temporary working directory with no supplied MCP servers. PaperViz declines permission requests and file or terminal methods and stops on announced tool calls. OpenCode also receives a [deny policy](https://opencode.ai/docs/permissions/). An independently configured agent can retain conversations or carry out previously authorized operations on its own. Use a trusted profile. PaperViz cannot sandbox that separate application.
+- ACP opens a separate session in a temporary working directory with no supplied MCP servers. PaperViz declines permission requests and file or terminal methods and stops on announced tool calls. An independently configured agent can retain conversations or carry out previously authorized operations on its own. Use a trusted profile. PaperViz cannot sandbox that separate application.
 - **Disconnect** cancels active work for that service and removes the PaperViz connection. Sign-in at the underlying tool remains intact. Provider retention policies still apply. The external **CLI · MCP** connection below has separate permissions.
 
 </details>
@@ -92,10 +102,10 @@ For a standalone file, choose **Notes → Export and history → Markdown**. To 
 
 ### Automatic setup
 
-1. In **Settings → General → Open setup assistant → Organize your research**, check **Obsidian & local notes**. Look at the displayed folder, especially if it is shared. PaperViz prefers your previous choice, an existing PaperViz area, then a recent available vault. A missing previous location stays selected until you reconnect or change it.
-2. Expand **Choose a vault or layout** or **Customize layout**. Select a folder, choose whether new notes go together or in subfolders by topic, and select **Preview library**. Existing notes stay in place. Use **Choose vault** to select another writable folder. Approve automatic setup only for the tools you intend to use. PaperViz checks file access and creates missing starter files.
+1. Check the destination in **Notes and papers**. PaperViz prefers your previous folder, an existing PaperViz directory or a recently used vault.
+2. Choose a layout and preview the library. If you enable archive and restore, notes verified under this grant are marked in place when you trash a paper. Restoring removes the mark and leaves your writing intact.
 3. Open `PaperViz/Start.md`. For a standalone folder such as `Documents/PaperViz Library`, first choose **Open folder as vault** in Obsidian and select the folder containing `PaperViz/`. You can also use a Markdown editor. The index in `Papers/Library.base` requires Obsidian Bases. The notes in `Notes/`, research questions in `Topics/` and files in `Templates/` work independently.
-4. Each paper can now have a note with its last page and a Zotero link when available. This includes papers without annotations, apart from an untouched built-in guide. An older sync setup retains its original scope. To include all papers, use **Settings → Obsidian → Set up a workspace for every paper**. Use **Renew access or adjust layout** after changing the local library.
+4. Review **Settings → Obsidian → Permissions and layout**. Previous grants keep their scope. Choose **Use vault edit** to adopt a verified single paragraph change. Keep both copies for more complex edits. An untouched guide stays out of the vault.
 
 If the folder cannot create hard links, choose a different destination or export manually. Stopping setup does not undo completed steps. Check each connection separately before retrying.
 
@@ -132,24 +142,24 @@ In Zotero’s advanced settings, allow other applications on this computer to co
 
 ### Connect a collection
 
-Open **Settings → Zotero → Connect or create a Zotero collection**. Use **Find in Zotero** first if the linked papers list is open. Choose a personal collection. PaperViz prefers the previous collection or a single top-level PaperViz collection. If names repeat, compare paths and keys. Once connected, choose the collection or **Entire personal library** for searches.
+Open **Settings → Zotero → Connection & sync**. Choose a personal collection or create **PaperViz**. Use the path and key to distinguish duplicate names. **Find in Zotero** searches this collection or your personal library.
 
 - **Zotero 7–9** has read-only local access. To stay local, create a collection in Zotero and choose **Check again**. No key is needed for local searches or imports.
-- **Zotero 10+** can offer local creation when the client reports a server ID and library version. Choose **Create and connect** and approve the request in Zotero. New collections start empty.
+- **Zotero 10+** Select **Connect collection** and approve local creation if prompted. Existing collections can be linked directly.
 - **Optional web writes** on locally read-only clients require the same signed-in, synced personal account. Choose **Create with a Zotero Web API key** when offered. Use a [personal library key](https://www.zotero.org/settings/keys) with read and write access. Group permissions are unnecessary. PaperViz checks the key, account and collections through `api.zotero.org`. Sync Zotero afterwards and choose **Check again**. One-time actions do not retain Zotero keys. Revoke a web key in Zotero when done.
 
-To add one citation, expand **Connected collection**. Select an unlinked local paper, check its title and author, then choose **Add citation**. This is a separate write. Approve locally or supply the web key again as indicated. PaperViz creates a Document with title, author, a tag containing the PDF fingerprint and a PaperViz link. It sends no PDF, notes or chats. A title collision can stop the write. Check the existing record first.
+To add one paper, expand **Connected collection**, select the paper and choose **Add citation**. This sends title, author, ID tag and link. Active sync may also copy PDFs and notes as authorized.
 
-Cancelling cannot undo a committed write. **Disconnect collection** leaves collections and items in Zotero. Zotero’s own sync may upload changes. Two-way local sync was tested with an isolated library in Zotero 11.0.1. Web writes were tested with simulated responses only.
+Cancelling cannot undo a committed write. **Disconnect collection** leaves collections and items in Zotero. Zotero’s own sync may upload changes.
 
 ### Sync papers and PDFs both ways
 
-1. Connect a personal collection, ideally **PaperViz**. Connection alone leaves sync off. Before linking, use **Paper details → Citation details** to add a verified DOI, journal or proceedings, date, volume, issue and pages. Separate authors with semicolons.
-2. Open **Settings → Zotero → Sync papers and PDFs both ways**. All current and future papers participate, excluding built-in samples, guides and trash. Optionally map folders to direct subcollections. Open the data directory in Zotero’s advanced settings. In PaperViz choose **Choose storage and preview** and select its `storage` folder. Preview checks metadata and files without writing either library.
-3. Check the destination, copy size, folders and review queue. Choose **Authorize and sync** and **Always Allow** in Zotero 10+. One-time approval cannot cover a multi-step upload. Zotero 7–9 is locally read-only. Optional web sync uses the same synced account, a personal read/write key, a network connection and Zotero file storage. For WebDAV prefer a newer local client.
-4. Keep both applications running. PaperViz adds new citations, attaches PDFs to existing records and keeps independent copies. Local checks run about every 6.5 seconds and web checks about once a minute. Offline retries back off. Choose **Sync now** to check manually. Interrupted transfers resume from completed steps.
-5. Review title or DOI matches, first-page DOI suggestions and conflicting edits. Matching file contents allow reuse. Keep editions as separate attachments to preserve page references, notes and progress. Download missing files in Zotero and retry. Import linked files manually. Existing memberships outside the managed folders stay intact.
-6. **Pause** retains authorization. **Stop and forget key** removes the local credential. Revoke the grant separately in Zotero’s advanced settings or web key manager. Removal from a collection is respected. Deletions do not propagate and committed writes remain. Highlights, notes, chats and translations are excluded. Zotero may upload files according to its sync settings.
+1. Allow local applications in Zotero Settings → Advanced. Choose a collection in **Connection & sync** or during setup.
+2. Use **Import only** to search and import. **Two-way sync** updates PDFs, references and selected topics. Deletions stay local. **Full management** can also sync trash, restore and fields including DOI, journal, date, volume, issue and pages.
+3. Scope starts with your chosen collection. Select **Entire desk and selected collection** to add existing and future desk papers, excluding the bundled guide and samples. If prompted, open the data directory in Zotero Advanced settings and choose its `storage` folder.
+4. Opt in to note text and highlights separately. Highlights with reliable positions become PDF annotations. Other excerpts become linked notes. Review external edits as separate copies. Chats and multi-paper notes stay out.
+5. Review the copy count. Choose **Authorize and sync**, then **Always Allow** for ongoing local writes. Web transfers are manual. Reuse identical files and review different editions. Missing files or an offline server pause the transfer.
+6. Once approved, trash and restore verified pairs from either side. Shared records normally lose only their collection membership. Trashing a whole shared item requires confirmation. **Pause** retains access. Choose **Stop and forget key** to change modes and preview again. Revoke keys in Zotero separately.
 
 ### Revisit a paper after import
 

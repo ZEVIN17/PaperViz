@@ -1,7 +1,7 @@
 {
-  "version": "0.6.0",
+  "version": "1.0.0",
   "packaged": true,
-  "asar": "5d9bcd5806b7a39e9fab8fb28a99e60c1db3b13cf006ebc118850d635bcec46e",
+  "asar": "a3a464f56391d86ef4fb603038fed142e85920ce468ba8d41ac1d0f243efcf41",
   "sources": {
     "2020.acl-main.119": "72f46e741d698d52dcb41a91351851b3c7d81f28d9dec61ecc0ebf1571892b15",
     "P18-1031": "357805f5bbe6b0672e9cceabce4ccbdcb09943d7e1d567de0cea1f593aca1352",
@@ -11,22 +11,22 @@
     "N19-1423": "987545ffb087f1ece898142c403a516baeabeb70ce19089397fac6f7db12c3d4"
   },
   "screens": {
-    "zh-welcome.png": "a48da2f94bd4036e2ef972e2f52a5f39146b4831c329cc85d750144e08fdcf9a",
-    "zh-space.png": "48f69c397e56b0e8038c4ef5074e724b78fb51faab7d5786dfecc8d5b496b3b3",
-    "zh-agent.png": "f687ebda08a0b33ccf1c44993a8e96131689affd2f63dc6bfec44b977b199472",
+    "zh-welcome.png": "b9ceb3e602820f7d56a09a26905667b26f8f7cb9f12e0c11af11c19fbe977c49",
+    "zh-space.png": "a9e465e05ab76d67f61877a0fc303c84853717eb0793d820e9b7b7a3aa0a7033",
+    "zh-agent.png": "5b73462e7704fab1bb4a4cb798114496e45e9be64f083722451d50fdb8b4e31a",
     "zh-note.png": "afda7e37e272e8ac26a824f568f2b5500dd24cfe1f7a97a4c2474cc39a8ff9ea",
     "zh-vision.png": "a069d21c0281a1d6d3eebe56431259bcd8aad14709abca4ba5b1b930c238bf59",
-    "zh-chat.png": "8fda61c1d884318b013c2cd9940016a9b3834d5e7a962c30a541dabf5dede09c",
+    "zh-chat.png": "aaff75b8a6a530e277f473e7542148a6b200e26ff30344534e780506af570bc4",
     "zh-translate.png": "816a8b9751e1aae813c0cfb3e95312e968366ffe6b2365aa257832954a82a1a0",
-    "zh-desk.png": "8299cc129de7437a619ed00f0629336e5f74f88cacabc77af0a533543e6b58d3",
-    "en-welcome.png": "83e322c8bf3fae0a4aebc962a7c5febcd4c2f5841e544ef61bdbfb8d199b9f7e",
-    "en-space.png": "360fb4dbac9387f83e9840b587c477bd4abe0a5489c8b73c79dd4c06cdd3fbb1",
-    "en-agent.png": "bcda1414c8059485d9c9d098562ac7aa3af104282157f02280971f12ea3cd19d",
-    "en-note.png": "282cbea6e72fc0d6ad2a15d6c577461abee06ad3ce5e9c760eedf069ccf2c7bd",
-    "en-vision.png": "1378f552ed16bb1ccdab30ee65d09062732765b7ca71044d78974ce977b0ff86",
-    "en-chat.png": "4e0d7b6e256f88f0e820d33ba249eeb0e7c142e913a2614090f0fa2b43420325",
-    "en-translate.png": "2a0080919b7007c84ae5ead0ca3dd6673c86cd6163dd28447c9e91375af1b1d2",
-    "en-desk.png": "6d5390976ad6961e94c824202501f206c38aacebb012902d61f31a3ed9cc76ba"
+    "zh-desk.png": "974e210fbd8f636f1fdaac212b0cac8dc8dd19de217230f29d5a8379e873912c",
+    "en-welcome.png": "2461bb42d90caacf8e4fb490ebca793db2ea406803d8266f17291b860890bd29",
+    "en-space.png": "6107a1c09e82e719992d01dea84373091e778a3c9b89afa2de9fe3989d79985a",
+    "en-agent.png": "0e7c9eb1e5ecb4bd1ae01e3c8d5d0991e96296227f10a30eae248e7c440ecf65",
+    "en-note.png": "27269359b8d9413cfaa4e89d9681ffbb3d660c50fe76b6d71dbba65a4f37d5c7",
+    "en-vision.png": "17cd95679a88310d4205924d9774b263eed44d76ab56dade3b98933c6ea7df35",
+    "en-chat.png": "a0ba3e432f439a4a4afdde830f9a04a1ac487bf372981bf0c7a054cebfd27786",
+    "en-translate.png": "1f2a2f9c1fedecdc4795a00a30bca43fe50dd1b49b3649c57e284a72708dfc84",
+    "en-desk.png": "736b3133c901ef3b4e55db32c28c4c08dd188c6ce9890b8e8296fdd541988307"
   },
   "passed": true
 }

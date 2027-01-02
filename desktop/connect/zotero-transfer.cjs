@@ -181,10 +181,13 @@ function transport({ request, collection, signal, storage, guard, secret }) {
       'scope',
     )
   }
-  async function item(kind, key) {
-    const { value: r } = await api(kind + '/' + keyOf(key))
+  async function item(kind, key, includeTrash = false) {
+    const { value: r } = await api(kind + '/' + keyOf(key) + (includeTrash ? '?includeTrashed=1' : ''))
     check(
-      r?.key === key && r.library?.type === 'user' && (!user || r.library.id === user) && !r.data.deleted,
+      r?.key === key &&
+        r.library?.type === 'user' &&
+        (!user || r.library.id === user) &&
+        (includeTrash || !r.data.deleted),
     )
     return r
   }
@@ -194,7 +197,9 @@ function transport({ request, collection, signal, storage, guard, secret }) {
     check(r && !Object.keys(r.failed || {}).length && Number.isSafeInteger(next))
     const key = keyOf(r.successful?.[0]?.key || r.success?.[0] || r.unchanged?.[0]?.key || r.unchanged?.[0])
     check(!data.key || data.key === key)
-    return { row: await item(kind, key), version: next }
+    const row = await item(kind, key, !!data.deleted)
+    check(!!row.data.deleted === !!data.deleted)
+    return { row, version: next }
   }
   async function source(row) {
     check(

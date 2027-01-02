@@ -27,7 +27,10 @@ const practiceBook = (p) => p.locator('.book').filter({ hasText: /The[ -]Reading
 async function desk(p) {
   await p.locator('.app').waitFor()
   const skip = p.locator('[data-skip-setup]')
-  if (await skip.isVisible()) await skip.click()
+  if (await skip.isVisible()) {
+    await skip.click()
+    await require('./first-welcome.cjs')(p)
+  }
   await p.locator('.pv-welcome').waitFor({ state: 'hidden' })
 }
 

@@ -748,6 +748,24 @@ footer a:hover {
   gap: 7%;
 }
 
+.install-agent button {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+}
+.install-agent textarea {
+  width: 100%;
+  max-width: 34em;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 10px;
+  font: 400 14px/1.55 var(--sans);
+  color: inherit;
+  background: transparent;
+  resize: vertical;
+}
 .download p {
   max-width: 38em;
 }

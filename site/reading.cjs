@@ -180,16 +180,16 @@ function reading(t) {
     [
       t('自动配置会写入 Obsidian 的哪些内容？', 'What does automatic setup write to Obsidian?'),
       t(
-        '先确认谁能访问你的笔记库。开启整库同步后，PaperViz 会在选定目录写入题录、阅读位置、标注、便笺和图片，可能含有原文摘录。PDF、普通聊天和查词记录不会同步到笔记库。关闭同步后，已写入的文件会保留。',
-        'Check who can access your vault first. Library sync saves references, reading positions, highlights, notes and images in your chosen folder. Notes may contain quotes. PDFs, chat history and word lookups stay out of the vault. Turning sync off leaves existing files in place.',
+        '整库同步会写入题录、页码、标注、便笺和图片。对读便笺从两篇论文都能打开。PDF 和对话留在书库。',
+        'Library sync writes references, page numbers, highlights, notes and images. Both papers link to a shared note. PDFs and chats stay in your library.',
       ),
       10,
     ],
     [
       t('Zotero 会收到我的论文吗？', 'Does PaperViz upload my PDFs to Zotero?'),
       t(
-        '默认只在你确认导入时从 Zotero 复制附件。单独开启双向同步后，书桌上已有和新增的论文会复制到所选个人集合，两边各留一份 PDF。删除不会传到另一端。Zotero 可按自身设置上传文件，选择网页写入会使用 Zotero 云端存储。',
-        'By default, importing copies PDFs from Zotero. If you enable two-way sync, existing and new papers on your desk go to the selected personal collection. Both apps keep a copy. Deletions stay on one side. Zotero may upload files according to its settings. Web writes use Zotero cloud storage.',
+        '只连接集合不会复制论文。授权后，所选范围内的 PDF 在两边各存一份。完整管理还可同步回收与恢复。Zotero 的云设置照常生效。',
+        'Linking alone copies nothing. After approval, both apps keep a PDF within the chosen scope. Full management can sync trash and restore. Zotero may also sync to its cloud.',
       ),
       10,
     ],
@@ -199,6 +199,10 @@ function reading(t) {
         '在「设置 → CLI · MCP」选「仅分享选段」。启用接口后，可核对选段、查看所属论文题录、打开该页或提交待采纳草稿。能读取会话文件的本机程序都有这些权限，外部工具也可能联网。若选择「全库题录」，撤销选段后仍可核对任一已索引页的引文。请断开接口来停止访问。',
         'Choose Only shared passage in Settings → CLI · MCP. Enabled tools can check that passage, see its paper’s metadata, open the page or propose a draft. Local programs that can read the session file have this access. External tools may go online. With Library metadata, tools can still verify quotes on any indexed page after you clear the passage. Disconnect to stop access.',
       ),
+    ],
+    [
+      t('在哪里查看更新？','Where can I find updates?'),
+      t('点书桌右上角的信封。先备份书库，再从 GitHub 下载并安装。','Open the envelope on your desk. Back up first, then download and install from GitHub.'),
     ],
     [
       t('更换电脑时要保留什么？', 'What should I back up when moving computers?'),

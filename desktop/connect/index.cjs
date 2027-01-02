@@ -10,7 +10,15 @@ const { createWorkspace, layouts } = require('./workspace.cjs')
 const { createCollections, restoreCollection } = require('./zotero-collections.cjs')
 const { createZotero } = require('./zotero.cjs')
 const { createReferences } = require('./zotero-references.cjs')
-const { detect, routes, native } = require('./detect.cjs')
+const {
+  detect,
+  routes,
+  native,
+  acp,
+  agyInventory,
+  dshInventory,
+  companionInventory,
+} = require('./detect.cjs')
 const { configure, defaults, createAI } = require('./ai.cjs')
 const { inspectPair } = require('./compare.cjs')
 const { restoreBindings, restoreLimits } = require('./session-route.cjs')
@@ -25,7 +33,7 @@ function atomic(file, bytes) {
   }
 }
 
-function create({ dir, electron, send, agent, store, zoteroRequest }) {
+function create({ dir, electron, send, agent, store, zoteroRequest, defaultsOnly = false }) {
   const root = path.join(dir, 'connections')
   const cwd = path.join(root, 'isolated')
   fs.mkdirSync(root, { recursive: true, mode: 0o700 })
@@ -52,7 +60,24 @@ function create({ dir, electron, send, agent, store, zoteroRequest }) {
       )
     )
       throw new Error('Invalid connection settings.')
+    // An unavailable service never hands its default or grants to another.
+    const providers = [...native, 'api', 'local']
+    const unassigned = []
+    for (const key of ['provider', 'translation']) {
+      if (typeof saved[key] === 'string' && !providers.includes(saved[key])) {
+        unassigned.push(key)
+        delete saved[key]
+      }
+    }
+    for (const section of ['choices', 'translationChoices', 'purposeLimits', 'bindings']) {
+      const options = saved[section]
+      if (options && typeof options === 'object' && !Array.isArray(options)) {
+        for (const name of Object.keys(options)) if (!providers.includes(name)) delete options[name]
+      }
+    }
+    if (!saved.dshSource && saved.choices?.dsh?.enabled) saved.dshSource = 'legacy'
     const validated = configure(state, saved)
+    for (const key of unassigned) validated[key] = ''
     validated.bindings = restoreBindings(saved.bindings)
     validated.purposeLimits = restoreLimits(saved.purposeLimits)
     // Preserve active v1 automation. A disabled or unknown configuration
@@ -67,6 +92,7 @@ function create({ dir, electron, send, agent, store, zoteroRequest }) {
         ? {
             key: saved.mirror.key,
             zh: saved.mirror.zh,
+            ...(/^[\da-f-]{36}$/.test(saved.mirror.managed) && { managed: saved.mirror.managed }),
             ...(layouts.includes(saved.mirror.layout) && { layout: saved.mirror.layout }),
           }
         : null
@@ -96,6 +122,31 @@ function create({ dir, electron, send, agent, store, zoteroRequest }) {
     issue = ''
     state = next
   }
+  const googleRuntime = require('./google-runtime.cjs')
+  googleRuntime.location(root)
+  const companion = require('./companion.cjs')
+  companion.location(root)
+  const dsh = require('./dsh.cjs')
+  const dshPath = path.join(root, 'dsh-application.json')
+  dsh.additional(undefined)
+  try {
+    const selected = JSON.parse(fs.readFileSync(dshPath, 'utf8'))
+    if (typeof selected === 'string' && path.isAbsolute(selected) && !/^[\\/]{2}/.test(selected))
+      dsh.additional(selected)
+  } catch {}
+  if (defaultsOnly) {
+    // Reuse the same validated grants and purpose restrictions as the reader.
+    // No workers, account queries, token decryption or provider requests.
+    const installed = detect(state.dshSource, state.agySource, state)
+    const current = createAI({ cwd, electron, config: () => state }).describe(state)
+    const label = (s) => (typeof s === 'string' && /^[\p{L}\p{N}._/+(): -]{1,96}$/u.test(s) ? s : '')
+    const selected = (route) => {
+      if (!route.ready || (native.includes(route.provider) && !installed[route.provider])) return null
+      return { provider: route.providerLabel, model: label(route.model), effort: label(route.effort) }
+    }
+    return { translation: selected(current.translationRoute), chat: selected(current) }
+  }
+  let installer
   const config = () => state
   const mirror = createMirror({ store, root, config, set, send })
   const vault = createVault({
@@ -131,9 +182,18 @@ function create({ dir, electron, send, agent, store, zoteroRequest }) {
   let sync
   function synchronization() {
     return (sync ??= require('./zotero-sync.cjs').createSync({
-      root, config, electron, store, collections, send, request: zoteroRequest,
+      root,
+      config,
+      electron,
+      store,
+      collections,
+      send,
+      request: zoteroRequest,
       notify(id) {
+        if (!id) return mirror.changed('setting', { key: 'folders' })
         references.invalidate(id)
+        if (store.item(id)?.deleted && agent)
+          Promise.resolve(agent('revokeSelection', { paper: id })).catch(() => {})
         linked(id)
       },
     }))
@@ -163,7 +223,7 @@ function create({ dir, electron, send, agent, store, zoteroRequest }) {
   function status() {
     const { vault, note, provider, translation, api, local, linked } = state
     const { command, cli } = client.setup()
-    const installed = detect()
+    const installed = detect(state.dshSource, state.agySource, state)
     const status = ai.describe(state)
     for (const name of native) if (!installed[name]) status.routes[name].ready = false
     if (native.includes(provider) && !installed[provider]) status.ready = false
@@ -176,6 +236,7 @@ function create({ dir, electron, send, agent, store, zoteroRequest }) {
       note,
       mirror: mirror.enabled(),
       workspaceLayout: state.mirror?.layout || '',
+      manageNotes: !!state.mirror?.managed,
       collection: state.collection || null,
       mirrorLanguage: mirror.enabled() ? (state.mirror.zh ? 'zh' : 'en') : null,
       provider,
@@ -204,6 +265,15 @@ function create({ dir, electron, send, agent, store, zoteroRequest }) {
   }
   async function update(data) {
     const snapshot = state
+    for (const kind of acp) {
+      const key = kind + 'Source'
+      if (data[key] !== undefined) throw Error('Use the source picker')
+      if (data.choices?.[kind]?.enabled) {
+        const found = detect(state.dshSource, state.agySource, state)
+        if (!found[kind] && companion.kinds.includes(kind)) throw Error('请重新检测 · Check again')
+        if (found[kind]) data = { ...data, [key]: found[key] }
+      }
+    }
     const next = configure(snapshot, data, electron.safeStorage)
     // Older files keep the endpoint's model as the source of truth. A new
     // save must never silently pair one model's effort with another ID.
@@ -254,8 +324,10 @@ function create({ dir, electron, send, agent, store, zoteroRequest }) {
     switch (provider) {
       case 'codex':
         return update({ linked: false, choices: { codex: null } })
-      case 'claude':
+      case 'workbuddy':
       case 'opencode':
+      case 'claude':
+      case 'agy':
       case 'dsh':
         ai.disconnect(provider)
         return update({ choices: { [provider]: null } })
@@ -292,8 +364,97 @@ function create({ dir, electron, send, agent, store, zoteroRequest }) {
     switch (op) {
       case 'connect.status':
         return status()
+      case 'connect.agentRefresh':
+        await dsh.refresh()
+        return status()
+      case 'connect.dshApplication': {
+        const result = await electron.dialog.showOpenDialog({
+          title: '选择 DSH 桌面应用 · Choose DSH Desktop',
+          properties: ['openFile', 'dontAddToRecent'],
+          filters: [{ name: 'DSH', extensions: process.platform === 'win32' ? ['exe'] : ['app'] }],
+        })
+        if (result.canceled || closed || result.filePaths.length !== 1) return null
+        const chosen = result.filePaths[0]
+        const app = process.platform === 'win32' ? path.dirname(chosen) : chosen
+        if (!path.isAbsolute(app) || /^[\\/]{2}/.test(app))
+          throw Error('请选择本机应用 · Choose a local app')
+        const item = dsh.discover([], { apps: [app] }).items[0]
+        if (!item) throw Error('此应用没有可用的 DSH 入口 · No DSH entry in this app.')
+        atomic(dshPath, JSON.stringify(app))
+        dsh.additional(app)
+        return invoke('connect.agentSource', { kind: 'dsh', id: item.id })
+      }
+      case 'connect.cancelComponent':
+      case 'connect.stopGoogle':
+        installer?.abort()
+        ai.cancelProbe(data?.provider === 'workbuddy' ? 'workbuddy' : 'agy')
+        return true
+      case 'connect.installComponent':
+      case 'connect.installGoogle': {
+        const kind = op === 'connect.installGoogle' ? 'agy' : data.provider
+        if (!['agy', 'workbuddy'].includes(kind)) throw Error('Unknown component')
+        const brand = { agy: 'Google', workbuddy: 'CodeBuddy' }[kind]
+        if (installer || !data.allow || data.allow !== true)
+          throw Error('请确认下载 · Confirm the download first.')
+        const controller = (installer = new AbortController())
+        try {
+          const zh = data.zh === true
+          const answer = await electron.dialog.showMessageBox({
+            type: 'question',
+            title: { agy: 'Google Antigravity', workbuddy: 'WorkBuddy' }[kind],
+            cancelId: 1,
+            defaultId: 0,
+            message: zh
+              ? '下载 ' + brand + ' 官方连接组件？'
+              : 'Download the official ' + brand + ' component?',
+            detail: zh
+              ? '仅供 PaperViz 使用，无需更改系统设置。'
+              : 'Only for PaperViz. Your system settings stay unchanged.',
+            buttons: zh ? ['下载并连接', '取消'] : ['Download and connect', 'Cancel'],
+          })
+          if (answer.response !== 0 || closed || controller.signal.aborted) return null
+          const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(240000)])
+          if (kind === 'agy') await googleRuntime.install(root, signal)
+          else await companion.install(kind, signal)
+          if (closed || controller.signal.aborted) return null
+          const item = (kind === 'agy' ? agyInventory() : companionInventory(kind)).items.find(
+            (i) => i.source === 'managed',
+          )
+          if (!item) throw Error('请重新检测 · Check again')
+          return invoke('connect.agentSource', { kind, id: item.id })
+        } finally {
+          installer = null
+        }
+      }
+      case 'connect.openAntigravity': {
+        const { desktop } = agyInventory()
+        if (!desktop || (await electron.shell.openPath(desktop)))
+          throw Error('未能打开 Antigravity 桌面版 · Could not open Antigravity Desktop.')
+        return true
+      }
+      case 'connect.agentSource': {
+        const { kind, id } = data
+        const inventory =
+          kind === 'dsh'
+            ? dshInventory()
+            : kind === 'agy'
+              ? agyInventory()
+              : companion.kinds.includes(kind)
+                ? companionInventory(kind)
+                : null
+        const entry = inventory?.items.find((i) => i.id === id)
+        if (!entry) throw Error('请重新检测 · Check again')
+        const key = kind + 'Source'
+        if (entry.id !== state[key]) {
+          const choices = { ...state.choices }
+          if (choices[kind]) choices[kind] = { ...choices[kind], enabled: false }
+          set({ [key]: entry.id, choices, bindings: { ...state.bindings, [kind]: randomUUID() } })
+          ai.disconnect(kind)
+        }
+        return status()
+      }
       case 'connect.discover':
-        return detect()
+        return detect(state.dshSource, state.agySource, state)
       case 'connect.usage':
         return ai.usage()
       case 'connect.models':
@@ -360,6 +521,8 @@ function create({ dir, electron, send, agent, store, zoteroRequest }) {
         return status()
       case 'connect.mirrorPaper':
         return mirror.paperStatus(data.paper)
+      case 'connect.mirrorSummary':
+        return mirror.summary()
       case 'connect.mirrorStatus':
         return mirror.overview()
       case 'connect.mirrorSync':
@@ -374,6 +537,48 @@ function create({ dir, electron, send, agent, store, zoteroRequest }) {
         return mirror.request('recover', { paper: data.paper })
       case 'connect.mirrorVersion':
         return mirror.request('version', { paper: data.paper, prior: data.prior })
+      case 'connect.mirrorTake': {
+        if (!state.mirror?.managed || !data.approval || data.confirm !== true)
+          throw Error('请先授权 · Authorize first.')
+        const grant = state.mirror.managed
+        const latest = await mirror.request('review', { paper: data.paper })
+        const patch = latest.take
+        {
+          if (
+            !patch ||
+            !latest.approval ||
+            closed ||
+            grant !== state.mirror?.managed ||
+            ['note', 'signature', 'prior'].some((k) => latest.approval[k] !== data.approval[k])
+          )
+            throw Error('内容已变，请重新核对 · Review again.')
+          const current = store.db
+            .prepare("SELECT value FROM records WHERE paper=? AND kind='note' AND id=?")
+            .get(data.paper, patch.id)
+          if (!current || store.item(data.paper)?.deleted)
+            throw Error('内容已变，请重新核对 · Review again.')
+          const value = JSON.parse(current.value)
+          if (value.html !== patch.before || value.deletedAt || value.archived)
+            throw Error('内容已变，请重新核对 · Review again.')
+          store.tx(() => {
+            store.save(data.paper, 'revision', randomUUID(), {
+              ...value,
+              note: patch.id,
+              createdAt: Date.now(),
+            })
+            store.save(data.paper, 'note', patch.id, { ...value, html: patch.after, updatedAt: Date.now() })
+          })
+          changed('save', { paper: data.paper, kind: 'note', id: patch.id })
+        }
+        const updated = await mirror.request('review', { paper: data.paper })
+        if (
+          !updated.approval ||
+          updated.approval.prior !== latest.approval.prior ||
+          updated.managed?.replaceAll('\r\n', '\n') !== updated.proposed
+        )
+          return { state: 'conflict' }
+        return mirror.request('resolve', { paper: data.paper, approval: updated.approval })
+      }
       case 'connect.mirrorResolve':
         return mirror.request('resolve', { paper: data.paper, approval: data.approval })
       case 'connect.note':
@@ -434,6 +639,7 @@ function create({ dir, electron, send, agent, store, zoteroRequest }) {
   }
   function close() {
     closed = true
+    installer?.abort()
     workspace.reset()
     sync?.close()
     collections.reset()
@@ -466,7 +672,7 @@ function create({ dir, electron, send, agent, store, zoteroRequest }) {
     }
     return mirror.changed(op, data, result)
   }
-  return { invoke, close, changed }
+  return { invoke, close, changed, confirmTrash: (ids, zh) => sync?.confirmTrash(ids, zh) ?? true }
 }
 
 module.exports = { create, createAgent }

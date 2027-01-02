@@ -7,10 +7,10 @@ const assert = require('node:assert/strict')
 const cp = require('node:child_process')
 const { setTimeout: pause } = require('node:timers/promises')
 const detector = require('../../desktop/connect/detect.cjs')
-function fixture(t) {
+function fixture(t, extraEnv = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pv-acp-'))
   const log = path.join(dir, 'trace')
-  const env = { PV_FIXTURE_TRACE: log }
+  const env = { PV_FIXTURE_TRACE: log, ...extraEnv }
   const spawn = cp.spawn
   const children = []
   t.mock.method(detector, 'executable', () => process.execPath)
@@ -48,7 +48,7 @@ test('ACP menus, explicit setting changes, isolated sessions and refusal of perm
   assert(result.items[1].default)
   assert.deepEqual(result.items[0].effort, [])
   assert.deepEqual(result.items[1].effort, ['standard', 'extended'])
-  const answer = await start('opencode', { model: 'b', effort: 'extended', job: job('ordinary question') })
+  const answer = await start('agy', { model: 'b', effort: 'extended', job: job('ordinary question') })
   assert.equal(answer.text, 'Only text')
   assert.equal(events.at(-1).usage.totalTokens, 12)
   assert.deepEqual(rows(), ['closed', { model: 'b', effort: 'extended' }, 'denied', 'closed'])
@@ -65,9 +65,9 @@ test('stale models, obsolete reasoning levels and image requests fail before the
 })
 test('an unapproved tool event cancels the request, and loss of stdio permits a clean reconnect', async (t) => {
   const { start, rows, job } = fixture(t)
-  await assert.rejects(start('opencode', { job: job('tool') }), /refused/)
-  await assert.rejects(start('opencode', { job: job('disconnect') }), /Disconnected/)
-  assert.equal((await start('opencode', { job: job('resume') })).text, 'Only text')
+  await assert.rejects(start('agy', { job: job('tool') }), /refused/)
+  await assert.rejects(start('agy', { job: job('disconnect') }), /Disconnected/)
+  assert.equal((await start('agy', { job: job('resume') })).text, 'Only text')
   assert(rows().includes('cancelled'))
 })
 test('ACP interrupt is delivered before teardown and emits no later response', async (t) => {
@@ -161,4 +161,51 @@ test('model discovery uses the selected Ollama model on a custom loopback port a
   assert.deepEqual(info.items[1].effort, [])
   assert.equal(fetch.mock.callCount(), 2)
   ai.disconnect()
+})
+
+test('Google ACP handles authentication without collecting a password', async (t) => {
+  const { start } = fixture(t, { PV_NEEDS_LOGIN: '1' })
+  await assert.rejects(start('agy', {}), /Sign in with agy/)
+})
+test('Google ACP respects the negotiated image transport and thinking option', async (t) => {
+  const { start, job } = fixture(t)
+  const menu = await start('agy', {})
+  assert(menu.handshake && menu.acceptsImages && !menu.verified)
+  assert.deepEqual(menu.items[0].effort, ['standard', 'extended'])
+  assert.equal(
+    (await start('agy', { job: job('Describe', { image: 'data:image/png;base64,YQ==' }) })).text,
+    'Only text',
+  )
+})
+test('personal Google sign-in requires explicit setup and no prompt', async (t) => {
+  const { start, rows, job } = fixture(t, { PV_OAUTH: '1' })
+  await assert.rejects(start('agy', {}), /Sign in/)
+  await assert.rejects(start('agy', { login: true, job: job('do not send') }), /Sign in/)
+  assert.deepEqual(rows(), [])
+  assert((await start('agy', { login: true })).handshake)
+  assert.deepEqual(rows(), ['login', 'closed'])
+})
+
+for (const kind of ['workbuddy', 'opencode'])
+  test(kind + ' uses a separate ACP profile, rejects tools and streams only text', async (t) => {
+    const { start, rows, job } = fixture(t)
+    const menu = await start(kind, { model: 'b' })
+    assert.equal(menu.handshake, true)
+    assert.equal(menu.verified, false)
+    assert(menu.items[1].default)
+    assert.equal(
+      (await start(kind, { model: 'b', effort: 'standard', job: job('question') })).text,
+      'Only text',
+    )
+    assert(rows().includes('denied'))
+    await assert.rejects(start(kind, { job: job('tool') }), /refused/)
+    await assert.rejects(start(kind, { job: job('stale'), model: 'z' }), /settings changed/)
+  })
+test('a WorkBuddy sign-in needs an explicit click and an advertised external method', async (t) => {
+  const { start, rows, job } = fixture(t, { PV_OAUTH: '1' })
+  await assert.rejects(start('workbuddy', { login: true, job: job('question') }), /Sign in/)
+  await assert.rejects(start('workbuddy', {}), /Sign in/)
+  assert(!rows().includes('login'))
+  await start('workbuddy', { login: true })
+  assert.equal(rows().filter((v) => v === 'login').length, 1)
 })

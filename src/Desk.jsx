@@ -1,3 +1,5 @@
+import { Envelope } from './Inbox'
+import { syncLabel, needsAttention } from './sync-state'
 import React, { useState, useRef } from 'react'
 import {
   Search,
@@ -93,32 +95,32 @@ function CollectionPaging({ strip, count }) {
 }
 
 function SyncBadge() {
-  const {t} = useApp()
-  const [value, set] = useState(null)
-  React.useEffect(() => {
-    let live = true
-    call('connect.zoteroSync', { action: 'status' })
-      .then((s) => live && set({ ...s, count: s.stats?.count }))
-      .catch(() => {})
-    const stop = window.pv.watch((event) => {
-      if (event.type === 'zoteroSync') set(event)
-    })
-    return () => { live = false; stop() }
-  }, [])
-  if (!value?.enabled) return null
-  const {phase, count} = value
-  const title = phase === 'error' ? t('同步需要处理', 'Sync needs attention')
-    : phase === 'running' ? t('正在同步', 'Syncing')
-    : count ? t('待核对', 'Needs review') : t('已同步', 'Synced')
-  return <span aria-label={title} title={title}>
-    {phase === 'error' ? ' · !' : phase === 'running' ? ' …' : count ? ' · ' + count : ' ✓'}
-  </span>
+  const { sync, t } = useApp()
+  const state = sync.zotero
+  if (!state) return null
+  const title = syncLabel(state, t)
+  return (
+    <span aria-label={title} title={title}>
+      {state === 'synced'
+        ? ' ✓'
+        : state === 'syncing'
+          ? ' …'
+          : state === 'paused'
+            ? ' · ' + title
+            : state === 'pending'
+              ? ' ◷'
+              : needsAttention(state)
+                ? ' · !'
+                : ' · ' + title}
+    </span>
+  )
 }
 
 export default function Desk() {
   const {
     labels,
     config,
+    sync,
     lib: { folders, papers, listed = '' },
     toast,
     t,
@@ -139,7 +141,7 @@ export default function Desk() {
   const shelfPosition = useRef()
   const strip = useRef(null)
   const [adding, Add] = useState(false)
-  const [citationOpen,showCitation] = useState(false)
+  const [citationOpen, showCitation] = useState(false)
   const [removing, reviewRemoval] = useState(null)
   const [edit, E] = useState(),
     [batch, B] = useState(false),
@@ -156,7 +158,7 @@ export default function Desk() {
     () => shelf(papers, folders, pref.folder, pref.filter),
     [papers, folders, pref.folder, pref.filter],
   )
-  React.useEffect(()=>showCitation(false),[edit?.id])
+  React.useEffect(() => showCitation(false), [edit?.id])
   const original = edit?.id && edit.name == null && papers.find((p) => p.id === edit.id)
   const reviewed = original && !original.deleted && !!original.metadata.page
   const unchanged =
@@ -188,7 +190,16 @@ export default function Desk() {
       const { id, title, author, subtitle, metadata } = edit
       await call('patch', {
         id,
-        patch: { title, author, subtitle, metadata: { folder: metadata.folder, manual: true, ...(metadata.bibliography && {bibliography: metadata.bibliography}) } },
+        patch: {
+          title,
+          author,
+          subtitle,
+          metadata: {
+            folder: metadata.folder,
+            manual: true,
+            ...(metadata.bibliography && { bibliography: metadata.bibliography }),
+          },
+        },
       })
     }
     E(null)
@@ -216,7 +227,8 @@ export default function Desk() {
       const result =
         kind === 'purge'
           ? await call('purge', { ids, choice })
-          : await call('organize', { ids, action: kind, folder })
+          : await call('organize', { ids, action: kind, folder, zh: t(true, false) })
+      if (result?.cancelled) return
       if (kind === 'trash' || kind === 'purge') forgetPassages(ids)
       E(null)
       B(false)
@@ -299,7 +311,10 @@ export default function Desk() {
             }}
           />
         </label>
-        <div className="row">{tools}</div>
+        <div className="row">
+          <Envelope />
+          {tools}
+        </div>
       </header>
       <main className="desk scroll" ref={scroll}>
         <div className="shelf">
@@ -337,7 +352,12 @@ export default function Desk() {
               )}
               {!trash && (
                 <>
-                  <Btn className="secondary" onClick={() => settings('zotero')}>
+                  <Btn
+                    className="secondary"
+                    label="Zotero"
+                    title={syncLabel(sync.zotero, t) || 'Zotero'}
+                    onClick={() => settings('zotero')}
+                  >
                     Zotero{config?.collection && <SyncBadge key={config.collection.key} />}
                   </Btn>
                   <Btn className="primary" icon={Upload} onClick={choose}>
@@ -580,8 +600,8 @@ export default function Desk() {
                 autoFocus
                 title={t('课题名称', 'Collection name')}
                 value={edit.name}
-                onKeyDown={e=>{
-                  if(e.key==='Enter'&&!e.nativeEvent.isComposing&&edit.name.trim()){
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing && edit.name.trim()) {
                     e.preventDefault()
                     save()
                   }
@@ -593,8 +613,13 @@ export default function Desk() {
                   <button
                     key={c}
                     className="swatch"
-                    aria-pressed={edit.color===c}
-                    aria-label={t(['酒红','陶橙','蓝灰','湖蓝','墨绿','橄榄','梅紫','咖啡'][index],['Burgundy','Terracotta','Slate','Lake blue','Forest','Olive','Plum','Coffee'][index])}
+                    aria-pressed={edit.color === c}
+                    aria-label={t(
+                      ['酒红', '陶橙', '蓝灰', '湖蓝', '墨绿', '橄榄', '梅紫', '咖啡'][index],
+                      ['Burgundy', 'Terracotta', 'Slate', 'Lake blue', 'Forest', 'Olive', 'Plum', 'Coffee'][
+                        index
+                      ],
+                    )}
                     title={c}
                     style={{ background: c }}
                     onClick={() => E({ ...edit, color: c })}
@@ -627,20 +652,68 @@ export default function Desk() {
               {picker(edit.metadata.folder || '', (folder) =>
                 E({ ...edit, metadata: { ...edit.metadata, folder } }),
               )}
-              {!edit.metadata.zotero && <details className="zs-fields" onToggle={e=>showCitation(e.currentTarget.open)}>
-                <summary>{t('补充题录 · Zotero','Citation details · Zotero')}</summary>
-                {citationOpen&&<><small>{t('只填写已核实的信息。多名作者可用分号隔开。','Enter verified fields only. Separate authors with a semicolon.')}</small>
-                <Picker label={t('文献类型','Item type')} value={edit.metadata.bibliography?.itemType||''}
-                  options={{'':t('自动识别','Automatic'),journalArticle:t('期刊论文','Journal article'),conferencePaper:t('会议论文','Conference paper')}}
-                  onChange={itemType=>E({...edit,metadata:{...edit.metadata,bibliography:{...edit.metadata.bibliography,itemType}}})}/>
-                {[
-                  ['doi','DOI','DOI'],['publicationTitle','期刊或会议录','Journal or proceedings'],
-                  ['date','发表时间','Publication date'],['volume','卷','Volume'],['issue','期','Issue'],['pages','页码','Pages']
-                ].map(([field,zh,en])=><Field key={field} title={t(zh,en)} maxLength={500}
-                  value={edit.metadata.bibliography?.[field]??edit.metadata[field]??''}
-                  onChange={value=>E({...edit,metadata:{...edit.metadata,bibliography:{...edit.metadata.bibliography,[field]:value}}})}/>)}
-              </>}
-              </details>}
+              {
+                <details className="zs-fields" onToggle={(e) => showCitation(e.currentTarget.open)}>
+                  <summary>{t('文献信息 · Zotero', 'Citation details · Zotero')}</summary>
+                  {citationOpen && (
+                    <>
+                      <small>
+                        {t(
+                          '只填写已核实的信息。多名作者可用分号隔开。',
+                          'Enter verified fields only. Separate authors with a semicolon.',
+                        )}
+                      </small>
+                      <Picker
+                        label={t('文献类型', 'Item type')}
+                        value={edit.metadata.bibliography?.itemType || ''}
+                        options={{
+                          '': t('自动识别', 'Automatic'),
+                          journalArticle: t('期刊论文', 'Journal article'),
+                          conferencePaper: t('会议论文', 'Conference paper'),
+                        }}
+                        onChange={(itemType) =>
+                          E({
+                            ...edit,
+                            metadata: {
+                              ...edit.metadata,
+                              bibliography: { ...edit.metadata.bibliography, itemType },
+                            },
+                          })
+                        }
+                      />
+                      {[
+                        ['doi', 'DOI', 'DOI'],
+                        ['publicationTitle', '期刊或会议录', 'Journal or proceedings'],
+                        ['date', '发表时间', 'Publication date'],
+                        ['volume', '卷', 'Volume'],
+                        ['issue', '期', 'Issue'],
+                        ['pages', '页码', 'Pages'],
+                      ].map(([field, zh, en]) => (
+                        <Field
+                          key={field}
+                          title={t(zh, en)}
+                          maxLength={500}
+                          value={
+                            edit.metadata.bibliography?.[field] ??
+                            edit.metadata.zotero?.[field] ??
+                            edit.metadata[field] ??
+                            ''
+                          }
+                          onChange={(value) =>
+                            E({
+                              ...edit,
+                              metadata: {
+                                ...edit.metadata,
+                                bibliography: { ...edit.metadata.bibliography, [field]: value },
+                              },
+                            })
+                          }
+                        />
+                      ))}
+                    </>
+                  )}
+                </details>
+              }
               <p>SHA-256 · {edit.id.slice(0, 16)}</p>
               {Array.isArray(edit.metadata.legacySources) && edit.metadata.legacySources.length > 1 && (
                 <details>

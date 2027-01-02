@@ -36,7 +36,7 @@ test('only genuine multi-passage batches on measured Codex routes change transpo
     { text: text.replace('See Fig. 1b.', ' ') },
   ])
     assert.equal(translationMap({ ...data, ...patch }, route), undefined)
-  for (const provider of ['local', 'api', 'claude', 'dsh', 'opencode'])
+  for (const provider of ['local', 'api', 'claude', 'dsh', 'agy'])
     assert.equal(translationMap(data, { ...route, provider }), undefined)
   assert.equal(translationMap(data, { ...route, model: 'other' }), undefined)
   for (const model of ['gpt-6-terra', 'gpt-6.1-terra-preview', 'prefix-gpt-6.1-terra'])

@@ -2,6 +2,7 @@
 const glyphs = {
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
   download: '<path d="M12 3v12m-5-5 5 5 5-5M4 15v3q0 2 2 2h12q2 0 2-2v-3"/>',
+  copy: '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H5a2 2 0 0 0-2 2v10h2"/>',
   zoom: '<path d="M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4"/>',
   close: '<path d="m5 5 14 14M5 19 19 5"/>',
   file: '<path d="M6 2h8l5 5v15H5V2zM14 2v6h5M9 12h6m-6 4h4"/>',
@@ -38,7 +39,7 @@ function render({
     '开源的本地 PDF 阅读器。对照译文、查看图表，把不同论文的引文放进同一份便笺。离线查词和标注，可选接入问答模型、Zotero 和 Obsidian。',
     'An open-source PDF reader for Mac and Windows. Read translations side by side, inspect figures and connect notes to their sources. Works offline, with optional AI, Zotero and Obsidian.',
   )
-  const edition = require('../desktop/version-label.cjs')(version, 'v')
+  const edition = require('../desktop/version-label.cjs')(version)
   const here = t('index.html', 'en.html')
   const other = t('en.html', 'index.html')
   const locale = `<a class="locale" lang="${t('en', 'zh-CN')}" href="${other}">${t('English', '简体中文')}</a>`
@@ -46,6 +47,18 @@ function render({
   const author = project.split('/')[0]
   const gh = 'https://github.com/' + project
   const ready = downloads.some(Boolean)
+  const agentInstall =
+    !sourceOnly &&
+    project === 'ZEVIN17/PaperViz' &&
+    !version.startsWith('0.') &&
+    downloads.filter(Boolean).length === 2
+  const instruction =
+    t(
+      '帮我从 GitHub 下载安装 PaperViz，并完成默认配置。请按官方安装指南执行 ',
+      'Install PaperViz from GitHub with its default settings. Follow the official instructions at ',
+    ) +
+    gh +
+    '/blob/main/INSTALL.md'
   const sourceUrl = gh + '/archive/refs/heads/main.zip'
   const howTo = gh + '/blob/main/docs/DEVELOPMENT.md#' + t('zh', 'en')
   const { highlights, setup, steps, faq, alt: descriptions } = reading(t)
@@ -133,8 +146,8 @@ ${frames(highlights, true)}
 <div class="chapter-copy">
 <div class="kicker"><span></span>${t('快速上手', 'Getting started')}</div>
 <h2 id="setup-title">${t('从你常用的工具开始。', 'Start with the tools you know.')}</h2>
-<p>${t('在书桌和 Zotero 集合之间双向同步论文与 PDF。先预览，再授权。便笺和引文可另行同步到 Obsidian。', 'Sync papers and PDFs both ways with a Zotero collection. Preview changes before you opt in. Send notes and quotes to Obsidian separately.')}</p>
-<p>${t('连接 Codex、Claude Code 或自己的模型服务。翻译和问答可以分开选模型，提问时还能切换常用模型。也可以跳过设置，直接读。', 'Connect Codex, Claude Code or your own service. Pick separate models for chat and translation, and switch saved models as you ask. You can also skip setup.')}</p>
+<p>${t('在书桌管理 Zotero 文献，自动整理 Obsidian 笔记。先预览，再授权。', 'Manage Zotero papers from the desk and organize notes in Obsidian. Preview changes before you opt in.')}</p>
+<p>${t('在设置中连接 WorkBuddy 等服务，分别选择问答和翻译模型。', 'Connect WorkBuddy or another provider in Settings. Choose separate models for chat and translation.')}</p>
 </div>
 <div class="setup-tour" data-rotation role="group" aria-label="${t('首次设置', 'First launch')}" aria-roledescription="${t('轮播', 'carousel')}">
 ${controls(setup)}
@@ -185,7 +198,13 @@ ${steps
 <section id="download" class="wrap download" aria-labelledby="download-title">
 <div class="columns">
 <div><h2 id="download-title">${t('下载 PaperViz', 'Get PaperViz')}</h2><p>${edition} · ${t('免费开源，无需注册。', 'Free and open source. No account required.')}</p>
-${sourceOnly ? `<p class="fine">${t('下载源码，按指南在 Mac 或 Windows 上运行。', 'Download the source and follow the guide to run PaperViz on macOS or Windows.')}</p>` : repo ? `<a class="text-link" href="${gh}/releases/tag/v${version}">${t('版本说明', 'Release notes')} ${icon('arrow')}</a>` : ready ? `<p class="fine">${t('本地构建，未使用开发者证书签名。安装时请留意系统提示。', 'Local build without a developer signature. Review your system’s security prompts before installing.')}</p>` : `<p class="fine">${t('此预览未附安装包。', 'This preview does not include installers.')}</p>`}
+${sourceOnly ? `<p class="fine">${t('下载源码，按指南在 Mac 或 Windows 上运行。', 'Download the source and follow the guide to run PaperViz on macOS or Windows.')}</p>` : repo ? `<a class="text-link" href="${gh}/releases/tag/${require('../desktop/version-label.cjs').tag(version)}">${t('版本说明', 'Release notes')} ${icon('arrow')}</a>` : ready ? '' : `<p class="fine">${t('此预览未附安装包。', 'This preview does not include installers.')}</p>`}
+${
+  agentInstall
+    ? `<div class="install-agent"><button type="button" class="text-link" id="copy-install" data-command="${instruction}"><span aria-live="polite">${t('让 AI 帮我安装', 'Install with AI')}</span>${icon('copy')}</button>
+<textarea id="install-command" readonly hidden aria-label="${t('安装指令', 'Installation prompt')}" rows="4"></textarea></div>`
+    : ''
+}
 </div>
 <div class="packages">${
     sourceOnly

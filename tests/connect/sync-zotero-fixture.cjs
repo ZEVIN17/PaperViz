@@ -48,6 +48,7 @@ function fixture(home, web = false) {
     const u = new URL(url),
       route = u.pathname.replace(/^\/api\//, '/').replace(/^\/users\/\d+\//, '')
     calls.push([method, route])
+    ;(state.queries ??= []).push(route + u.search)
     if (state.offline) throw Error('offline')
     const reply = (data, code = 200, total = 0, v = version) => {
       const options = {
@@ -80,13 +81,25 @@ function fixture(home, web = false) {
     const rows = kind === 'items' ? items : collections
     const row = rows.get(id)
     if (method === 'GET') {
+      if (part === 'children') {
+        const result = [...items.values()].filter((r) => r.data.parentItem === id && !r.data.deleted)
+        assert.equal(u.searchParams.get('format'), 'versions')
+        return reply(Object.fromEntries(result.map((r) => [r.key, r.version])), 200, result.length)
+      }
       if (part === 'file') {
         assert(!headers['Zotero-API-Key'])
         return reply(state.badPath || pathToFileURL(path.join(dir, id, row.data.filename)).href)
       }
       if (id) return row ? reply(row, 200, 0, row.version) : reply({}, 404)
       const keys = u.searchParams.get('itemKey')?.split(',')
-      const result = [...rows.values()].filter((r) => !keys || keys.includes(r.key))
+      const query = u.searchParams.get('itemType')
+      const writing = query === 'note || annotation'
+      const result = [...rows.values()].filter(
+        (r) =>
+          !r.data.deleted &&
+          (!keys || keys.includes(r.key) || (!web && writing && keys.includes(r.data.parentItem))) &&
+          (!query || writing === ['annotation', 'note'].includes(r.data.itemType)),
+      )
       if (u.searchParams.get('format') === 'versions')
         return reply(Object.fromEntries(result.map((r) => [r.key, r.version])), 200, result.length)
       const offset = Number(u.searchParams.get('start') || 0)

@@ -28,12 +28,14 @@ function templates(zh) {
       '    order:',
       '      - file.name',
       '      - file.folder',
+      '      - paperviz-source',
+      '      - paperviz-id',
       '      - file.mtime',
       '',
     ].join('\n'),
     'Start.md': text(
-      '# PaperViz 研读空间\n\n每篇论文在 Notes 中有一份阅读笔记。点击「阅读原文」或页码回到 PaperViz，打开关联的 Zotero 条目可核对出处。\n\n- [论文索引](Papers/Library.base) · 适用于启用了数据库功能的 Obsidian。原始 PDF 仍在 PaperViz 书库中。\n- [我的研究主题](Topics/Research.md) · 跨论文整理问题与证据。\n- [研读模板](Templates/Reading.md) · 记录疑问、反例和下一步。\n\n在「我的思考」下继续写作。两行 PaperViz 注释之间由应用更新，修改这部分会暂停同步。Images 保存便笺图片，Attachments 可放其它附件。\n',
-      '# PaperViz reading space\n\nFind a reading note for each paper in Notes. Follow the paper or page links back to PaperViz. Open a linked Zotero item to check its source.\n\n- [Paper index](Papers/Library.base) · Uses Bases in Obsidian. Original PDFs stay in your PaperViz library.\n- [Research topics](Topics/Research.md) · Compare questions and evidence across papers.\n- [Reading template](Templates/Reading.md) · Record questions, counterexamples and next steps.\n\nContinue writing under “My reflections”. Edits between the two PaperViz comments pause sync. Images holds note images. Keep other files in Attachments.\n',
+      '# PaperViz 研读空间\n\n每篇论文在 Notes 中有一份阅读笔记。查找「关联论文与便笺」可从两篇论文回到同一份对读记录。点击「阅读原文」或页码回到 PaperViz，打开关联的 Zotero 条目可核对出处。\n\n- [论文索引](Papers/Library.base) · 适用于启用了数据库功能的 Obsidian。原始 PDF 仍在 PaperViz 书库中。\n- [我的研究主题](Topics/Research.md) · 跨论文整理问题与证据。\n- [研读模板](Templates/Reading.md) · 记录疑问、反例和下一步。\n\n在「我的思考」下继续写作。两行 PaperViz 注释之间由应用更新，修改这部分会暂停同步。Images 保存便笺图片，Attachments 可放其它附件。\n',
+      '# PaperViz reading space\n\nFind a reading note for each paper in Notes. Search for “Related papers and notes” to reach shared notes from either paper. Follow the paper or page links back to PaperViz. Open a linked Zotero item to check its source.\n\n- [Paper index](Papers/Library.base) · Uses Bases in Obsidian. Original PDFs stay in your PaperViz library.\n- [Research topics](Topics/Research.md) · Compare questions and evidence across papers.\n- [Reading template](Templates/Reading.md) · Record questions, counterexamples and next steps.\n\nContinue writing under “My reflections”. Edits between the two PaperViz comments pause sync. Images holds note images. Keep other files in Attachments.\n',
     ),
   }
 }

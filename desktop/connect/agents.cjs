@@ -5,7 +5,8 @@ const fs = require('node:fs')
 const path = require('node:path')
 const readline = require('node:readline')
 const crypto = require('node:crypto')
-const { executable, agentEnv, labels } = require('./detect.cjs')
+const companion = require('./companion.cjs')
+const { executable, agentEnv, labels, acp: providers } = require('./detect.cjs')
 const changed = '模型或推理选项有变化，请重新连接 · Model settings changed. Refresh this connection.'
 const noImage = '当前模型未声明图像能力，请改用文字或切换模型 · Choose a vision model or send text only.'
 const noLogin = '请先在官方工具登录并确认额度 · Sign in with the official tool and check your plan.'
@@ -21,28 +22,52 @@ function message(job) {
       : '') + job.text
   )
 }
-function runtime(kind, cwd, args, signal, overrides = {}) {
+function runtime(kind, cwd, args, signal, overrides = {}, source, checked) {
   signal.throwIfAborted()
-  const bin = executable(kind)
+  const bin = checked || executable(kind, source)
+  const entry = kind === 'dsh' ? require('./dsh.cjs').launcher(bin) : companion.launcher(kind, bin, args)
   const dir = fs.mkdtempSync(path.join(cwd, 'request-'))
   const env = agentEnv()
   env.PATH = [path.dirname(bin), env.PATH, '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin']
     .filter(Boolean)
     .join(path.delimiter)
+  if (kind === 'opencode')
+    Object.assign(env, {
+      OPENCODE_CONFIG_CONTENT: JSON.stringify({
+        permission: { '*': 'deny' },
+        autoupdate: false,
+        share: 'disabled',
+      }),
+      OPENCODE_DISABLE_AUTOUPDATE: 'true',
+      OPENCODE_DISABLE_PROJECT_CONFIG: 'true',
+      OPENCODE_DISABLE_CLAUDE_CODE: 'true',
+      OPENCODE_DISABLE_DEFAULT_PLUGINS: 'true',
+      OPENCODE_DISABLE_MODELS_FETCH: 'true',
+      XDG_CONFIG_HOME: dir,
+      XDG_STATE_HOME: dir,
+    })
+  if (kind === 'workbuddy')
+    Object.assign(env, { DISABLE_AUTOUPDATER: '1', CODEBUDDY_DISABLE_NONESSENTIAL_TRAFFIC: '1' })
+  if (entry.electron) env.ELECTRON_RUN_AS_NODE = '1'
   if (kind === 'claude')
     Object.assign(env, { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1' })
-  if (kind === 'opencode') env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ permission: { '*': 'deny' } })
-  const child = spawn(bin, args, {
+  const child = spawn(entry.bin, entry.args, {
+    windowsVerbatimArguments: entry.windowsVerbatimArguments,
     cwd: dir,
     env: { ...env, ...overrides },
     windowsHide: true,
-    stdio: ['pipe', 'pipe', 'ignore'],
+    stdio: ['pipe', 'pipe', kind === 'dsh' ? 'pipe' : 'ignore'],
   })
   const lines = readline.createInterface({ input: child.stdout, crlfDelay: Infinity })
   let dead,
     seq = 0,
     notify = () => {},
     interrupt = () => {}
+  let missingProfile = false
+  child.stderr?.on('data', (line) => {
+    if (/profile ["']?acp["']? (?:does not exist|not found)|missing acp profile/i.test(String(line)))
+      missingProfile = true
+  })
   const pending = new Map()
   function send(obj) {
     if (!dead) child.stdin.write(JSON.stringify(obj) + '\n')
@@ -71,7 +96,13 @@ function runtime(kind, cwd, args, signal, overrides = {}) {
   signal.addEventListener('abort', abort, { once: true })
   child.on('error', () => finish())
   child.once('close', () => {
-    finish()
+    finish(
+      missingProfile
+        ? new Error(
+            '此版本缺少 ACP 支持，请更新 DSH 或切换来源。 · This version has no ACP profile. Update DSH or switch sources.',
+          )
+        : undefined,
+    )
     fs.rm(dir, { recursive: true, force: true, maxRetries: 3 }, () => {})
   })
   child.stdin.on('error', () => finish())
@@ -109,8 +140,14 @@ function runtime(kind, cwd, args, signal, overrides = {}) {
       if (slot) {
         if (m.error || m.response?.subtype === 'error') {
           const reason =
-            m.error?.code === -32000 ? noLogin : m.error?.code === -32800 ? '已停止 · Stopped' : failed
-          slot.reject(new Error(labels[kind] + ' · ' + reason))
+            m.error?.code === -32000 && kind === 'agy'
+              ? '请登录 Google 后重试 · Sign in with agy or use Google sign-in.'
+              : m.error?.code === -32000
+                ? noLogin
+                : m.error?.code === -32800
+                  ? '已停止 · Stopped'
+                  : failed
+          slot.reject(Object.assign(new Error(labels[kind] + ' · ' + reason), { code: m.error?.code }))
         } else slot.resolve(claude ? m.response.response : m.result)
       } else notify(m)
     } catch (e) {
@@ -120,7 +157,10 @@ function runtime(kind, cwd, args, signal, overrides = {}) {
   function wait(key, seconds) {
     if (dead) throw dead
     const slot = Promise.withResolvers()
-    const timer = setTimeout(() => slot.reject(new Error(stalled)), seconds * 1000)
+    const timer = setTimeout(() => {
+      interrupt()
+      slot.reject(new Error(stalled))
+    }, seconds * 1000)
     pending.set(key, slot)
     const promise = slot.promise.finally(() => {
       clearTimeout(timer)
@@ -161,7 +201,11 @@ function flatten(options = []) {
 function menus(session) {
   const options = session.configOptions || []
   const model = options.find((c) => c.category === 'model' || c.id === 'model')
-  const effort = options.find((c) => c.category === 'thought_level' || c.id === 'reasoning_effort')
+  const effort = options.find(
+    (c) =>
+      c.category === 'thought_level' ||
+      ['reasoning_effort', 'thought_level', 'effort', 'reasoningEffort'].includes(c.id),
+  )
   const legacy = session.models
   const models = model
     ? flatten(model.options).map((o) => ({ id: o.value, name: o.name || o.value }))
@@ -180,19 +224,60 @@ function acpMenu(session, vision) {
     defaultEffort: m.id === selected ? effort?.currentValue : null,
   }))
 }
-async function acp(kind, cwd, { signal, job, model, effort }, env) {
-  const transport = runtime(kind, cwd, kind === 'dsh' ? ['--profile', 'acp'] : ['acp'], signal, env)
+async function acp(kind, cwd, { signal, job, model, effort, source, login }, env) {
+  if (!providers.includes(kind)) throw Error('Unknown ACP provider')
+  const bin = executable(kind, source)
+  if (companion.kinds.includes(kind)) await companion.verified(kind, bin, signal)
+  const args = {
+    agy: [
+      'acp',
+      '--sandbox',
+      '--disable-telemetry',
+      '--process-per-session',
+      '--include-default-customizations=false',
+    ],
+    dsh: ['--profile', 'acp'],
+    workbuddy: [
+      '--acp',
+      '--tools',
+      '',
+      '--permission-mode',
+      'dontAsk',
+      '--strict-mcp-config',
+      '--no-session-persistence',
+      '--setting-sources',
+      'project',
+    ],
+    opencode: ['acp'],
+  }[kind]
+  const transport = runtime(kind, cwd, args, signal, env, source, bin)
   const { request, send, listen } = transport
   let sessionId, closable
   try {
     const init = await request('initialize', {
       protocolVersion: 1,
-      clientInfo: { name: 'paperviz', title: 'PaperViz', version: '1.0.0' },
+      clientInfo: { name: 'paperviz', title: 'PaperViz', version: require('../../package.json').version },
       clientCapabilities: {},
     })
     if (init.protocolVersion !== 1) throw new Error('需要 ACP v1 · Requires ACP v1.')
     const vision = init.agentCapabilities?.promptCapabilities?.image === true
-    const session = await request('session/new', { cwd: fs.realpathSync(transport.dir), mcpServers: [] })
+    const open = () => request('session/new', { cwd: fs.realpathSync(transport.dir), mcpServers: [] })
+    let session
+    const auth = { agy: 'oauth-personal', workbuddy: 'external' }[kind]
+    try {
+      session = await open()
+    } catch (e) {
+      if (
+        e.code !== -32000 ||
+        !auth ||
+        !login ||
+        job ||
+        !init.authMethods?.some((method) => method.id === auth)
+      )
+        throw e
+      await request('authenticate', { methodId: auth }, 145)
+      session = await open()
+    }
     sessionId = session.sessionId
     closable = !!init.agentCapabilities?.sessionCapabilities?.close
     if (!sessionId) throw new Error(offline)
@@ -218,6 +303,9 @@ async function acp(kind, cwd, { signal, job, model, effort }, env) {
         items: acpMenu(session, vision),
         limits: [],
         identity: 'ACP',
+        handshake: true,
+        version:
+          typeof init.agentInfo?.version === 'string' ? init.agentInfo.version.slice(0, 48) : undefined,
         verified: false,
         acceptsImages: vision,
         vision: vision ? null : false,
@@ -245,7 +333,7 @@ async function acp(kind, cwd, { signal, job, model, effort }, env) {
         text += u.content.text
         job.emit({ type: 'delta', text: u.content.text })
       }
-      if (u.sessionUpdate === 'tool_call') {
+      if (['tool_call', 'tool_call_update'].includes(u.sessionUpdate)) {
         cancel()
         throw new Error(blocked)
       }

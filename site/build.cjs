@@ -6,6 +6,8 @@ const path = require('node:path')
 const { chromium } = require('playwright')
 const { pathToFileURL } = require('node:url')
 const { verifyScreen, showcase } = require('./installed-screen.cjs')
+const format = require('../desktop/news-format.cjs')
+const news = format.notices(require('./news.json'))
 const { render } = require('./page.cjs')
 const { feedback } = require('./reading.cjs')
 const { binding, packageNames, installer } = require('./release-assets.cjs')
@@ -22,13 +24,20 @@ const destination = published
     ? path.join(__dirname, '.env-qa/source')
     : path.join(__dirname, preview ? '.env-qa/preview' : 'dist')
 const version = require('../package.json').version
+const highlights = format.releaseGuide(version).update
 const { repo, prefix } = binding(
   (published || sourceOnly) && !process.env.PV_SITE && !process.env.PV_REPO
     ? { PV_REPO: 'ZEVIN17/PaperViz', PV_SITE: 'https://zevin17.github.io/PaperViz/' }
     : process.env,
 )
 const strict = process.argv.includes('--strict') || !!repo
-const releaseBase = repo ? 'https://github.com/' + repo + '/releases/download/v' + version + '/' : ''
+const releaseBase = repo
+  ? 'https://github.com/' +
+    repo +
+    '/releases/download/' +
+    require('../desktop/version-label.cjs').tag(version) +
+    '/'
+  : ''
 const missing = []
 function check(file) {
   const stat = fs.lstatSync(file, { throwIfNoEntry: false })
@@ -68,6 +77,18 @@ async function build(out) {
     const file = path.join(root, 'release', name)
     downloads.push(check(file) ? await installer(file, out, releaseBase) : null)
   }
+  if (published) {
+    const candidate = format.catalog({ version, repo, prefix, downloads, missing, news, highlights })
+    const prior = format.catalog(require('../public/catalog.json'))
+    if (
+      format.compare(version, prior.version) < 0 ||
+      news.revision < prior.news.revision ||
+      (news.revision === prior.news.revision &&
+        JSON.stringify(news.items) !== JSON.stringify(prior.news.items))
+    )
+      throw Error('Refusing to roll back the public catalog')
+    await require('../scripts/release-check.cjs').published(candidate.downloads)
+  }
   const sourceRoot = path.join(root, 'evidence/vzero/showcase')
   let receipt
   if (strict) {
@@ -79,7 +100,11 @@ async function build(out) {
   for (const lang of ['zh', 'en']) {
     const guide = 'PaperViz-Guide-' + lang + '.pdf'
     copy(path.join(root, 'sample', guide), guide)
-    if (!repo) write('PaperViz-feedback-' + lang + '.txt', feedback(lang, version))
+    if (!repo)
+      write(
+        'PaperViz-feedback-' + lang + '.txt',
+        feedback(lang, require('../desktop/version-label.cjs')(version)),
+      )
     const screens = {}
     for (const key of showcase) {
       const file = lang + '-' + key + '.png'
@@ -183,7 +208,13 @@ async function build(out) {
   } finally {
     await browser.close()
   }
-  write('catalog.json', JSON.stringify({ version, repo, prefix, downloads, catalog, missing }, null, 2))
+  const manifest = JSON.stringify(
+    { version, repo, prefix, downloads, catalog, missing, news, highlights },
+    null,
+    2,
+  )
+  if (Buffer.byteLength(manifest) > 65536) throw Error('Catalog too large')
+  write('catalog.json', manifest)
 }
 
 async function main() {

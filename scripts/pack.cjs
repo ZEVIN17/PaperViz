@@ -33,6 +33,7 @@ async function nativeCompiler() {
 }
 
 async function pack() {
+  process.env.PV_EDITION = require('../desktop/version-label.cjs')(require('../package.json').version)
   const tools = await nativeCompiler()
   try {
     await build({

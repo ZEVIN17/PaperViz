@@ -252,6 +252,98 @@ async function main() {
           assert.equal((await (await api('items')).json()).length, 2)
           assert.deepEqual(store.read(before.id), fixture)
           console.log('Verified independent deletion and cross-library metadata updates')
+          await sync.invoke({ action: 'stop' })
+          const managedPlan = await sync.invoke({
+            action: 'preview',
+            allow: true,
+            folders: true,
+            mode: 'manage',
+            range: 'collection',
+            shareNotes: true,
+            deletions: true,
+          })
+          assert.equal(managedPlan.phase, 'ready', JSON.stringify(managedPlan))
+          const managed = await sync.invoke({
+            action: 'enable',
+            allow: true,
+            manage: true,
+            ticket: managedPlan.ticket,
+          })
+          assert.equal(managed.phase, 'idle', JSON.stringify(managed))
+          const checkManaged = async () => {
+            const result = await sync.invoke({ action: 'sync' })
+            assert.equal(result.phase, 'idle', JSON.stringify(result))
+            assert.equal(result.stats.count, 0, JSON.stringify(result.stats))
+          }
+          store.index(paper.id, 1, {
+            pdfBox: [0, 0, 612, 792],
+            pdfRotation: 0,
+            body: 'Example',
+            blocks: [],
+          })
+          store.save(paper.id, 'note', 'test-note', { title: 'Evidence', html: '<p>Verified evidence</p>' })
+          store.save(paper.id, 'marks', 'all', {
+            items: [
+              {
+                id: 'm',
+                page: 1,
+                text: 'The Reading Gap',
+                rects: [{ page: 1, x: 0.1, y: 0.16, w: 0.15, h: 0.022 }],
+              },
+            ],
+          })
+          await checkManaged()
+          const after = await (await api('items')).json()
+          const note = after.find((r) => r.data.itemType === 'note')
+          assert.match(note.data.note, /Verified evidence/)
+          const annotation = after.find((r) => r.data.itemType === 'annotation')
+          assert.equal(annotation.data.annotationText, 'The Reading Gap')
+          assert.equal(annotation.data.parentItem, linked.key)
+          const metadata = await (
+            await api('items?itemType=-annotation&itemType=-note&format=versions')
+          ).json()
+          assert(!metadata[note.key] && !metadata[annotation.key], JSON.stringify(metadata))
+          store.save(paper.id, 'note', 'test-note', { title: 'Evidence', html: '<p>Revised</p>' })
+          await checkManaged()
+          assert.match((await (await api('items/' + note.key)).json()).data.note, /Revised/)
+          console.log('Verified managed note, edit and native PDF annotation in isolated Zotero')
+          store.organize([paper.id], 'trash')
+          await checkManaged()
+          assert.ok((await (await api('items/' + linked.parent + '?includeTrashed=1')).json()).data.deleted)
+          store.organize([paper.id], 'restore')
+          await checkManaged()
+          assert.ok(!(await (await api('items/' + linked.parent)).json()).data.deleted)
+          assert.deepEqual(store.read(paper.id), fixture)
+          await checkManaged()
+          assert.equal((await (await api('items')).json()).length, 4)
+          console.log('Verified trash and restore without erasing original PDF')
+          const trashedRemote = await (await api('items/' + linked.parent)).json()
+          assert.equal(
+            (
+              await api('items/' + linked.parent, {
+                method: 'PATCH',
+                headers: { 'If-Unmodified-Since-Version': trashedRemote.version },
+                body: JSON.stringify({ deleted: 1 }),
+              })
+            ).status,
+            204,
+          )
+          await checkManaged()
+          assert.ok(store.item(paper.id).deleted)
+          const trashEntry = await (await api('items/' + linked.parent + '?includeTrashed=1')).json()
+          assert.equal(
+            (
+              await api('items/' + linked.parent, {
+                method: 'PATCH',
+                headers: { 'If-Unmodified-Since-Version': trashEntry.version },
+                body: JSON.stringify({ deleted: 0 }),
+              })
+            ).status,
+            204,
+          )
+          await checkManaged()
+          assert.equal(store.item(paper.id).deleted, 0)
+          console.log('Verified trash and restore from isolated Zotero back to the desk')
           const existing = await (await api('items/' + linked.parent)).json()
           const removal = await api('items/' + linked.parent, {
             method: 'PATCH',

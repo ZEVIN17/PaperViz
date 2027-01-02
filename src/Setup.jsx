@@ -59,34 +59,29 @@ function StillLife() {
   )
 }
 export default function Setup({ finish, resume, readGuide }) {
-  const { lib, t, lang, pref, set, choose, config } = useApp()
+  const {
+    lib,
+    t,
+    lang,
+    pref,
+    set,
+    choose,
+    config,
+    sync: { detected },
+  } = useApp()
   const [step, S] = useState(0),
     [agent, Agent] = useState({}),
     [links, Links] = useState({}),
-    [actions, Actions] = useState(null),
-    [detected, Detected] = useState()
+    [actions, Actions] = useState(null)
   const main = useRef(),
     heading = useRef()
   const titles = [
     t('欢迎使用 PaperViz', 'Welcome to PaperViz'),
     t('你的阅读空间', 'Your reading space'),
     t('选择研读助手', 'Choose a reading assistant'),
-    t('整理你的科研资料', 'Organize your research'),
+    t('笔记与文献', 'Notes and papers'),
     t('准备好读第一篇了', 'Ready to read'),
   ]
-  useEffect(() => {
-    // Read only application presence and the registered vault list at launch.
-    // Defer collection names and directory checks until the connections step.
-    let active = true
-    call('connect.libraries')
-      .then((data) => {
-        if (active) Detected(data)
-      })
-      .catch(() => {})
-    return () => {
-      active = false
-    }
-  }, [])
   const busy = (step === 2 && agent.busy) || (step === 3 && links.busy)
   useEffect(() => {
     main.current.scrollTop = 0
@@ -134,8 +129,8 @@ export default function Setup({ finish, resume, readGuide }) {
               <>
                 <p>
                   {t(
-                    '把论文、图表和你的想法放在一起。全文检索、标注和便笺都可以离线使用。',
-                    'Read the paper, check the figures and keep your own notes. Search and annotate offline.',
+                    '读论文，摘图表，记下你的想法。',
+                    'Read a paper, cite a figure and keep your notes together.',
                   )}
                 </p>
                 <div className="row wrap">
@@ -151,18 +146,13 @@ export default function Setup({ finish, resume, readGuide }) {
                 </div>
                 <small>
                   <HardDrive size={15} />
-                  {t('书库保存在本机，无需注册。', 'Your library stays on this device. No account needed.')}
+                  {t('本地书库，离线可读。', 'A local library. Read offline.')}
                 </small>
               </>
             )}
             {step === 1 && (
               <>
-                <p>
-                  {t(
-                    '可以随时在设置中调整。论文原件会保留在原来的位置。',
-                    'Change these preferences any time. Imported papers are copied into your library.',
-                  )}
-                </p>
+                <p>{t('导入时保留原件，书库保存副本。', 'Your library keeps a copy of each paper.')}</p>
                 <div className="skin-choices">
                   {[
                     ['light', Sun, t('经典书房', 'Study')],
@@ -229,22 +219,18 @@ export default function Setup({ finish, resume, readGuide }) {
             {step === 2 && (
               <>
                 <p>
-                  {t(
-                    '只在你发起翻译或提问时，才把选定内容交给服务。可以稍后再连接。',
-                    'Connect now or later. Only the content you send for translation or questions goes to your provider.',
-                  )}
+                  {t('需要问答或翻译时再连接也可以。', 'Connect now or later for chat and translation.')}
                 </p>
                 <AgentStep onChange={Agent} />
               </>
             )}
             {step === 3 && (
               <>
-                <p>
-                  {t(
-                    '推荐自动配置。确认前不会写入文件或创建集合，两项可单独选择。',
-                    'We recommend automatic setup. Choose either connection. Nothing is written until you confirm.',
-                  )}
-                </p>
+                {!config.collection && !config.mirror && (
+                  <p>
+                    {t('选择常用的工具，也可以稍后设置。', 'Choose your tools now or set them up later.')}
+                  </p>
+                )}
                 <LibraryLinksStep onChange={Links} footer={actions} detected={detected} />
               </>
             )}
@@ -252,8 +238,8 @@ export default function Setup({ finish, resume, readGuide }) {
               <>
                 <p>
                   {t(
-                    '在用户指南里试试选段、读图和写便笺，或直接导入自己的论文。',
-                    'Try selecting a passage, reading a chart and taking notes in the guide. Or import your own paper.',
+                    '在指南第 5 页把图 1 引用到便笺，点页码回到原图。',
+                    'Cite Figure 1 on page 5 of the guide. Follow the page link back.',
                   )}
                 </p>
                 <div className="setup-summary">
@@ -289,7 +275,7 @@ export default function Setup({ finish, resume, readGuide }) {
                       <Btn
                         icon={FilePlus2}
                         onClick={async () => {
-                          await finish()
+                          await finish('import')
                           choose()
                         }}
                       >
@@ -322,8 +308,18 @@ export default function Setup({ finish, resume, readGuide }) {
           </div>
           {step === 3 ? (
             <div className="ll-footer">
-              <Btn disabled={!!busy} onClick={() => S(4)}>
-                {links.ready ? t('继续', 'Continue') : t('暂时跳过', 'Skip for now')}
+              <Btn
+                disabled={!!busy}
+                onClick={async () => {
+                  if (links.review) await call('connect.zoteroSync', { action: 'discard' })
+                  S(4)
+                }}
+              >
+                {links.review
+                  ? t('仅连接', 'Keep link only')
+                  : links.ready
+                    ? t('继续', 'Continue')
+                    : t('暂时跳过', 'Skip for now')}
                 <ChevronRight size={16} />
               </Btn>
               <div ref={Actions} />

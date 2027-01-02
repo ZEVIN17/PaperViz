@@ -6,11 +6,13 @@
 
 **想找回同一篇论文上周的便笺？** 先在 **灵感便笺 → 导出与历史 → 修订历史** 选时间预览全文。关闭预览不会改动现稿。点 **恢复此版本** 才会换回旧稿，替换前的版本会保留在历史中。如果旧版只在备份中，请用 **恢复为独立书库**。普通导入会跳过已有论文和它的备份笔记，回收站里的论文也算已有。重命名 PDF 无法改变这个结果。
 
-### 切换到 V0.0
+### 从 V0.5 或 V0.6 升级到 V1.0
 
-先按下方步骤备份，退出应用后再替换程序。已开启的旧版笔记同步保留原范围。想把没有批注的论文和最近阅读页也写入 Markdown，请到 **设置 → Obsidian → 自动建库并同步所有论文** 查看范围并另行确认。重新安装后，核对原目录、Zotero 账户和集合再连接。更新后的入门指南可能另存为新 PDF，旧稿和便笺仍属于原版本。
+先按下方步骤备份，退出应用后再替换程序。原有 Zotero 同步不会自动开启完整管理。若要联动回收与恢复，先在设置中暂停并核对两端，清除本机授权，再选择范围并重新预览。已开启的旧版笔记同步保留原范围。想把没有批注的论文和最近阅读页也写入 Markdown，请到 **设置 → Obsidian → 自动建库并同步所有论文** 查看范围并另行确认。重新安装后，核对原目录、Zotero 账户和集合再连接。更新后的入门指南可能另存为新 PDF，旧稿和便笺仍属于原版本。
 
-**以前用过研发版？** V0.0 只提供四个阅读工具。更换程序会保留已有书库。若有只有研发版能打开的记录，切换前请保留完整书库副本。单独导入 PDF 只能带回原文。
+**升级后**　核对原书库路径、阅读页、标注、译文、便笺、会话和同步状态。V1.0 保留书库身份与 `paperviz://` 回链。失效的服务选择会留空，需要重新选择。不要把暂停误认为断开。
+
+**如果启动失败**　退出应用，保留整个原目录与配置，包括 `library.sqlite`、WAL 和 `originals/`。先重连磁盘并检查空间。缺少数据库时不要创建同名空库。用下方独立恢复流程核对备份。必须回退时，在另一目录使用升级前完整副本和原安装包，避免两版同时写同一书库。
 
 **区分两种目录。** 本机书库含 `library.sqlite` 和 `originals/`。独立 Markdown 库含 `PaperViz/Start.md`，两者可能都叫 `PaperViz Library`。选择不同的存放位置，分别备份。换书库后，确认当前库和笔记目录再重新授权。检查 Zotero 的同步状态，避免重复创建集合。换机和回退请保留完整旧书库，在独立副本上核对。
 
@@ -38,11 +40,13 @@
 
 **Looking for last week's note on the same PDF?** In **Notes → Export and history → Revisions**, select a timestamp to preview the full text. Closing the preview leaves your draft unchanged. **Restore this version** brings back the older draft and keeps the previous version in Revisions. If the older version exists only in a backup, choose **Restore as separate library**. Ordinary import skips existing PDFs and their backup notes, including papers in Trash. Renaming the PDF leaves its content fingerprint unchanged.
 
-### Moving to V0.0
+### Upgrade from V0.5 or V0.6 to V1.0
 
-Back up as described below, then quit before replacing the app. Older note sync permissions keep their previous scope. To include papers without annotations and their last pages, review **Settings → Obsidian → Set up a workspace for every paper** and grant access separately. After reinstalling, verify your previous folder, Zotero account and collection. The revised guide can appear as a new PDF. Earlier practice notes stay with their original edition.
+Back up as described below, then quit before replacing the app. Existing Zotero permissions do not enable full management. To sync trash and restore, pause, verify both libraries, clear the local key and preview the new scope. Older note sync permissions keep their previous scope. To include papers without annotations and their last pages, review **Settings → Obsidian → Set up a workspace for every paper** and grant access separately. After reinstalling, verify your previous folder, Zotero account and collection. The revised guide can appear as a new PDF. Earlier practice notes stay with their original edition.
 
-**Coming from a development build?** V0.0 has four reading tools. Replacing the app leaves the library in place. Keep a full library copy before switching if some records require a development build to open. Importing a PDF alone brings back only the original document.
+**After upgrading**　Check the original folder, page, highlights, translation, notes, conversations and sync status. Library identity and `paperviz://` links remain stable. Select a new provider for any unassigned service. A paused connection keeps its grant.
+
+**If startup fails**　Quit and keep the full library and profile, including `library.sqlite`, WAL and `originals/`. Reconnect the drive and check free space. Never replace a missing database with a blank one. Restore the backup separately as described below. For rollback use the previous installer with a complete pre-upgrade copy in a different folder. Keep one writer at a time.
 
 **Distinguish the two folders.** A local PDF library contains `library.sqlite` and `originals/`. A separate Markdown vault contains `PaperViz/Start.md`. Both folders can be called `PaperViz Library`. Keep them in different locations and back them up separately. Review both locations before renewing access after a switch. Check Zotero sync before creating a collection again. For moves or rollback, retain the old library and inspect a separate copy.
 

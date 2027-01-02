@@ -1,12 +1,17 @@
 {
   "name": "paperviz-community",
   "productName": "PaperViz",
-  "version": "0.6.0",
+  "version": "1.0.0",
   "description": "Local-first research reader and notebook",
   "author": "PaperViz contributors",
   "license": "Apache-2.0",
   "main": "desktop/main.cjs",
   "scripts": {
+    "news:check": "node scripts/news.cjs check",
+    "news:preview": "node scripts/news.cjs preview",
+    "news:stage": "node scripts/news.cjs stage",
+    "release:check": "node scripts/release-check.cjs",
+    "release:sums": "node scripts/release-check.cjs --sums",
     "guide": "node guide/build.cjs",
     "build": "node scripts/build.cjs",
     "start": "npm run build && electron .",
@@ -16,7 +21,7 @@
     "pack:win": "npm run build && node scripts/pack.cjs win",
     "site": "node site/build.cjs",
     "site:public": "node site/build.cjs --published --strict",
-    "verify": "npm test && npm run build && npm run site:source",
+    "verify": "npm run release:check && npm run news:check && npm test && npm run build && npm run site:source",
     "site:source": "node site/build.cjs --source"
   },
   "devDependencies": {

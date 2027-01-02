@@ -57,7 +57,11 @@ async function start() {
   await p.context().setOffline(true)
   await require('./desktop-window.cjs')(app, p)
   const skip = p.locator('[data-skip-setup]')
-  if (await skip.isVisible()) await skip.click()
+  if (await skip.isVisible()) {
+    await skip.click()
+    // The public download check also runs against the previous release before Pages switches.
+    if (Number(a.version.split('.')[0]) >= 1) await require('./first-welcome.cjs')(p)
+  }
   await p.locator('.pv-welcome').waitFor({ state: 'hidden' })
   await app.evaluate(({ dialog }, dir) => {
     dialog.showSaveDialog = async (_win, options) => ({

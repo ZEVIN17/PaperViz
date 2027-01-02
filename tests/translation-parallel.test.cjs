@@ -212,7 +212,7 @@ test('choose the current page when a slot opens, then halt queued work on failur
   for (const f of [a, b, c]) f.close()
 })
 test('all adapters probe an unknown server once, honor their cap and allow single-file translation', async () => {
-  for (const provider of ['local', 'api', 'claude', 'dsh', 'opencode']) {
+  for (const provider of ['local', 'api', 'claude', 'dsh', 'agy']) {
     for (const parallel of ['auto', 'single', 'eight']) {
       const f = fixture(12)
       const route = { ...config.routes[provider], model: 'fixture', provider }

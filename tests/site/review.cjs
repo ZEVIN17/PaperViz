@@ -95,7 +95,7 @@ async function verify() {
       if (catalog.repo) {
         assert.equal(
           d.url,
-          'https://github.com/' + catalog.repo + '/releases/download/v' + catalog.version + '/' + d.name,
+          'https://github.com/' + catalog.repo + '/releases/download/' + require('../../desktop/version-label.cjs').tag(catalog.version) + '/' + d.name,
         )
       } else {
         const resp = await fetch(url + d.url)
@@ -193,7 +193,7 @@ async function verify() {
           assert.equal(await p.locator('.exercise, [href*="SHA256"], [href*="Reading-Gap"]').count(), 0)
           assert.doesNotMatch(
             await p.locator('#download').innerText(),
-            /sha-?256|暂未验证|真机|untested|unverified/i,
+            /sha-?256|暂未验证|真机|untested|unverified|签名|公证|\b(?:unsigned|signed|signing|signature|notari[zs]\w*)\b/i,
           )
           assert.equal(await p.locator('.scene[inert]').count(), 4)
         }

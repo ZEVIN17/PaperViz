@@ -3,7 +3,9 @@ import { createRoot } from 'react-dom/client'
 import { Settings2, Upload, Files, Sun, Moon, Globe2 } from 'lucide-react'
 import { AppContext, Btn, call, uid } from './ui'
 import { editionLabels } from '../desktop/edition-labels.cjs'
+import { useInbox, Inbox, FirstWelcome } from './Inbox'
 import Desk from './Desk'
+import {useSyncState} from './useSyncState'
 import Settings from './Settings'
 import Setup from './Setup'
 import Passages from './Passages'
@@ -53,12 +55,14 @@ function App() {
     input = useRef(),
     timer = useRef(),
     prefs = useRef({}),
+    firstSetup = useRef(false),
     seq = useRef(0),
     navigation = useRef(0),
     searchTerm = useRef(''),
     listed = useRef(''),
     lookup = useRef({ query: '', pin: [] }),
     locate = useRef()
+  const sync = useSyncState(config)
   const [searchQueue] = useState(createSearchQueue)
   const [noteEpoch, noteCreated] = useState(0)
   useEffect(() => reconcileTranslations(config, lib?.papers), [config, lib?.papers])
@@ -69,6 +73,7 @@ function App() {
     clearTimeout(timer.current)
     timer.current = setTimeout(() => N(''), 5400)
   }
+  const inbox = useInbox(sync,toast)
   const labels = React.useMemo(() => editionLabels(lib?.papers || []), [lib?.papers])
   const pref = lib?.prefs || {},
     lang = pref.lang || window.pv.lang || (lib?.locale?.startsWith('zh') ? 'zh' : 'en'),
@@ -170,20 +175,24 @@ function App() {
       if (wanted && wanted()) await open(book)
     }
   }
-  async function finishSetup(openNow = false) {
+  async function finishSetup(openNow = false, importing = false) {
     // A missing optional resource must not block a user's own PDF or their desk.
     try {
       if (openNow || !prefs.current.introduced) await guide(openNow)
     } catch (e) {
       toast(e)
     }
-    await set({ introduced: true })
+    const first = firstSetup.current
+    await set({ introduced: true, ...(first && { welcomePending: true }) })
+    firstSetup.current = false
     showSetup(false)
+    // An explicit request to read or import should lead straight to the paper.
+    if (first && !openNow && !importing) M('welcome')
   }
   async function importFiles(files) {
     if (!files.length) return
     const wanted = destination()
-    if (setup) await finishSetup()
+    if (setup) await finishSetup(false, true)
     let original
     const results = [],
       errors = []
@@ -282,7 +291,12 @@ function App() {
     })
     call('init').then((a) => {
       prefs.current = { ...a.prefs }
-      if (!a.prefs?.introduced && !a.papers?.length) showSetup(true)
+      firstSetup.current = !a.defaultsApplied && !a.prefs?.introduced && !a.papers?.length
+      if (firstSetup.current) showSetup(true)
+      else if (a.deskLaunch && !a.keyRepair && !a.pendingRemovals) {
+        if (a.prefs?.welcomePending) M('welcome')
+        else if (a.startup?.length) M({ startup: a.startup })
+      }
       L(a)
       const zh = (a.prefs?.lang || window.pv.lang || a.locale).startsWith('zh')
       if (a.keyRepair) {
@@ -389,6 +403,7 @@ function App() {
     home = async () => {
       navigation.current++
       P(null)
+      if (prefs.current.welcomePending) M('welcome')
       await refresh()
     }
   const theme =
@@ -426,6 +441,8 @@ function App() {
         set,
         toast,
         config,
+        sync,
+        inbox,
         C,
         settings,
         locate,
@@ -489,7 +506,7 @@ function App() {
           </ReaderStage>
         </div>
         {setup && (
-          <Setup resume={!!paper} finish={() => finishSetup()} readGuide={() => finishSetup(true)} />
+          <Setup resume={!!paper} finish={(intent) => finishSetup(false, intent === 'import')} readGuide={() => finishSetup(true)} />
         )}
         {queue && (
           <div className="queue">
@@ -513,7 +530,11 @@ function App() {
             </div>
           </div>
         )}
-        {modal === 'passages' ? (
+        {modal === 'welcome' ? (
+          <FirstWelcome close={() => M(null)} />
+        ) : modal === 'inbox' || modal?.startup ? (
+          <Inbox close={() => M(null)} startup={modal.startup} />
+        ) : modal === 'passages' ? (
           <Passages state={lookup} visit={visit} close={() => {
             destination()
             M(null)

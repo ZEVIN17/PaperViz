@@ -200,9 +200,10 @@
   }
 }
 @container (max-width: 490px) {
-  .pa-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  .pa-provider svg { display: none }
+  .pa-stage .pa-provider { justify-content: center; text-align: center }
+  .pa-provider span { font-size: .85rem; overflow-wrap: anywhere }
+
   .pa-card {
     padding: 12px;
   }
@@ -371,3 +372,5 @@
   max-width: 45%;
   text-align: end;
 }
+.pa-dsh { display:grid; gap:6px; min-width:0; overflow-wrap:anywhere; }
+.pa-dsh select { width:100%; min-width:0; text-overflow:ellipsis; }

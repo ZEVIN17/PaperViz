@@ -110,7 +110,7 @@ async function run({ lang, width, height, known, fresh }) {
     await click(t('开始设置', 'Get started'))
     await click(t('继续', 'Continue'))
     await click(t('暂时跳过', 'Skip for now'))
-    const confirm = p.getByRole('button', { name: t('确认并自动配置', 'Confirm automatic setup') })
+    const confirm = p.getByRole('button', { name: t('确认连接', 'Connect') })
     if (!baseline) await confirm.waitFor()
     await photo('setup')
     assert(!fs.existsSync(path.join(vault, 'PaperViz')))
@@ -144,14 +144,24 @@ async function run({ lang, width, height, known, fresh }) {
     await photo('verified')
     await click(t('继续', 'Continue'))
     await click(t('进入书桌', 'Open my desk'))
+    await require('../first-welcome.cjs')(p)
     await p.locator('.pv-welcome').waitFor({ state: 'hidden' })
     const sample = path.join(root, 'sample/The-Reading-Gap.pdf')
     await p.locator('input[accept=".pdf"][multiple]').first().setInputFiles(sample)
     await p.locator('.page[data-ready=true]').first().waitFor()
-    const sync = await api('connect.mirrorSync')
+    let sync = await api('connect.mirrorSync')
+    // Page indexing may change while the initial note is being rendered.
+    for (
+      let retry = 0;
+      retry < 12 && !sync.error && sync.items.some((i) => i.state === 'pending');
+      retry++
+    ) {
+      await p.waitForTimeout(120)
+      sync = await api('connect.mirrorSync')
+    }
     assert.equal(sync.error, '')
     const item = sync.items.find((item) => item.state === 'synced')
-    assert(item)
+    assert(item, JSON.stringify(sync))
     report.file = path.basename(item.note)
     const file = path.join(vault, item.note)
     assert(fs.readFileSync(file, 'utf8').includes('paperviz://open/'))

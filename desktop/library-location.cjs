@@ -191,4 +191,4 @@ function reconnect(target, remember) {
     throw error
   }
 }
-module.exports = { prepareLibrary, planLibrary, planRecovery, recoveryTarget, reconnect }
+module.exports = { validExisting, prepareLibrary, planLibrary, planRecovery, recoveryTarget, reconnect }

@@ -15,7 +15,7 @@ const reply = (text) => text.replaceAll('Observation', '读数')
 const good = (blocks) => Object.fromEntries(blocks.map((b) => [b.key, reply(b.text)]))
 
 test('last malformed response wakes idle slots without losing or replaying validated rows', async () => {
-  for (const provider of ['api', 'local', 'codex', 'claude', 'opencode', 'dsh']) {
+  for (const provider of ['api', 'local', 'codex', 'claude', 'agy', 'dsh']) {
     const blocks = page(8),
       calls = [],
       out = {}

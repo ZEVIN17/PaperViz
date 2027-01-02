@@ -7,7 +7,7 @@ import { AgentSharing } from './AgentSharing'
 import React, { useState, useEffect, useRef } from 'react'
 import { Btn, Modal, Picker, Field, call, useApp, asURL } from './ui'
 export default function Settings({ initial, close }) {
-  const { config: c, C, startSetup, pref, set, lang, t, lib, toast, refresh, open, openGuide } = useApp()
+  const { config: c, C, settings, startSetup, pref, set, lang, t, lib, toast, refresh, open, openGuide } = useApp()
   const [tab, T] = useState(initial),
     [busy, B] = useState(false),
     [msg, M] = useState(''),
@@ -39,7 +39,7 @@ export default function Settings({ initial, close }) {
     try {
       let r = await call('connect.' + op, data)
       if (then) await then(r)
-      else if (r?.provider) {
+      else if (r && Object.hasOwn(r,'provider')) {
         C(r)
       }
       M(r?.detail || t('已完成', 'Done'))
@@ -146,12 +146,12 @@ export default function Settings({ initial, close }) {
           {tab === 'vault' && <VaultSettings run={run} busy={busy} check={check} disconnect={disconnect} />}
           {tab === 'zotero' && (
             <ZoteroSettings busy={busy} clear={() => M('')}>
-              <p>
+              {!c.collection && <p>
                 {t(
-                  '请在 Zotero 高级设置中允许本机应用通信。只读检索，导入时在系统窗口确认 PDF。',
-                  'Allow local applications in Zotero Advanced settings. Searches are read-only. Confirm the PDF in the file picker when importing.',
+                  '在 Zotero 高级设置中允许本机应用通信。',
+                  'Allow local applications in Zotero’s Advanced settings.',
                 )}
-              </p>
+              </p>}
               {c.collection && <Picker
                 label={t('Zotero 检索范围', 'Zotero search scope')}
                 disabled={busy}
@@ -293,6 +293,10 @@ export default function Settings({ initial, close }) {
                 PaperViz {versionLabel(lib.version)} · {lib.platform} · {lib.papers.length} {t('篇论文', 'papers')} ·{' '}
                 {t('本地存储，无遥测', 'Local storage, no telemetry')}
               </p>
+              <Btn onClick={()=>settings('inbox')}>{t('消息中心与版本更新','Inbox and updates')}</Btn>
+              <details><summary>{t('隐私与连接','Privacy and connections')}</summary>
+                <p>{t('书库和备份保存在本机，未单独加密。模型、Zotero 和笔记同步各自授权，可在设置中断开。','Libraries and backups are local and unencrypted. Models, Zotero and note sync have separate permissions you can revoke in Settings.')}</p>
+              </details>
               <h4>{t('导出反馈', 'Export feedback')}</h4>
               <textarea
                 aria-label={t('反馈描述', 'Feedback description')}
@@ -335,7 +339,7 @@ export default function Settings({ initial, close }) {
                   call('export', {
                     name: 'PaperViz-feedback.json',
                     text: JSON.stringify({
-                      version: lib.version,
+                      version: versionLabel(lib.version),
                       platform: lib.platform,
                       description: safe,
                       image,

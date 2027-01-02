@@ -1,0 +1,137 @@
+.pv-mail {
+  position: relative;
+}
+.pv-mail.unread::after,
+.pv-inbox .new::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--red);
+  outline: 2px solid var(--paper);
+}
+.pv-inbox {
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.pv-inbox article {
+  position: relative;
+  padding-block: 16px 10px;
+}
+.pv-inbox .new::before {
+  width: 5px;
+  height: 5px;
+  top: 25px;
+  left: -12px;
+}
+.pv-inbox article:first-child {
+  padding-top: 0;
+}
+.pv-inbox article.new:first-child::before {
+  top: 9px;
+}
+.pv-inbox article + article,
+.pv-inbox footer {
+  border-top: 1px solid var(--border);
+}
+.pv-inbox article strong {
+  display: block;
+  font: 600 1.14rem/1.45 var(--serif);
+}
+.pv-inbox p {
+  margin: 6px 0 3px;
+  white-space: pre-line;
+}
+.pv-inbox ul {
+  padding-inline-start: 1.2em;
+  list-style: disc;
+  margin: 6px 0 4px;
+}
+.pv-inbox li::marker {
+  color: var(--muted);
+  font-size: 0.75em;
+}
+.pv-inbox code {
+  font-size: 0.83rem;
+  user-select: text;
+}
+.pv-inbox summary {
+  cursor: pointer;
+  font-size: 0.87rem;
+}
+.pv-inbox small,
+.pv-inbox summary,
+.pv-inbox footer button {
+  color: var(--muted);
+}
+.pv-inbox footer {
+  padding-top: 9px;
+  margin: 2px 0 -8px;
+}
+.pv-inbox button {
+  white-space: normal;
+  padding-inline: 8px;
+}
+.pv-inbox:not(.pv-first-letter) button:first-child,
+.pv-inbox article > button {
+  margin-left: -8px;
+}
+.pv-inbox footer button:last-child {
+  margin-right: -8px;
+}
+.pv-inbox article button {
+  color: var(--strong);
+}
+@media (forced-colors: active) {
+  .pv-mail.unread::after,
+  .pv-inbox .new::before {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}
+.pv-first-letter p {
+  text-wrap: pretty;
+  margin: 0 0 12px;
+}
+.pv-first-letter .row {
+  margin-top: 20px;
+}
+.pv-first-letter .row button {
+  padding-inline: 14px;
+}
+.pv-first-letter .pv-star {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  color: var(--strong);
+  font: inherit;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pv-inbox article > :is(strong, small) {
+  padding-right: 32px;
+}
+.pv-inbox article button.pv-delete-notice {
+  position: absolute;
+  top: 10px;
+  right: -5px;
+  padding: 6px;
+  margin: 0;
+  color: var(--muted);
+}
+.pv-inbox article:first-child button.pv-delete-notice {
+  top: -5px;
+}
+.pv-inbox article .pv-delete-notice svg {
+  width: 15px;
+  height: 15px;
+}
+.pv-inbox .pv-empty {
+  padding-block: 12px 22px;
+  color: var(--muted);
+  text-align: center;
+}

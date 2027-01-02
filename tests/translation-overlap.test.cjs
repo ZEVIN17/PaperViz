@@ -87,7 +87,7 @@ function setup({
   }
 }
 test('the visible page starts during indexing, even when the user moves before the reply', async () => {
-  for (const provider of ['claude', 'api', 'local', 'dsh', 'opencode']) {
+  for (const provider of ['claude', 'api', 'local', 'dsh', 'agy']) {
     const f = setup({ provider })
     const job = f.run()
     await tick()

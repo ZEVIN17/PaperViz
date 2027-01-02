@@ -113,6 +113,7 @@ function Directory({ shelf, query, filter, choose, pending, disconnect, busy }) 
 }
 export function ZoteroSettings({ children, busy, clear }) {
   const { t, refresh, open, config } = useApp()
+  const [finding, find] = useState(false)
   const [manage, showCollection] = useState(false)
   const [linked, view] = useState(false),
     [query, search] = useState({ q: '', start: 0, attention: false })
@@ -207,7 +208,9 @@ export function ZoteroSettings({ children, busy, clear }) {
     message('')
     reload()
   }
-  function switchView(show) {
+  function switchView(show, search = false) {
+    find(search)
+    showCollection(false)
     clear()
     selected.current = null
     back()
@@ -258,15 +261,20 @@ export function ZoteroSettings({ children, busy, clear }) {
   }
   return (
     <>
-      {shelf && (shelf.total > 0 || shelf.watching || linked) && !row && (
+      {!row && (
         <div className="zr-tabs row wrap">
-          <Btn disabled={busy} active={!linked} onClick={() => switchView(false)}>
+          <Btn disabled={busy} active={!linked && !finding} onClick={() => switchView(false)}>
+            {t('连接与同步', 'Connection & sync')}
+          </Btn>
+          <Btn disabled={busy} active={!linked && finding} onClick={() => switchView(false, true)}>
             {t('检索 Zotero', 'Find in Zotero')}
           </Btn>
-          <Btn disabled={busy} active={linked} onClick={() => switchView(true)}>
-            {t('已关联论文', 'Linked papers')} · {shelf.total}
-          </Btn>
-          {!!shelf.reviewCount && !linked && (
+          {!!shelf && (shelf.total > 0 || shelf.watching || linked) && (
+            <Btn disabled={busy} active={linked} onClick={() => switchView(true)}>
+              {t('已关联论文', 'Linked papers')} · {shelf.total}
+            </Btn>
+          )}
+          {!!shelf?.reviewCount && !linked && (
             <small>
               {t('待核对', 'Needs review')} · {shelf.reviewCount}
             </small>
@@ -274,22 +282,32 @@ export function ZoteroSettings({ children, busy, clear }) {
         </div>
       )}
       {!linked ? (
-        <>
-          <details className="ll-collection" onToggle={(event) => showCollection(event.currentTarget.open)}>
-            <summary>
-              {config.collection
-                ? t('已连接集合', 'Connected collection') + ' · ' + config.collection.name
-                : t('连接或新建 Zotero 集合', 'Connect or create a Zotero collection')}
-            </summary>
-            {manage && <LibraryLinks mode="collection" disabled={busy} />}
-          </details>
-          {config.collection && (
-            <React.Suspense fallback={null}>
-              <ZoteroSync key={config.collection.key} collection={config.collection} />
-            </React.Suspense>
-          )}
-          {children}
-        </>
+        finding ? (
+          children
+        ) : (
+          <>
+            {!config.collection ? (
+              <LibraryLinks mode="collection" disabled={busy} />
+            ) : (
+              <details
+                className="ll-collection"
+                onToggle={(event) => showCollection(event.currentTarget.open)}
+              >
+                <summary>
+                  {config.collection
+                    ? t('已连接集合', 'Connected collection') + ' · ' + config.collection.name
+                    : t('连接或新建 Zotero 集合', 'Connect or create a Zotero collection')}
+                </summary>
+                {manage && <LibraryLinks mode="collection" disabled={busy} />}
+              </details>
+            )}
+            {config.collection && (
+              <React.Suspense fallback={null}>
+                <ZoteroSync key={config.collection.key} collection={config.collection} />
+              </React.Suspense>
+            )}
+          </>
+        )
       ) : (
         <section
           className="zr"

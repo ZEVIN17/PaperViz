@@ -44,6 +44,7 @@ async function install(run) {
       await require('../desktop-window.cjs')(app, p)
       if (!process.argv.includes('--keep-setup') && (await p.locator('[data-skip-setup]').isVisible())) {
         await p.locator('[data-skip-setup]').click()
+        await require('../first-welcome.cjs')(p)
         await p.locator('[data-skip-setup]').waitFor({ state: 'hidden' })
         await p.locator('.pv-welcome').waitFor({ state: 'hidden' })
       }

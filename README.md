@@ -19,7 +19,7 @@
     <source media="(prefers-color-scheme: dark)" srcset="media/press/brand-site-dark.png">
     <img alt="Visit the PaperViz website for a tour and downloads" width="234" src="media/press/brand-site.png">
   </picture></a><br>
-  <a href="https://github.com/ZEVIN17/PaperViz/releases/download/v0.6.0/PaperViz-V0.6-mac-arm64.dmg">Mac (Apple silicon)</a> · <a href="https://github.com/ZEVIN17/PaperViz/releases/download/v0.6.0/PaperViz-V0.6-win-x64.exe">Windows x64</a> · <a href="docs/GUIDE.md">Guide</a>
+  <a href="https://github.com/ZEVIN17/PaperViz/releases/latest">Stable downloads · Apple silicon Mac and Windows x64</a> · <a href="docs/GUIDE.md">Guide</a>
 </p>
 
 <p align="center">
@@ -30,7 +30,7 @@
   <a href="#get-started">Get started</a> · <a href="#reading-tools">Reading tools</a> · <a href="#compare-papers">Compare papers</a> · <a href="#integrations">Integrations</a> · <a href="#installation-and-data">Installation</a>
 </p>
 
-**[New in V0.6](https://github.com/ZEVIN17/PaperViz/releases/tag/v0.6.0)** · Add a PDF to your desk and it can appear in Zotero. Save a paper to that collection and it comes back to your desk. Preview changes before enabling two-way sync. Deletions stay on one side.
+**V1.0** · Connect your models and Zotero in Settings. Open a shared note from either paper. Click the desk envelope for updates and tips. [Back up before upgrading](docs/MIGRATION.md)
 
 ## Get started
 
@@ -40,10 +40,10 @@ Choose **Get started** the first time you open PaperViz. Try **Study** for warm 
   <a href="evidence/vzero/showcase/en-space.png"><img width="620" src="media/press/tour-en-setup.webp" alt="Reading preferences with Study, Darkroom and System themes, type size and local library settings."></a>
 </p>
 
-Already use Obsidian and Zotero? Under **Organize your research**, review your vault and collection. Choose **Confirm automatic setup** to connect the tools you selected in one click. AI providers ask for permission separately.
+In **Notes and papers**, check the folder and collection and choose **Connect**. Review the scope and file count before approving sync. You can also set this up later.
 
 <p align="center">
-  <img width="620" src="media/press/tour-en-auto.webp" alt="The setup assistant explains what will change before you confirm automatic setup.">
+  <img width="620" src="docs/connect/en-link.png" alt="Notes have synced. The linked Zotero collection is ready for preview.">
 </p>
 
 ### A desk that remembers your place
@@ -150,7 +150,7 @@ Choose **Save as note** and write your take under the two quotes. You can reopen
 
 Allow local access in Zotero and leave it running. Choose **Zotero** on your desk, search by title or author, then confirm the attachment to [import a PDF copy](docs/connect/README.md#bring-in-a-zotero-attachment). Creating a collection and adding a reference require separate permissions.
 
-For [two-way PDF sync](docs/connect/README.md#sync-papers-and-pdfs-both-ways), connect a collection and opt in separately. Preview the library, add missing attachments and map folders before syncing. Deletions never propagate.
+To manage a collection from the desk, choose [Full management](docs/connect/README.md#sync-papers-and-pdfs-both-ways) and **Authorize and sync**. Opt into trash, restore, notes and highlights separately. **Two-way sync** keeps deletions local. Local sync runs automatically. Web sync is manual.
 
 <p align="center">
   <img width="720" src="media/press/tour-en-zotero.webp" alt="The Zotero button on the desk and the control for checking the Zotero personal library during setup.">
@@ -166,9 +166,11 @@ For [two-way PDF sync](docs/connect/README.md#sync-papers-and-pdfs-both-ways), c
 
 Automatic sync covers the whole library, including archived notes. For a single note, export Markdown or PDF.
 
-### Codex, Claude Code and local models
+### AI providers
 
-Use Codex, Claude Code, a local model or a custom endpoint with OpenAI or Anthropic Messages format. During setup or in Settings, [choose a translation model and a chat model](docs/connect/README.md#pick-a-service), even on the same service. Save several chat models and switch in the conversation to inspect a figure or discuss a result.
+In **Settings → AI providers**, choose **WorkBuddy** or **Antigravity** and click **Connect**. Approve the official component if needed. Find DSH NEXT under **DSH**.
+
+Use Codex, Claude Code, Google Antigravity, DSH, WorkBuddy, OpenCode, a local model or a custom endpoint with OpenAI or Anthropic Messages format. During setup or in Settings, [choose a translation model and a chat model](docs/connect/README.md#pick-a-service), even on the same service. Save several chat models and switch in the conversation to inspect a figure or discuss a result.
 
 <p align="center">
   <a href="evidence/vzero/showcase/en-agent.png"><img width="620" src="media/press/tour-en-agent.webp" alt="The assistant picker lists Codex, Claude Code, local models and API options. Codex is detected and awaits permission."></a>
@@ -176,10 +178,16 @@ Use Codex, Claude Code, a local model or a custom endpoint with OpenAI or Anthro
 
 ## Installation and data
 
-| [PaperViz V0.6](https://github.com/ZEVIN17/PaperViz/releases/tag/v0.6.0) | Installation | Signing status |
-| --- | --- | --- |
-| Mac (Apple silicon) | Open the DMG and drag PaperViz to Applications | Ad hoc signature, no Apple notarization |
-| Windows x64 | Run the EXE and follow the prompts | Unsigned |
+**Install with AI**　Once V1.0 is a stable release, send this prompt to an assistant that can install apps.
+
+> Install PaperViz from GitHub with its default settings. Follow the official instructions at https://github.com/ZEVIN17/PaperViz/blob/main/INSTALL.md
+
+New libraries open on the desk with the User Guide. Updates preserve existing libraries and permissions. No model account required. [Installation skill](integrations/paperviz-install/SKILL.md)
+
+| [PaperViz](https://github.com/ZEVIN17/PaperViz/releases/latest) | Installation |
+| --- | --- |
+| Mac (Apple silicon) | Open the DMG and drag PaperViz to Applications |
+| Windows x64 | Run the EXE and follow the prompts |
 
 Keep system protections enabled if your computer blocks the installer.
 

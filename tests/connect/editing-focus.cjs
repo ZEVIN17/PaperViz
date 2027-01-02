@@ -113,6 +113,7 @@ async function run(lang) {
       await click(t('设置', 'Settings'))
       const nav = (name) => p.locator('.settings nav').getByRole('button', { name, exact: true }).click()
       await nav('Zotero')
+      if (!before) await click(t('检索 Zotero', 'Find in Zotero'))
       await edit('settings.zotero', field('.settings .field input'))
       await nav(t('帮助与反馈', 'Help & feedback'))
       await edit('settings.feedback', field('.settings textarea'))

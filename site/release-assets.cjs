@@ -14,20 +14,17 @@ function binding(env) {
   return { repo, prefix }
 }
 
-function packageNames(version) {
-  const label = require('../desktop/version-label.cjs')(version)
-  return ['mac-arm64.dmg', 'win-x64.exe'].map((suffix) => 'PaperViz-' + label + '-' + suffix)
-}
+const { packageNames } = require('../desktop/news-format.cjs')
 
-async function installer(file, out, releaseBase) {
+async function installer(file, out, releaseBase, hashOnly = false) {
   const name = path.basename(file)
   const source = fs.lstatSync(file)
   if (!source.isFile()) throw Error('Expected an installer file: ' + name)
   const url = (releaseBase || 'downloads/') + name
-  const target = releaseBase ? file : path.join(out, url)
+  const target = releaseBase || hashOnly ? file : path.join(out, url)
   // Hash the bytes the reader will receive. A large installer must never have to
   // fit inside a single Node Buffer. APFS can clone the local copy on write.
-  if (!releaseBase) fs.copyFileSync(file, target, fs.constants.COPYFILE_FICLONE)
+  if (!releaseBase && !hashOnly) fs.copyFileSync(file, target, fs.constants.COPYFILE_FICLONE)
   const dmg = name.endsWith('.dmg')
   const signature = Buffer.alloc(dmg ? 4 : 2)
   const descriptor = fs.openSync(target, 'r')

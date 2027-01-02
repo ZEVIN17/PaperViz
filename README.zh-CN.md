@@ -19,7 +19,7 @@
     <source media="(prefers-color-scheme: dark)" srcset="media/press/brand-site-zh-CN-dark.png">
     <img alt="前往 PaperViz 官网看演示、下载安装包" width="234" src="media/press/brand-site-zh-CN.png">
   </picture></a><br>
-  <a href="https://github.com/ZEVIN17/PaperViz/releases/download/v0.6.0/PaperViz-V0.6-mac-arm64.dmg">Mac（Apple 芯片）</a> · <a href="https://github.com/ZEVIN17/PaperViz/releases/download/v0.6.0/PaperViz-V0.6-win-x64.exe">Windows x64</a> · <a href="docs/GUIDE.zh-CN.md">指南</a>
+  <a href="https://github.com/ZEVIN17/PaperViz/releases/latest">下载稳定版 · Mac（Apple 芯片）与 Windows x64</a> · <a href="docs/GUIDE.zh-CN.md">指南</a>
 </p>
 
 <p align="center">
@@ -30,7 +30,7 @@
   <a href="#轻松上手">轻松上手</a> · <a href="#阅读工具">阅读工具</a> · <a href="#跨篇对读">跨篇对读</a> · <a href="#连接常用工具">工具连接</a> · <a href="#安装与数据">安装与数据</a>
 </p>
 
-**[V0.6 更新](https://github.com/ZEVIN17/PaperViz/releases/tag/v0.6.0)** · 在书桌添加的 PDF 可以自动进入 Zotero 集合，收藏到这个集合的论文也能回到书桌。先预览，再开启双向同步。删除不会传到另一端。
+**V1.0** · 在设置中连接常用模型和 Zotero，从两篇论文打开同一张对读便笺。点书桌右上角的信封，查看更新与技巧。[升级前备份](docs/MIGRATION.md)
 
 ## 轻松上手
 
@@ -40,10 +40,10 @@
   <a href="evidence/vzero/showcase/zh-space.png"><img width="620" src="media/press/tour-zh-setup.webp" alt="阅读空间设置中的经典书房、数字暗房和跟随系统三种外观，以及字号和本地书库选项。"></a>
 </p>
 
-常用 Obsidian 和 Zotero？在 **整理你的科研资料** 里核对笔记库和文献集合，点 **确认并自动配置**，一键连接勾选的工具。AI 服务单独授权。
+在 **笔记与文献** 选好目录和集合，点 **确认连接**。同步前先核对范围和复制量。也可以稍后设置。
 
 <p align="center">
-  <img width="620" src="media/press/tour-zh-auto.webp" alt="设置助手会先说明自动配置的范围，确认后才写入文件或创建集合。">
+  <img width="620" src="docs/connect/zh-link.png" alt="本地笔记已同步。Zotero 已连接，选择目录后可以预览。">
 </p>
 
 ### 从书桌开始读，明天接着看
@@ -148,9 +148,9 @@
 
 ### Zotero · 在书桌与集合之间双向同步
 
-保持 Zotero 运行并允许本机通信，点书桌上的 **Zotero**。按题名或作者找到论文，确认附件后[导入 PDF 副本](docs/connect/README.zh-CN.md#从-zotero-带入附件)。新建集合和添加题录需要分别授权。
+保持 Zotero 运行并允许本机通信，在书桌点 **Zotero → 检索 Zotero**。按题名或作者找到论文，确认附件后[导入 PDF 副本](docs/connect/README.zh-CN.md#从-zotero-带入附件)。新建集合和添加题录需要分别授权。
 
-如需[双向同步论文和 PDF](docs/connect/README.zh-CN.md#双向同步论文和-pdf)，连接集合后在设置里单独开启。先预览，再同步整库、补齐附件和对应课题。删除不会传播到另一端。
+想在书桌管理文献，选[完整管理](docs/connect/README.zh-CN.md#双向同步论文和-pdf)，确认集合后点 **授权并同步**。可选同步回收、恢复、便笺与标注。只想同步 PDF 和题录，选 **双向同步**。本机自动同步，网页手动同步。
 
 <p align="center">
   <img width="720" src="media/press/tour-zh-zotero.webp" alt="书桌上的 Zotero 入口和设置助手中的 Zotero 个人文库检测选项。">
@@ -166,9 +166,11 @@
 
 自动同步涵盖整个书库，包括归档便笺。只想带走一条？单独导出 Markdown 或 PDF 即可。
 
-### Codex、Claude Code 与本地模型
+### 模型服务
 
-可连接 Codex、Claude Code、本机模型，以及兼容 OpenAI 或 Anthropic Messages 的自定义接口。首次设置或在设置中，[分别选择翻译和问答模型](docs/connect/README.zh-CN.md#选择服务)，同一服务下也能分开选。把常用问答模型存好，读图、核对数据或讨论结论时可在对话中切换。
+在 **设置 → 模型服务** 选择 **WorkBuddy** 或 **Antigravity**，点 **一键连接**。缺少官方组件时按提示下载。DSH NEXT 在 **DSH** 中选择。
+
+可连接 Codex、Claude Code、Google Antigravity、DSH、WorkBuddy、OpenCode、本地模型，以及兼容 OpenAI 或 Anthropic Messages 的自定义接口。首次设置或在设置中，[分别选择翻译和问答模型](docs/connect/README.zh-CN.md#选择服务)，同一服务下也能分开选。把常用问答模型存好，读图、核对数据或讨论结论时可在对话中切换。
 
 <p align="center">
   <a href="evidence/vzero/showcase/zh-agent.png"><img width="620" src="media/press/tour-zh-agent.webp" alt="研读助手设置中列出了 Codex、Claude Code、本地模型和自备 API 等选项。检测到 Codex 后仍需授权。"></a>
@@ -176,10 +178,16 @@
 
 ## 安装与数据
 
-| [PaperViz V0.6](https://github.com/ZEVIN17/PaperViz/releases/tag/v0.6.0) | 安装方式 | 签名状态 |
-| --- | --- | --- |
-| Mac（Apple 芯片） | 打开 DMG，把 PaperViz 拖到「应用程序」 | 临时签名，未经 Apple 公证 |
-| Windows x64 | 运行 EXE，按提示安装 | 未签名 |
+**让 AI 帮我安装**　从 V1.0 正式发布起，把这句话发给能安装软件的助手。
+
+> 帮我从 GitHub 下载安装 PaperViz，并完成默认配置。请按官方安装指南执行 https://github.com/ZEVIN17/PaperViz/blob/main/INSTALL.md
+
+新书库直接打开书桌，附带《用户指南》。升级保留原书库与授权。没有模型账号也能安装。[安装技能](integrations/paperviz-install/SKILL.md)
+
+| [PaperViz](https://github.com/ZEVIN17/PaperViz/releases/latest) | 安装方式 |
+| --- | --- |
+| Mac（Apple 芯片） | 打开 DMG，把 PaperViz 拖到「应用程序」 |
+| Windows x64 | 运行 EXE，按提示安装 |
 
 遇到系统拦截，请保留安全设置。
 

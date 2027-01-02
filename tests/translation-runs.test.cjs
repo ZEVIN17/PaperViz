@@ -129,7 +129,7 @@ test('an extended deck beyond the replay budget keeps a bounded cache', async ()
 })
 
 test('the first confirmed batch saves the entire repeated run before a service expands concurrency', async () => {
-  for (const provider of ['local', 'api', 'claude', 'dsh', 'opencode']) {
+  for (const provider of ['local', 'api', 'claude', 'dsh', 'agy']) {
     const q = translationQueue(
       provider,
       { maximum: 4, concurrency: 2, expected: {} },
@@ -219,7 +219,7 @@ test('multi-line slide builds use the same request budget across all translation
     .join('')
   const items = deck(labels).flatMap((b) => [b, { ...b, key: b.key + 'x', text: 'Reading time' }])
   assert.equal(items.length, 288)
-  for (const provider of ['codex', 'api', 'claude', 'dsh', 'opencode', 'local']) {
+  for (const provider of ['codex', 'api', 'claude', 'dsh', 'agy', 'local']) {
     const f = capture()
     const q = translationQueue(
       provider,

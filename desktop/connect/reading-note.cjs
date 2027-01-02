@@ -71,7 +71,11 @@ function snapshot(db, id, archived, layout) {
       author: row.author,
       subtitle: row.subtitle,
       topic,
-      ...(layout && { layout, guide: !!meta.guide, page: Number.isSafeInteger(meta.page) && meta.page > 0 ? meta.page : 0 }),
+      ...(layout && {
+        layout,
+        guide: !!meta.guide,
+        page: Number.isSafeInteger(meta.page) && meta.page > 0 ? meta.page : 0,
+      }),
       zotero: meta.zotero || (layout && meta.zoteroCitation) || undefined,
       notes: [],
       marks: [],
@@ -193,6 +197,25 @@ function render(data, note, zh) {
     if (z.citationKey) links.push('@' + literal(z.citationKey))
   }
   content.push(links.join(' · '))
+  if (data.related?.length) {
+    content.push('## ' + t('关联论文与便笺', 'Related papers and notes'))
+    content.push(
+      data.related
+        .map(
+          (r) =>
+            '- [' +
+            literal(r.title || r.paper.slice(0, 12)) +
+            '](' +
+            link(r.paper) +
+            ') · [' +
+            t('打开共用便笺', 'Open shared note') +
+            '](' +
+            r.note +
+            ')',
+        )
+        .join('\n'),
+    )
+  }
   // Keep a personal heading and a reviewed source correction distinct.
   // Do not change older notes or expose unreviewed alternate metadata.
   if (z?.sha256 === id && Array.isArray(z.accepted) && /^[A-Z0-9]{8}$/.test(z.parent || z.key)) {

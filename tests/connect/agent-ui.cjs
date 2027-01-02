@@ -8,7 +8,8 @@ const path = require('node:path')
 const http = require('node:http')
 const assert = require('node:assert/strict')
 const { withReader, installed, artifact } = require('./dev.cjs')
-const output = path.resolve(__dirname, '../../docs/connect')
+const output = path.resolve(__dirname, '../../tmp/agent-ui')
+fs.mkdirSync(output,{recursive:true})
 const report = {
   recordedAt: new Date().toISOString(),
   build: installed ? 'macOS DMG' : 'development',
@@ -100,7 +101,7 @@ async function test(lang) {
         await click(t('开始设置', 'Get started'))
         await click(t('继续', 'Continue'))
         await p.locator('.pa-grid').waitFor()
-        assert.equal(await p.locator('.pa-provider').count(), 6)
+        assert.equal(await p.locator('.pa-provider').count(), 9)
         await capture('setup')
         run.steps.push('fresh onboarding and discovery')
         if (chatgpt && lang === 'en') {
@@ -138,7 +139,7 @@ async function test(lang) {
         const base = p.getByLabel(t('地址', 'Base URL'), { exact: true })
         await base.fill('https://example.com/v1')
         assert.equal(await p.locator('.pa-card input[type="password"]').inputValue(), '')
-        await click(t('本机模型', 'Local model'))
+        await click(t('本地模型', 'Local model'))
         await base.fill('https://example.com/v1')
         await click(t('读取模型列表', 'Find models'))
         await p.locator('.pa-warning').waitFor()
@@ -161,6 +162,7 @@ async function test(lang) {
         await click(t('继续', 'Continue'))
         await click(t('暂时跳过', 'Skip for now'))
         await click(t('进入书桌', 'Open my desk'))
+        await require('../first-welcome.cjs')(p)
         await p.locator('.pv-welcome').waitFor({ state: 'hidden' })
         await openPractice(p)
         await p.locator('.page[data-ready=true][data-page="1"]').waitFor()

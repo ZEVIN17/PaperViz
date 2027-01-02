@@ -1,4 +1,4 @@
-# PaperViz V0.6 · From paper to notes
+# PaperViz V1.0 · From paper to notes
 
 [简体中文](GUIDE.zh-CN.md) · [Built-in user guide PDF](../sample/PaperViz-Guide-en.pdf) · [Translation](TRANSLATION.md) · [Connect tools](connect/README.md) · [Backups and migration](MIGRATION.md)
 
@@ -16,12 +16,31 @@ The four icons on the right are **Translate**, **Notes**, **Ask AI** and **Figur
 
 Comparison searches use the text index. If a passage is missing, wait for the page to finish indexing or use OCR on a scan. Enter opens a match. Shift+Enter keeps the passage. Temporary passages clear on quit. Once saved, the note stays in your library. When comparing two papers, the first paper owns the note and **All notes** on either paper leads to the same record. Saving the same pair again preserves your edits.
 
+## The desk envelope
+
+On your first visit, choose **Start reading** to go to your desk or **Open user guide** to try the exercises.
+
+Open the envelope at the top right for messages. New releases, announcements and tips appear once at the next launch. While you read, only the unread indicator changes.
+
+- After reading a notification, use the trash icon to remove it. **Undo delete** restores the last one before you close the window. Removing a local alert leaves sync settings unchanged.
+
+- Choose **View update** to open the release page or **Remind me later** to snooze. **More options** lets you ignore this version or check the installer. Download and install updates yourself.
+- If local sync is paused, open Zotero and choose **Resume sync**. For connection issues or conflicts, choose **Review settings**.
+
+## From Markdown back to a figure
+
+Select **Obsidian & local notes** in setup, check the folder and confirm. Cite Figure 1 on page 5. From `PaperViz/Start.md`, find the guide’s Markdown note. Follow the page link to the figure. Write under My reflections. Any Markdown editor works.
+
 ## Install and open
 
-Download the [Mac DMG](https://github.com/ZEVIN17/PaperViz/releases/download/v0.6.0/PaperViz-V0.6-mac-arm64.dmg) or [Windows EXE](https://github.com/ZEVIN17/PaperViz/releases/download/v0.6.0/PaperViz-V0.6-win-x64.exe). [Back up your library](MIGRATION.md) before upgrading.
+**Install with AI**　Starting with the stable V1.0 release, click **Install with AI** in Downloads and send the [copied instruction](../INSTALL.md) to your assistant. A new library opens directly on the desk. Your system may ask you to confirm.
 
-- **Mac** — Open the DMG and drag PaperViz to Applications. This build has an ad hoc signature and no Apple notarization.
-- **Windows** — Run the EXE and follow the installer. This build is unsigned.
+**Connect a model**　In **Settings → AI providers**, choose **WorkBuddy** or **Antigravity** and click **Connect**. Choose translation and chat models separately. For an installed OpenCode CLI, choose **OpenCode → Allow connection**.
+
+Choose the Mac DMG or Windows EXE from [GitHub Releases](https://github.com/ZEVIN17/PaperViz/releases/latest). [Back up your library](MIGRATION.md) first.
+
+- **Mac** — Open the DMG and drag PaperViz to Applications.
+- **Windows** — Run the EXE and follow the installer.
 
 Keep system protections enabled if your computer cannot verify the publisher.
 
@@ -31,11 +50,11 @@ Upgrades keep existing papers and collections. To add the guide in the current i
 
 ### Set up notes and citations
 
-In **Organize your research**, review the checked destinations. Deselect either tool to leave it out. **Confirm automatic setup** authorizes the checked actions. For Zotero alone, look for **Connect collection** or **Create and connect**. Skipping leaves existing connections in place.
+Choose your tools in **Notes and papers** and select **Connect**. You can skip this step.
 
-- **Obsidian & local notes** prefers your previous folder, an existing PaperViz area, then a recent vault. Without a suitable vault it suggests a separate Markdown folder in Documents. Expand the layout options to choose a vault, arrange new notes together or by topic, and **Preview library**. **Choose vault** also accepts an ordinary folder. Confirming enables automatic sync across this library, including future papers, reading positions and archived notes.
+- **Local notes**　Check the suggested folder. After approval, each paper gets a Markdown file with references, page numbers, highlights, images and notes.
 - Open **PaperViz/Start.md** in the selected vault. For a standalone folder, first use **Open folder as vault** in Obsidian and choose the parent of the displayed PaperViz folder. Add your writing under **My reflections**. The local PDF library is separate.
-- **Zotero personal library** requires Zotero running with local communication enabled. Choose an existing collection or approve creation of an empty one. For duplicate names check the path and key. Zotero 7–9 is locally read-only. You can create the collection in Zotero, then choose **Check again**. See [local and optional web writes](connect/README.md#connect-a-collection) before granting access.
+- **Zotero**　Open the app and choose a collection. Use **Import only** for individual PDFs or [**Full management**](connect/README.md#sync-papers-and-pdfs-both-ways) to organize papers from the desk. Review the scope and copies before approving.
 
 ## Bring in your own paper
 
@@ -123,8 +142,8 @@ A selection spanning two pages carries a separate label and return link for each
 | Export the current note | Choose **Export and history → Markdown**. To write into a specific file, choose a vault and **Manual export destination** under **Settings → Obsidian**. In the note, choose **Obsidian** or, with sync on, **Export and history → Send to another note**. Review before writing. |
 | Maintain reading notes automatically | Choose **Settings → Obsidian → Choose vault → Preview sync scope**. Inspect a paper’s generated Markdown locally. **Allow automatic sync** covers the entire current library, including future notes, archived notes, marked translations and images. Review who can access the folder first. In **All notes**, choose **…** beside a note for **Paper Markdown** status. See [sync and conflicts](connect/README.md#take-a-note-into-obsidian). |
 | Read additions from the vault | If text outside the managed section changes, choose **External edits** in the note toolbar. The read-only view shows Markdown below that section. Reopen it for the latest text. Choose **Open in Obsidian** to edit the file, or view the full Markdown in Settings. |
-| Bring in a Zotero PDF | Allow local apps in Zotero’s advanced settings. Leave Zotero running, choose Zotero on the desk, find the item and confirm the attachment in the system picker. Review changes in **Settings → Zotero → Linked papers → Check reference**. Updates need confirmation. Checks on open are available only for eligible records with a verifiable library. |
-| Sync PDFs and citations | Connect a personal collection, then preview [two-way sync](connect/README.md#sync-papers-and-pdfs-both-ways). Review matches before enabling. Pause or resume at any time. Deletions never propagate. |
+| Bring in a Zotero PDF | Allow local apps in Zotero’s advanced settings. Leave Zotero running, choose **Zotero → Find in Zotero** on the desk, find the item and confirm the attachment in the system picker. Review changes in **Settings → Zotero → Linked papers → Check reference**. Updates need confirmation. Checks on open are available only for eligible records with a verifiable library. |
+| Sync PDFs and citations | Choose **Connection & sync**. Check the scope and copy count. **Two-way sync** keeps deletions local. **Full management** can sync trash and restore. Share notes and highlights separately. |
 | Add a local citation | In **Settings → Zotero → Connected collection**, choose a local paper and **Add citation**. Approve the local write on compatible Zotero 10+ clients or use an optional personal read/write key on 7–9. Only bibliographic details, an ID tag and a link go into the Document. |
 | Let an external assistant check a quote | In **Settings → CLI · MCP**, keep **Only shared passage**. Choose **Enable local tools → Show setup** and follow the [connection guide](connect/README.md). On one indexed page, select text and choose **Share selection with agent**. Nearby text needs a separate grant. Review drafts in Notes. If the quote is sound but the interpretation is weak, choose **Keep quote only…**. Confirm to add the quotation and page link and discard that interpretation. |
 

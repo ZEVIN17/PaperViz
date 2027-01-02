@@ -717,25 +717,6 @@
         ]
       ]
     },
-    "opencode": {
-      "requests": 17,
-      "commits": 18,
-      "peak": 2,
-      "inputs": "de2646a5002f75f48c283a1f97ea8311b92d64eb94cf3fc2812e8ce85dee1dde",
-      "outputs": "328eedebfb6076a3a7c20dba8e6de7abcad9dfbef0b7738df95716747cac3f90",
-      "samples": [
-        [
-          527,
-          527,
-          525
-        ],
-        [
-          527,
-          531,
-          533
-        ]
-      ]
-    },
     "dsh": {
       "requests": 17,
       "commits": 18,

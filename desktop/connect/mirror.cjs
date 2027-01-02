@@ -21,9 +21,11 @@ function createMirror({ store, root, config, set, send }) {
   const enabled = () => Boolean(library && config().vault && config().mirror?.key)
   const off = () => ({ state: 'off', note: '', updatedAt: 0, external: false })
   const paperStatus = (paper) => (enabled() ? status.get(paper) || off() : off())
-  let error = ''
+  let error = '',
+    checked = false
   const overview = () => ({
     active: enabled(),
+    checked,
     error,
     items: [...status.values()]
       .filter((item) => item.state !== 'off')
@@ -49,6 +51,7 @@ function createMirror({ store, root, config, set, send }) {
     firstChange = 0
     for (const request of requests.values()) request.reject(blocked())
     requests.clear()
+    checked = false
     status.clear()
     pending.clear()
     error = ''
@@ -132,7 +135,9 @@ function createMirror({ store, root, config, set, send }) {
         retry = null
         delay = 5000
       }
-      if (previousError) send?.({ type: 'mirrorStatus' })
+      const initial = !checked && !papers
+      if (!papers) checked = true
+      if (previousError || initial) send?.({ type: 'mirrorStatus' })
       if (!background) return { ...overview(), written, unchanged }
     } catch (e) {
       if (active === session && enabled()) {
@@ -173,8 +178,9 @@ function createMirror({ store, root, config, set, send }) {
         (config().mirror.layout && data.patch.metadata?.page != null))
     )
       schedule(data.id)
-    else if (op === 'purge' || op==='organize') {for(const id of data.ids || [data.id])schedule(id)}
-    else if (op === 'restore' || op === 'removeFolder' || (op === 'setting' && data.key === 'folders'))
+    else if (op === 'purge' || op === 'organize') {
+      for (const id of data.ids || [data.id]) schedule(id)
+    } else if (op === 'restore' || op === 'removeFolder' || (op === 'setting' && data.key === 'folders'))
       schedule()
     else if (['guide', 'import', 'connect.attachment'].includes(op) && result?.id) schedule(result.id)
   }
@@ -212,13 +218,14 @@ function createMirror({ store, root, config, set, send }) {
       if (pending && pending === warming) stopPreload()
     }
   }
-  async function activate({ vault, zh, layout, check, resetVault }) {
+  async function activate({ vault, zh, layout, check, resetVault, manage }) {
     const current = session
     const guard = () => {
       if (session !== current) throw blocked()
       check()
     }
     await authorize(vault, zh, layout, guard, (settings) => {
+      if (manage) settings.managed = require('node:crypto').randomUUID()
       set({ vault, note: config().vault === vault ? config().note : '', mirror: settings })
       resetVault()
     })
@@ -232,6 +239,11 @@ function createMirror({ store, root, config, set, send }) {
     await authorize(vault, zh, undefined, check, (mirror) => set({ mirror }))
   }
   if (enabled()) schedule(null, 600)
-  return { changed, activate, enable, stop, overview, paperStatus, sync, request, enabled }
+  function summary() {
+    const states = new Set()
+    for (const item of status.values()) states.add(item.state)
+    return { checked, error: !!error, items: [...states].map((state) => ({ state })) }
+  }
+  return { summary, changed, activate, enable, stop, overview, paperStatus, sync, request, enabled }
 }
 module.exports = { createMirror }

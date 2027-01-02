@@ -1,3 +1,4 @@
+import { syncLabel } from './sync-state'
 import React, { useEffect, useState } from 'react'
 import {
   ChevronRight,
@@ -82,17 +83,14 @@ export function MirrorPermission({ busy, run }) {
       </div>
       <span className="pa-caption">
         {c.mirror
-          ? t(
-              '可在「' +
-                (c.mirrorLanguage === 'en' ? 'My reflections' : '我的思考') +
-                '」下书写。停用或更换目录会保留已写入的文件。',
-              'Write under “' +
-                (c.mirrorLanguage === 'zh' ? '我的思考' : 'My reflections') +
-                '”. Switching folders or stopping sync leaves your files in place.',
+          ? (c.manageNotes ? t('随论文归档和恢复。', 'Archive and restore with each paper. ') : '') +
+            t(
+              '在「' + (c.mirrorLanguage === 'en' ? 'My reflections' : '我的思考') + '」下自由书写。',
+              'Write freely under “' + (c.mirrorLanguage === 'zh' ? '我的思考' : 'My reflections') + '”.',
             )
           : t(
-              '允许读写此库的 PaperViz 文件夹。整座书库现有和以后的便笺（含归档）、图片与标注会按论文合成 Markdown，含题录和课题。冲突或本机删除时暂停。改写前本机保留最多三份完整旧稿，含手写区。会话和查词记录不参与。',
-              'Allow access to the PaperViz folder here. Sync existing and future notes (including archived notes), images and highlights across this library. One Markdown file per paper includes references and topics. Conflicts and deletions pause updates. Up to three prior copies, including personal sections, are kept locally. Chats and lookups stay local.',
+              '在 PaperViz 目录同步题录、便笺、图片和标注，改写前保留备份。',
+              'Sync citations, notes, images and highlights in PaperViz. Changes are backed up.',
             )}
       </span>
       <div className="row wrap">
@@ -282,6 +280,18 @@ function Review({ entry, close, run, busy }) {
               >
                 {t('保留双方并继续', 'Keep both and resume')}
               </Btn>
+              {entry.take && (
+                <Btn
+                  disabled={busy}
+                  onClick={() =>
+                    run('mirrorTake', { paper, approval, confirm: true }, (result) =>
+                      result.state === 'synced' ? close() : W(t('请重新核对', 'Review again')),
+                    )
+                  }
+                >
+                  {t('采用笔记库修改', 'Use vault edit')}
+                </Btn>
+              )}
               <Btn disabled={busy} onClick={close}>
                 {t('暂不处理', 'Later')}
               </Btn>
@@ -358,12 +368,13 @@ function MirrorStatus({ busy, run }) {
     }
   }, [c.vault])
   const rows = report.items
+  const { sync } = useApp()
   const count = rows.filter((item) => item.state === 'synced').length
   return (
     <section className="pv-mirror-report">
       <div className="row wrap">
         <span>
-          {t('已同步', 'Synced')} · {count} / {rows.length}
+          {syncLabel(sync.vault, t)} · {count} / {rows.length}
         </span>
         <span className="grow" />
         <Btn icon={RefreshCw} disabled={busy} onClick={() => run('mirrorSync', {}, R)}>
@@ -418,12 +429,7 @@ export function VaultSettings({ run, busy, check, disconnect }) {
   return (
     <div className="pv-vault">
       {!c.vault && (
-        <p>
-          {t(
-            '选择已有的 Obsidian 库或普通 Markdown 文件夹。仅选择目录不会写入任何笔记。',
-            'Choose an Obsidian vault or a Markdown folder. Selecting a folder does not write any notes.',
-          )}
-        </p>
+        <p>{t('选择 Obsidian 库或本地文件夹。', 'Choose an Obsidian vault or a local folder.')}</p>
       )}
       {c.vault && <VaultPath value={c.vault} />}
       <div className="row wrap">
@@ -458,7 +464,7 @@ export function VaultSettings({ run, busy, check, disconnect }) {
         <details>
           <summary>
             {c.workspaceLayout
-              ? t('重新授权或调整目录结构', 'Renew access or adjust layout')
+              ? t('同步权限与目录', 'Permissions and layout')
               : t('自动建库并同步所有论文', 'Set up a workspace for every paper')}
           </summary>
           <LibraryLinks mode="vault" disabled={busy} />

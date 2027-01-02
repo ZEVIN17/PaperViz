@@ -1,3 +1,5 @@
+import ZoteroSync, { modes } from './ZoteroSync'
+import { syncLabel } from './sync-state'
 import React, { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowUpRight, FolderOpen, Check, RefreshCw, BookMarked, LoaderCircle } from 'lucide-react'
@@ -75,7 +77,7 @@ function LibraryTitle({ icon: Icon, title, chosen, toggle, disabled, children })
 }
 
 export function LibraryLinks({ mode = 'setup', onChange, disabled, footer, detected }) {
-  const { t, lang, config: c, C } = useApp()
+  const { t, lang, config: c, C, sync } = useApp()
   const setup = mode === 'setup'
   const vault = mode !== 'collection'
   const zotero = mode !== 'vault'
@@ -84,6 +86,9 @@ export function LibraryLinks({ mode = 'setup', onChange, disabled, footer, detec
   const [layout, organize] = useState(c.workspaceLayout || 'flat')
   const [chosen, choose] = useState(undefined)
   const [notes, includeNotes] = useState(true)
+  const [access, setAccess] = useState('manage')
+  const [manageNotes, setManageNotes] = useState(!c.vault || !!c.manageNotes)
+  const [justLinked, setJustLinked] = useState('')
   const [references, includeReferences] = useState(true)
   const [remote, web] = useState(false)
   const [key, secret] = useState('')
@@ -105,17 +110,23 @@ export function LibraryLinks({ mode = 'setup', onChange, disabled, footer, detec
   const hasZotero = !!(selecting && (suggested || localCreate || webCreate))
   const activeNotes = showVault && notes && target?.ticket
   const activeReferences = references && hasZotero
-  const busy = !!task || disabled
+  const [review, reviewSync] = useState(false)
+  const [syncBusy, syncWork] = useState(false)
+  const busy = !!task || disabled || syncBusy
   const connected = [
-    c.vault && !changed && (c.workspaceLayout && target?.independent ? 'Markdown' : 'Obsidian'),
-    c.collection && 'Zotero',
+    c.vault &&
+      !changed &&
+      (c.workspaceLayout && target?.independent ? 'Markdown' : 'Obsidian') +
+        ' · ' +
+        syncLabel(sync.vault, t),
+    c.collection && 'Zotero · ' + syncLabel(sync.zotero, t),
   ]
     .filter(Boolean)
     .join(' · ')
   const collectionLabels = React.useMemo(() => labels(plan?.items || [], t), [plan, lang])
   useEffect(() => {
-    onChange?.({ busy: !!task, label: connected, ready: !!connected })
-  }, [task, connected, onChange])
+    onChange?.({ busy: !!task || syncBusy, label: connected, ready: !!connected, review })
+  }, [task, syncBusy, connected, review, onChange])
 
   function reset() {
     refresh((n) => n + 1)
@@ -136,7 +147,7 @@ export function LibraryLinks({ mode = 'setup', onChange, disabled, footer, detec
     start(method)
     try {
       const result = await call('connect.' + method, data)
-      if (result?.provider) C(result)
+      if (result && Object.hasOwn(result, 'provider')) C(result)
       if (method === 'vault' || method === 'disconnect' || method === 'mirrorDisable') {
         prefer('')
         reset()
@@ -159,6 +170,7 @@ export function LibraryLinks({ mode = 'setup', onChange, disabled, footer, detec
           allow: true,
           ticket: target.ticket,
           layout,
+          manage: manageNotes,
           zh: lang === 'zh',
         })
         C(next)
@@ -173,6 +185,7 @@ export function LibraryLinks({ mode = 'setup', onChange, disabled, footer, detec
           ...(suggested ? { existing: suggested } : { create: true }),
           ...(webCreate && { webKey: key.trim() }),
         })
+        setJustLinked(next.collection?.key || '')
         C(next)
       }
       if (job.cancelled) {
@@ -207,22 +220,15 @@ export function LibraryLinks({ mode = 'setup', onChange, disabled, footer, detec
     !plans.data?.profile &&
     !c.collection &&
     /Start Zotero/.test(collections.error?.message)
-  const instruction = changed
-    ? t(
-        '原位置不可用或已变化。请重连后确认位置。',
-        'Location unavailable or changed. Reconnect and confirm it.',
-      )
-    : target?.saved
-      ? t('沿用上次选择的目录', 'Your previous folder')
-      : target?.reuse
-        ? t('优先复用已有的 PaperViz 目录', 'Reusing an existing PaperViz folder')
-        : standalone
-          ? t('独立 Markdown 库，可直接用 Obsidian 打开', 'A separate Markdown folder for Obsidian')
-          : t('推荐最近使用的 Obsidian 库', 'Your most recent available vault')
   const pending = task === 'workspace' || task === 'collection'
   const feedbackRef = useRef()
   useEffect(() => {
-    if (notice || pending) feedbackRef.current?.scrollIntoView({ block: 'nearest' })
+    if (notice?.ok && setup && c.collection)
+      feedbackRef.current
+        ?.closest('.ll-connect')
+        ?.querySelector('.zs')
+        ?.scrollIntoView({ block: 'nearest' })
+    else if (notice || pending) feedbackRef.current?.scrollIntoView({ block: 'nearest' })
   }, [notice, pending])
   const actions = (
     <div className="ll-actions row wrap">
@@ -240,11 +246,9 @@ export function LibraryLinks({ mode = 'setup', onChange, disabled, footer, detec
         >
           {activeNotes && c.vault && !activeReferences
             ? t('允许并开启自动同步', 'Allow automatic sync')
-            : activeReferences && !activeNotes
-              ? suggested
-                ? t('连接此集合', 'Connect collection')
-                : t('创建并连接集合', 'Create and connect')
-              : t('确认并自动配置', 'Confirm automatic setup')}
+            : !setup && activeReferences
+              ? t('连接集合', 'Connect collection')
+              : t('确认连接', 'Connect')}
         </Btn>
       )}
       {pending && <Btn onClick={cancel}>{t('取消', 'Cancel')}</Btn>}
@@ -257,153 +261,167 @@ export function LibraryLinks({ mode = 'setup', onChange, disabled, footer, detec
   )
   return (
     <div className={'ll-connect' + (setup ? ' pa-stage ll-setup' : '')} aria-busy={!!task}>
-      {vault && (
-        <section className="ll-block">
-          <LibraryTitle
-            icon={FolderOpen}
-            title={t('Obsidian 与本地笔记', 'Obsidian & local notes')}
-            disabled={busy}
-            chosen={notes}
-            toggle={setup && showVault && target?.ticket && includeNotes}
-          >
-            {setup && (
-              <Btn
-                disabled={busy}
-                icon={FolderOpen}
-                onClick={() => action('vault', { candidate: selected })}
-              >
-                {c.vault ? t('更换目录', 'Change folder') : t('选择库', 'Choose vault')}
-              </Btn>
-            )}
-            {setup && c.vault && (
-              <Btn disabled={busy} onClick={() => action('disconnect', { provider: 'vault' })}>
-                {t('断开', 'Disconnect')}
-              </Btn>
-            )}
-          </LibraryTitle>
-          {plans.loading ? (
-            <span>{t('正在检测可用目录…', 'Checking folders…')}</span>
-          ) : plans.error ? (
-            <span role="alert">{message(plans.error, t)}</span>
-          ) : (
-            <>
-              {showVault && <span>{instruction}</span>}
-              {selected && (
-                <bdi className="ll-path">
-                  {selected}
-                  {target?.root?.includes('\\') ? '\\' : '/'}PaperViz
-                </bdi>
+      {setup && vault && c.mirror && !changed && !plans.error ? (
+        <div className="ll-title">
+          <FolderOpen size={17} />
+          <strong>{target?.known ? 'Obsidian' : t('本地笔记', 'Local notes')}</strong>
+          <span>{syncLabel(sync.vault, t)}</span>
+          <span className="grow" />
+          <Btn disabled={busy} onClick={() => action('workspaceReveal')}>
+            {t('打开目录', 'Show folder')}
+          </Btn>
+          {target?.known && c.workspaceLayout && (
+            <Btn disabled={busy} onClick={() => action('obsidian', { note: 'PaperViz/Start.md' })}>
+              {t('在 Obsidian 打开', 'Open in Obsidian')}
+            </Btn>
+          )}
+        </div>
+      ) : (
+        vault && (
+          <section className="ll-block">
+            <LibraryTitle
+              icon={FolderOpen}
+              title={standalone ? t('本地笔记', 'Local notes') : 'Obsidian'}
+              disabled={busy}
+              chosen={notes}
+              toggle={setup && showVault && target?.ticket && includeNotes}
+            >
+              {target?.known && <span>{t('已检测', 'Detected')}</span>}
+              {setup && (
+                <Btn
+                  disabled={busy}
+                  icon={FolderOpen}
+                  onClick={() => action('vault', { candidate: selected })}
+                >
+                  {c.vault ? t('更换目录', 'Change folder') : t('选择库', 'Choose vault')}
+                </Btn>
               )}
-              {showVault && notes && target?.ticket && (
-                <>
-                  <span>
-                    {t(
-                      '每篇论文生成一份 Markdown，自动更新题录、研究主题、阅读页、便笺（含归档）、图片和标注。PDF 和对话留在书库。',
-                      'Creates a Markdown note per paper. Syncs citations, topics, last page, notes (including archived), images and highlights. PDFs and chats stay in your library.',
-                    )}
+              {setup && c.vault && (
+                <Btn disabled={busy} onClick={() => action('disconnect', { provider: 'vault' })}>
+                  {t('断开', 'Disconnect')}
+                </Btn>
+              )}
+            </LibraryTitle>
+            {plans.loading ? (
+              <span>{t('正在检测可用目录…', 'Checking folders…')}</span>
+            ) : plans.error ? (
+              <span role="alert">{message(plans.error, t)}</span>
+            ) : (
+              <>
+                {changed && (
+                  <span role="alert">
+                    {t('原目录已变化，请重新选择。', 'Your folder changed. Choose it again.')}
                   </span>
-                  <details className="ll-custom">
+                )}
+                {showVault && (
+                  <span>
+                    {standalone
+                      ? t(
+                          '将便笺和标注整理为 Markdown，可用 Obsidian 打开。',
+                          'Save notes and highlights as Markdown for Obsidian.',
+                        )
+                      : t('自动整理每篇论文的便笺和标注。', 'Organize notes and highlights by paper.')}
+                  </span>
+                )}
+                {selected && notes && (
+                  <details className="ll-destination">
                     <summary>
-                      {customize
-                        ? t('选择其他库或整理方式', 'Choose a vault or layout')
-                        : t('自定义整理方式', 'Customize layout')}
+                      {t('保存位置', 'Save to')} ·{' '}
+                      <bdi>{selected.split(/[\\/]/).filter(Boolean).at(-1)} / PaperViz</bdi>
                     </summary>
-                    <div className="row wrap">
-                      {customize && (
+                    <bdi className="ll-path">
+                      {selected}
+                      {selected.includes('\\') ? '\\' : '/'}PaperViz
+                    </bdi>
+                  </details>
+                )}
+                {showVault && notes && target?.ticket && (
+                  <>
+                    <label className="ll-key">
+                      <input
+                        type="checkbox"
+                        checked={manageNotes}
+                        disabled={busy}
+                        onChange={(e) => setManageNotes(e.target.checked)}
+                      />
+                      {t(
+                        '随论文归档和恢复，笔记改动经核对后回写',
+                        'Archive and restore with the paper. Review vault edits before import.',
+                      )}
+                    </label>
+                    <details className="ll-custom">
+                      <summary>
+                        {customize
+                          ? t('目录与整理方式', 'Choose a vault or layout')
+                          : t('整理方式', 'Customize layout')}
+                      </summary>
+                      <div className="row wrap">
+                        {customize && (
+                          <Picker
+                            disabled={busy}
+                            label={t('笔记库', 'Notes folder')}
+                            value={selected}
+                            onChange={prefer}
+                            options={Object.fromEntries(
+                              options.filter((o) => o.ticket).map((o) => [o.root, o.root]),
+                            )}
+                          />
+                        )}
                         <Picker
                           disabled={busy}
-                          label={t('笔记库', 'Notes folder')}
-                          value={selected}
-                          onChange={prefer}
-                          options={Object.fromEntries(
-                            options.filter((o) => o.ticket).map((o) => [o.root, o.root]),
-                          )}
+                          label={t('新笔记位置', 'New note location')}
+                          value={layout}
+                          onChange={organize}
+                          options={{
+                            flat: t('集中存放在 Notes', 'Together in Notes'),
+                            topic: t('按课题分子目录', 'Subfolders by topic'),
+                          }}
                         />
-                      )}
-                      <Picker
-                        disabled={busy}
-                        label={t('新笔记位置', 'New note location')}
-                        value={layout}
-                        onChange={organize}
-                        options={{
-                          flat: t('集中存放在 Notes', 'Together in Notes'),
-                          topic: t('按课题分子目录', 'Subfolders by topic'),
-                        }}
-                      />
-                      <Btn disabled={busy} onClick={() => show(true)}>
-                        {t('预览整理范围', 'Preview library')}
-                      </Btn>
-                      <span>
-                        {t(
-                          '现有文件保留原位。改写前保留至多三份本机备份，外部冲突和删除需核对。',
-                          'Existing files stay in place. Up to three prior versions stay on this device. Conflicts and removals pause sync.',
-                        )}
-                      </span>
-                    </div>
-                  </details>
-                </>
-              )}
-              {c.mirror && setup && (
-                <>
-                  <span>
-                    {changed
-                      ? t('同步已暂停', 'Sync paused')
-                      : t(
-                          '已开启自动同步。可在「我的思考」下自由书写。',
-                          'Sync is on. Add your own writing under “My reflections”.',
-                        )}
-                  </span>
-                  <div className="row wrap">
-                    {!changed && (
-                      <Btn disabled={busy} icon={FolderOpen} onClick={() => action('workspaceReveal')}>
-                        {t('打开目录', 'Show folder')}
-                      </Btn>
-                    )}
-                    {target?.known && c.workspaceLayout && !changed && (
-                      <Btn
-                        disabled={busy}
-                        onClick={() => action('obsidian', { note: 'PaperViz/Start.md' })}
-                      >
-                        {t('在 Obsidian 打开', 'Open in Obsidian')}
-                      </Btn>
-                    )}
-                    <Btn disabled={busy} onClick={() => action('mirrorDisable')}>
-                      {t('停用自动同步', 'Stop automatic sync')}
-                    </Btn>
-                  </div>
-                  {!target?.known && c.workspaceLayout && !changed && (
-                    <span>
-                      {t(
-                        '首次在 Obsidian 选择「打开本地仓库」，选取上方 PaperViz 文件夹的父目录。',
-                        'In Obsidian choose “Open folder as vault” and select the parent of the PaperViz folder above.',
-                      )}
-                    </span>
-                  )}
-                </>
-              )}
-            </>
-          )}
-        </section>
+                        <Btn disabled={busy} onClick={() => show(true)}>
+                          {t('预览整理范围', 'Preview library')}
+                        </Btn>
+                        <span>
+                          {t(
+                            '保留手写内容，改写前在本机备份。',
+                            'Keeps handwritten content and backs up before editing.',
+                          )}
+                        </span>
+                      </div>
+                    </details>
+                  </>
+                )}
+                {c.mirror && setup && (
+                  <Btn disabled={busy} onClick={() => action('mirrorDisable')}>
+                    {t('停用自动同步', 'Stop automatic sync')}
+                  </Btn>
+                )}
+              </>
+            )}
+          </section>
+        )
       )}
       {zotero && (
         <section className="ll-block">
           <LibraryTitle
             icon={BookMarked}
-            title={t('Zotero 个人文库', 'Zotero personal library')}
+            title="Zotero"
             disabled={busy}
             chosen={references}
             toggle={setup && hasZotero && includeReferences}
           >
-            <Btn disabled={busy || collections.loading} icon={RefreshCw} onClick={check}>
-              {t('重新检测', 'Check again')}
-            </Btn>
-            {c.collection && (
+            {selecting && <span>{t('已检测', 'Detected')}</span>}
+            {(!setup || !c.collection || c.collection.pending) && (
+              <Btn disabled={busy || collections.loading} icon={RefreshCw} onClick={check}>
+                {t('重新检测', 'Check again')}
+              </Btn>
+            )}
+            {c.collection && !setup && (
               <Btn disabled={busy} onClick={() => action('disconnect', { provider: 'collection' })}>
                 {t('断开集合', 'Disconnect collection')}
               </Btn>
             )}
           </LibraryTitle>
-          {c.collection && (
+          {c.collection && (!setup || c.collection.pending) && (
             <div className="row wrap">
               <strong>{c.collection.name}</strong>
               <Btn disabled={busy} icon={ArrowUpRight} onClick={() => action('collectionOpen')}>
@@ -419,6 +437,26 @@ export function LibraryLinks({ mode = 'setup', onChange, disabled, footer, detec
               )}
             </div>
           )}
+          {setup && c.collection && !c.collection.pending && (
+            <ZoteroSync
+              setup
+              automatic={justLinked === c.collection.key && access !== 'import' && notice?.ok}
+              initialMode={justLinked === c.collection.key ? access : 'manage'}
+              key={c.collection.key}
+              collection={c.collection}
+              onBusy={syncWork}
+              onReview={reviewSync}
+              disabled={!!task || disabled}
+            />
+          )}
+          {selecting && (
+            <span>
+              {t(
+                '连接个人文库，按集合整理论文和 PDF。',
+                'Organize papers and PDFs in a personal collection.',
+              )}
+            </span>
+          )}
           {!setup && c.collection && !c.collection.pending && plan?.suggested === c.collection.key && (
             <CollectionPaper key={c.collection.key} collection={c.collection} disabled={busy} />
           )}
@@ -426,10 +464,7 @@ export function LibraryLinks({ mode = 'setup', onChange, disabled, footer, detec
           {collections.error && (
             <span>
               {offline && setup
-                ? t(
-                    '未检测到运行中的 Zotero。可稍后在设置中连接。',
-                    'Zotero is not running. Connect later in Settings.',
-                  )
+                ? t('未检测到 Zotero，可稍后连接。', 'Zotero is not running. Connect later in Settings.')
                 : message(collections.error, t)}
             </span>
           )}
@@ -441,7 +476,7 @@ export function LibraryLinks({ mode = 'setup', onChange, disabled, footer, detec
               )}
             </span>
           )}
-          {selecting && (
+          {selecting && references && (
             <>
               {plan.ambiguous && (
                 <span>
@@ -451,37 +486,61 @@ export function LibraryLinks({ mode = 'setup', onChange, disabled, footer, detec
                   )}
                 </span>
               )}
-              {plan.items.length > 0 && (
-                <Picker
-                  disabled={busy}
-                  label={t('Zotero 集合', 'Zotero collection')}
-                  value={suggested}
-                  onChange={(v) => {
-                    choose(v)
-                    web(false)
-                    secret('')
-                    includeReferences(true)
-                  }}
-                  options={
-                    localCreate || plan.canCreate
-                      ? { ...collectionLabels, '': t('新建 PaperViz 集合', 'Create a PaperViz collection') }
-                      : collectionLabels
-                  }
-                />
+              <div className="ll-options">
+                {plan.items.length > 0 && (
+                  <label>
+                    {t('同步集合', 'Collection')}
+                    <Picker
+                      disabled={busy}
+                      label={t('Zotero 集合', 'Zotero collection')}
+                      value={suggested}
+                      onChange={(v) => {
+                        choose(v)
+                        web(false)
+                        secret('')
+                        includeReferences(true)
+                      }}
+                      options={
+                        localCreate || plan.canCreate
+                          ? {
+                              ...collectionLabels,
+                              '': t('新建 PaperViz 集合', 'Create a PaperViz collection'),
+                            }
+                          : collectionLabels
+                      }
+                    />
+                  </label>
+                )}
+                {setup && hasZotero && (
+                  <label>
+                    {t('连接方式', 'Access')}
+                    <Picker
+                      disabled={busy}
+                      label={t('连接方式', 'Access')}
+                      value={access}
+                      options={modes(t)}
+                      onChange={setAccess}
+                    />
+                  </label>
+                )}
+              </div>
+              {setup && hasZotero && (
+                <span>
+                  {access === 'manage'
+                    ? t('先预览，再授权修改与移入废纸篓。', 'Preview before allowing edits and trash.')
+                    : access === 'sync'
+                      ? t('双向更新论文，删除互不影响。', 'Sync papers both ways. Deletions stay local.')
+                      : t(
+                          '在书桌点 Zotero，检索并导入论文。',
+                          'Use Zotero on the desk to find and import papers.',
+                        )}
+                </span>
               )}
               {localCreate && (
                 <span>
                   {t(
-                    '将在个人文库新建空的 PaperViz 集合。请在 Zotero 弹窗中允许一次，已有条目保持原样。',
-                    'Creates an empty PaperViz collection. Choose Allow in Zotero. Existing items stay unchanged.',
-                  )}
-                </span>
-              )}
-              {suggested && (
-                <span>
-                  {t(
-                    '连接后可以在设置里按集合检索和导入，保留原有文献。',
-                    'Search and import from this collection in Settings. Your references stay in place.',
+                    '请在 Zotero 确认新建 PaperViz 集合。',
+                    'Create an empty PaperViz collection. Allow once in Zotero.',
                   )}
                 </span>
               )}
@@ -489,8 +548,8 @@ export function LibraryLinks({ mode = 'setup', onChange, disabled, footer, detec
                 <>
                   <span>
                     {t(
-                      '此版 Zotero 仅支持本机读取。可在个人文库新建 PaperViz 集合后重新检测，或使用已同步的账户。',
-                      'This Zotero version has read-only local access. Create PaperViz in your personal library and check again, or use your synced account.',
+                      '本机只读。请在 Zotero 新建 PaperViz 集合，再点「重新检测」。',
+                      'Local access is read-only. Create PaperViz in Zotero, then choose Check again.',
                     )}
                   </span>
                   <label className="ll-key">
@@ -510,8 +569,8 @@ export function LibraryLinks({ mode = 'setup', onChange, disabled, footer, detec
                     <>
                       <span>
                         {t(
-                          '仅向 api.zotero.org 核对密钥和个人集合，创建或复用 PaperViz。需要与本机相同账户的个人文库读写权限。密钥用后不保存，可在 Zotero 撤销。',
-                          'PaperViz checks your key and collections at api.zotero.org, then creates or reuses PaperViz. Grant personal library read and write for the same signed-in account. The key is never saved. Revoke it in Zotero afterwards.',
+                          '用同一账户的个人文库读写密钥连接 api.zotero.org。密钥仅本次使用。',
+                          'Use a personal library read/write key for the same account at api.zotero.org. The key is not saved.',
                         )}
                       </span>
                       <Field
@@ -540,7 +599,11 @@ export function LibraryLinks({ mode = 'setup', onChange, disabled, footer, detec
       )}
       {setup ? footer && createPortal(actions, footer) : actions}
       {pending && (
-        <span ref={feedbackRef} className="ll-status" role="status">
+        <span
+          ref={feedbackRef}
+          className={setup && c.collection ? 'll-status ll-visually-hidden' : 'll-status'}
+          role="status"
+        >
           <LoaderCircle className="pa-spin" size={16} />
           {task === 'workspace'
             ? t('正在检查读写权限并建库…', 'Checking access and setting up…')
@@ -555,7 +618,11 @@ export function LibraryLinks({ mode = 'setup', onChange, disabled, footer, detec
         </span>
       )}
       {notice?.ok && (
-        <span ref={feedbackRef} className="ll-status" role="status">
+        <span
+          ref={feedbackRef}
+          className={setup && c.collection ? 'll-status ll-visually-hidden' : 'll-status'}
+          role="status"
+        >
           <Check size={16} />
           {t('配置已验证', 'Setup verified')}
         </span>

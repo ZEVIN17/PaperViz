@@ -14,7 +14,7 @@ assert(!(live && repeated))
 const provider = process.argv.find((v) => v.startsWith('--provider='))?.slice(11) || 'codex'
 const parallel = process.argv.find((v) => v.startsWith('--parallel='))?.slice(11) || 'auto'
 assert(['auto', 'single', 'two', 'four', 'eight'].includes(parallel))
-assert(['codex', 'claude', 'opencode', 'dsh', 'api', 'local'].includes(provider))
+assert(['codex', 'claude', 'agy', 'dsh', 'api', 'local'].includes(provider))
 if (live) assert.equal(provider, 'codex')
 const root = resolve(process.argv.find((v) => v.startsWith('--root='))?.slice(7) || '.')
 const load = (file) => import(pathToFileURL(join(root, file)))

@@ -171,7 +171,7 @@ class Rpc extends EventEmitter {
   }
   async init() {
     await this.call('initialize', {
-      clientInfo: { name: 'paperviz', title: 'PaperViz', version: '1.0.0' },
+      clientInfo: { name: 'paperviz', title: 'PaperViz', version: require('../../package.json').version },
       capabilities: { experimentalApi: true },
     })
     this.write({ method: 'initialized', params: {} })

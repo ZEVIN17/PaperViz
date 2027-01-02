@@ -15,7 +15,6 @@ SITE_FILES = re.compile(
     r"|PaperViz-feedback-(?:zh|en)\.txt|PaperViz-Guide-(?:zh|en)\.pdf|share-(?:zh|en)\.png"
     r"|screens/(?:zh|en)-(?:welcome|space|agent|chat|note|desk|translate|vision)(?:\.png|(?:-720)?\.webp)"
     r"|fonts/(?:newsreader|inter|noto-(?:sans|serif)-sc|wenkai|locale)\.(?:woff2|txt)"
-    r"|downloads/PaperViz-(?:V0\.[056]|\d+\.\d+\.\d+)-(?:mac-arm64\.dmg|win-x64\.exe)"
 )
 SOURCE_ROOT = "PaperViz-Community/"
 PRIVATE = {"tmp", "node_modules", ".private", ".git", "dist", "__pycache__"}
@@ -44,6 +43,11 @@ def read_file(path):
 
 def snapshot(root):
     check(root.is_dir() and not root.is_symlink(), "Invalid site directory")
+    names = json.loads(subprocess.check_output([
+        "node", "-p",
+        "JSON.stringify(require('./site/release-assets.cjs').packageNames(require('./package.json').version))"
+    ], cwd=Path(__file__).resolve().parents[1]))
+    downloads = {"downloads/" + name for name in names}
     files = {}
     for p in sorted(root.rglob("*")):
         name = p.relative_to(root).as_posix()
@@ -51,7 +55,7 @@ def snapshot(root):
         if p.is_dir():
             check(name in SITE_DIRS, f"Unexpected folder {name}")
         elif p.name != ".DS_Store":
-            check(SITE_FILES.fullmatch(name), f"Unexpected site file {name}")
+            check(name in downloads or SITE_FILES.fullmatch(name), f"Unexpected site file {name}")
             files[name] = read_file(p)
     check("index.html" in files and "en.html" in files, "Both editions are required")
     return files
@@ -99,8 +103,9 @@ def compare(actual, expected):
     check(not differences, "Unreviewed or missing bytes in " + ", ".join(differences[:6]))
 
 
-def source_files():
-    names = subprocess.check_output(["git", "ls-files", "-z"]).decode().split("\0")
+def source_files(candidate=False):
+    options = ["--cached", "--others", "--exclude-standard"] if candidate else []
+    names = subprocess.check_output(["git", "ls-files", *options, "-z"]).decode().split("\0")
     result = {}
     for name in filter(bool, names):
         source_name(name)
@@ -112,6 +117,10 @@ def main(args):
     action = args[0]
     if action == "snapshot":
         print(json.dumps(snapshot(Path(args[1])), sort_keys=True))
+    elif action == "candidate":
+        packaged = members(Path(args[1]), source=True)
+        compare(packaged, source_files(candidate=True))
+        print(len(packaged), "candidate source files including new files")
     elif action == "source":
         packaged = members(Path(args[1]), source=True)
         compare(packaged, source_files())

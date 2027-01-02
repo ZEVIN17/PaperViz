@@ -22,7 +22,10 @@ async function measure(dir, label, language) {
     await p.context().setOffline(true)
     const activate = p.locator('[data-skip-setup]')
     await require('./desktop-window.cjs')(app, p)
-    if (await activate.isVisible()) await activate.click()
+    if (await activate.isVisible()) {
+      await activate.click()
+      await require('./first-welcome.cjs')(p)
+    }
     const btn = p
       .getByRole('button', { name: language === 'zh' ? '设置' : 'Settings', exact: true })
       .first()

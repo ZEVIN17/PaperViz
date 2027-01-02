@@ -118,6 +118,7 @@ async function run(lang) {
     await p.waitForTimeout(400)
     await save('agent')
     await p.locator('[data-skip-setup]').click()
+    await require('../first-welcome.cjs')(p)
     const lib = await api('list')
     assert.equal(lib.papers.length, 1)
     assert(lib.papers[0].metadata.guide)

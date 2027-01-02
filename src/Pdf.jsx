@@ -95,6 +95,8 @@ function textData(pdf, p) {
       data: {
         width: v.width,
         height: v.height,
+        pdfBox: [...v.viewBox],
+        pdfRotation: v.rotation,
         blocks,
         body: blocks.map((b) => b.text).join("\n"),
       },

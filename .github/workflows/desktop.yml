@@ -47,6 +47,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm run release:check
+      - run: npm run news:check
       - name: Test the reader and local integrations
         timeout-minutes: 5
         run: node --test --test-reporter=tap --test-timeout=60000 tests/*.test.cjs tests/connect/*.test.cjs
@@ -86,6 +88,9 @@ jobs:
           foreach ($f in (Get-Item release/*.exe,release/win-unpacked/PaperViz.exe)) {
             if ((Get-AuthenticodeSignature $f.FullName).Status -ne 'Valid') { throw 'Invalid Authenticode signature' }
           }
+      - name: Prepare verified previous builds for upgrade tests
+        if: github.event_name == 'workflow_dispatch'
+        run: node scripts/upgrade-fixtures.cjs
       - name: Copy from DMG and exercise installed application
         if: runner.os == 'macOS'
         run: |
@@ -93,6 +98,12 @@ jobs:
           bash scripts/install-test.sh release/*.dmg tmp/native
           export PV_APP="$PWD/tmp/native/PaperViz.app/Contents/MacOS/PaperViz"
           node tests/reader.cjs
+          node tests/setup-installed.cjs
+          node tests/connect/providers-ui.cjs
+          node tests/inbox-ui.cjs
+          node tests/inbox-startup.cjs
+          node tests/guide-roundtrip.cjs
+          if [ -n "$PV_PREVIOUS_05" ]; then node tests/upgrade-installed.cjs; fi
           node tests/connect/editing-focus.cjs --installed
           node tests/control-motion.cjs --new
       - name: Install, exercise, uninstall and reinstall
@@ -105,6 +116,8 @@ jobs:
           path: |
             release/*.dmg
             release/*.exe
+            release/screens
+            release/upgrade.json
             evidence/nightly/release/installed-reader.json
             evidence/screens
             tmp/editing-focus/installed

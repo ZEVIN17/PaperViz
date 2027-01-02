@@ -110,6 +110,14 @@ export function Chat({ initial, partial }) {
           ? related.context
           : (coverage?.material ?? pages[page - 1]?.body)
   const pg = scope === 'selection' ? selection?.page : page
+  async function openDesktop(){
+    // Explicit handoff. Never include context, conversation history or attachments.
+    try {
+      await navigator.clipboard.writeText(question.trim())
+      await call('connect.openAntigravity')
+      toast(t('已复制问题，请在桌面版粘贴。','Question copied. Paste it into Desktop.'))
+    } catch(error){ toast(error) }
+  }
   function ask(q) {
     if (moved || !material || !q.trim() || busy) return
     if (c.changed)
@@ -382,6 +390,9 @@ export function Chat({ initial, partial }) {
               }
             }}
           />
+          {!busy && !c.ready && config.installed?.agyDesktop && question.trim() && (
+            <Btn onClick={openDesktop}>{t('仅复制问题并打开 Antigravity','Copy question only & open Antigravity')}</Btn>
+          )}
           <div className="row">
             <small className="grow pa-wordage">
               {c.ready ? providerName(c.provider, t) : t('尚未连接', 'Not connected')} ·{' '}
