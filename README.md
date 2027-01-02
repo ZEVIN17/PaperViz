@@ -19,7 +19,7 @@
     <source media="(prefers-color-scheme: dark)" srcset="media/press/brand-site-dark.png">
     <img alt="Visit the PaperViz website for a tour and downloads" width="234" src="media/press/brand-site.png">
   </picture></a><br>
-  <a href="https://github.com/ZEVIN17/PaperViz/releases/latest">Stable downloads · Apple silicon Mac and Windows x64</a> · <a href="docs/GUIDE.md">Guide</a>
+  <a href="https://github.com/ZEVIN17/PaperViz/releases/latest">Download V1.0</a> · <a href="#installation-and-data">Install with AI</a> · <a href="docs/GUIDE.md">Guide</a>
 </p>
 
 <p align="center">
@@ -178,18 +178,20 @@ Use Codex, Claude Code, Google Antigravity, DSH, WorkBuddy, OpenCode, a local mo
 
 ## Installation and data
 
-**Install with AI**　Once V1.0 is a stable release, send this prompt to an assistant that can install apps.
+**Install with AI**　Send this prompt to an assistant that can install apps.
 
-> Install PaperViz from GitHub with its default settings. Follow the official instructions at https://github.com/ZEVIN17/PaperViz/blob/main/INSTALL.md
+```text
+Install PaperViz from GitHub with its default settings. Follow the official instructions at https://github.com/ZEVIN17/PaperViz/blob/main/INSTALL.md
+```
 
 New libraries open on the desk with the User Guide. Updates preserve existing libraries and permissions. No model account required. [Installation skill](integrations/paperviz-install/SKILL.md)
 
 | [PaperViz](https://github.com/ZEVIN17/PaperViz/releases/latest) | Installation |
 | --- | --- |
-| Mac (Apple silicon) | Open the DMG and drag PaperViz to Applications |
-| Windows x64 | Run the EXE and follow the prompts |
+| [Mac (Apple silicon) · DMG](https://github.com/ZEVIN17/PaperViz/releases/download/v1.0/PaperViz-V1.0-mac-arm64.dmg) | Open the DMG and drag PaperViz to Applications |
+| [Windows x64 · EXE](https://github.com/ZEVIN17/PaperViz/releases/download/v1.0/PaperViz-V1.0-win-x64.exe) | Run the EXE and follow the prompts |
 
-Keep system protections enabled if your computer blocks the installer.
+[Release notes and checksums](https://github.com/ZEVIN17/PaperViz/releases/tag/v1.0) · [Upgrade and recovery](docs/MIGRATION.md)
 
 - **On this computer.** PaperViz stores PDF copies, reading positions, annotations and notes locally. Search, highlights and OCR work offline. PaperViz doesn’t separately encrypt the library or backups. [Back up before upgrading](docs/MIGRATION.md).
 - **AI chat and full-paper translation** require a provider. A local client may forward excerpts, images and questions to a remote provider and incur charges. [Privacy and data locations](PRIVACY.md#english).

@@ -1,19 +1,19 @@
 {
-  "version": "0.6.0",
+  "version": "1.0.0",
   "repo": "ZEVIN17/PaperViz",
   "prefix": "https://zevin17.github.io/PaperViz/",
   "downloads": [
     {
-      "name": "PaperViz-V0.6-mac-arm64.dmg",
-      "url": "https://github.com/ZEVIN17/PaperViz/releases/download/v0.6.0/PaperViz-V0.6-mac-arm64.dmg",
+      "name": "PaperViz-V1.0-mac-arm64.dmg",
+      "url": "https://github.com/ZEVIN17/PaperViz/releases/download/v1.0/PaperViz-V1.0-mac-arm64.dmg",
       "mb": 170,
-      "hash": "ccbe0ab61f0dbeeeb1a99a748d1e4846a517f6d156ed12046ac0ce21736c7cbf"
+      "hash": "6312b535629f5b0cf35ce7a888d29de59a15dbe50a1effd4f47e13e34d860373"
     },
     {
-      "name": "PaperViz-V0.6-win-x64.exe",
-      "url": "https://github.com/ZEVIN17/PaperViz/releases/download/v0.6.0/PaperViz-V0.6-win-x64.exe",
+      "name": "PaperViz-V1.0-win-x64.exe",
+      "url": "https://github.com/ZEVIN17/PaperViz/releases/download/v1.0/PaperViz-V1.0-win-x64.exe",
       "mb": 167,
-      "hash": "f605a3f8300c6c85ae13e3b2d69bd7dcb6af15bcd855708b20228b9f956ac13c"
+      "hash": "d6a3293ba296eae866ab6172175e4b55380671ef37e24aa34073dae322075a2d"
     }
   ],
   "catalog": {
@@ -112,5 +112,22 @@
       }
     }
   },
-  "missing": []
+  "missing": [],
+  "news": {
+    "schema": 1,
+    "revision": 1,
+    "items": []
+  },
+  "highlights": {
+    "zh": [
+      "在设置中连接常用模型。",
+      "在书桌同步 Zotero 文献。",
+      "点右上角信封，查看更新和技巧。"
+    ],
+    "en": [
+      "Connect your preferred models in Settings.",
+      "Sync Zotero papers from your desk.",
+      "Click the envelope at the top right for updates and tips."
+    ]
+  }
 }

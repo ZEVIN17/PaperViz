@@ -19,7 +19,7 @@
     <source media="(prefers-color-scheme: dark)" srcset="media/press/brand-site-zh-CN-dark.png">
     <img alt="前往 PaperViz 官网看演示、下载安装包" width="234" src="media/press/brand-site-zh-CN.png">
   </picture></a><br>
-  <a href="https://github.com/ZEVIN17/PaperViz/releases/latest">下载稳定版 · Mac（Apple 芯片）与 Windows x64</a> · <a href="docs/GUIDE.zh-CN.md">指南</a>
+  <a href="https://github.com/ZEVIN17/PaperViz/releases/latest">下载 V1.0</a> · <a href="#安装与数据">让 AI 帮我安装</a> · <a href="docs/GUIDE.zh-CN.md">指南</a>
 </p>
 
 <p align="center">
@@ -178,18 +178,20 @@
 
 ## 安装与数据
 
-**让 AI 帮我安装**　从 V1.0 正式发布起，把这句话发给能安装软件的助手。
+**让 AI 帮我安装**　把这句话发给能安装软件的助手。
 
-> 帮我从 GitHub 下载安装 PaperViz，并完成默认配置。请按官方安装指南执行 https://github.com/ZEVIN17/PaperViz/blob/main/INSTALL.md
+```text
+帮我从 GitHub 下载安装 PaperViz，并完成默认配置。请按官方安装指南执行 https://github.com/ZEVIN17/PaperViz/blob/main/INSTALL.md
+```
 
 新书库直接打开书桌，附带《用户指南》。升级保留原书库与授权。没有模型账号也能安装。[安装技能](integrations/paperviz-install/SKILL.md)
 
 | [PaperViz](https://github.com/ZEVIN17/PaperViz/releases/latest) | 安装方式 |
 | --- | --- |
-| Mac（Apple 芯片） | 打开 DMG，把 PaperViz 拖到「应用程序」 |
-| Windows x64 | 运行 EXE，按提示安装 |
+| [Mac（Apple 芯片） · DMG](https://github.com/ZEVIN17/PaperViz/releases/download/v1.0/PaperViz-V1.0-mac-arm64.dmg) | 打开 DMG，把 PaperViz 拖到「应用程序」 |
+| [Windows x64 · EXE](https://github.com/ZEVIN17/PaperViz/releases/download/v1.0/PaperViz-V1.0-win-x64.exe) | 运行 EXE，按提示安装 |
 
-遇到系统拦截，请保留安全设置。
+[版本说明与校验文件](https://github.com/ZEVIN17/PaperViz/releases/tag/v1.0) · [升级与恢复](docs/MIGRATION.md)
 
 - **留在本机。** 书库保存 PDF 副本、阅读位置、标注和便笺。断网也能全文检索、查词、识别扫描页。书库和备份没有单独加密，升级前请先[备份书库](docs/MIGRATION.md)。
 - **全文翻译和 AI 问答需要接入服务。** 即使客户端在本机运行，也可能把原文、图片和问题发给远程服务并产生费用。[查看各项功能会发送什么](PRIVACY.md#中文)。

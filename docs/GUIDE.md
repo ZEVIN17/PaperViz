@@ -33,7 +33,7 @@ Select **Obsidian & local notes** in setup, check the folder and confirm. Cite F
 
 ## Install and open
 
-**Install with AI**　Starting with the stable V1.0 release, click **Install with AI** in Downloads and send the [copied instruction](../INSTALL.md) to your assistant. A new library opens directly on the desk. Your system may ask you to confirm.
+**Install with AI**　Click **Install with AI** in [Downloads](https://zevin17.github.io/PaperViz/en.html#download) and send the [copied instruction](../INSTALL.md) to your assistant. A new library opens directly on the desk. Your system may ask you to confirm.
 
 **Connect a model**　In **Settings → AI providers**, choose **WorkBuddy** or **Antigravity** and click **Connect**. Choose translation and chat models separately. For an installed OpenCode CLI, choose **OpenCode → Allow connection**.
 
