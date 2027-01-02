@@ -3,6 +3,32 @@
   const root = document.documentElement
   const t = (zh, en) => (root.lang.startsWith('zh') ? zh : en)
   const select = (id) => document.getElementById(id)
+  function installPrompt() {
+    const install = select('copy-install')
+    if (install) {
+      const label = install.querySelector('span')
+      const normal = label.textContent
+      const fallback = select('install-command')
+      let restore
+      install.addEventListener('click', async () => {
+        clearTimeout(restore)
+        try {
+          await navigator.clipboard.writeText(install.dataset.command)
+          fallback.hidden = true
+          label.textContent = t('已复制，发给 AI 即可', 'Copied. Send it to your AI.')
+        } catch {
+          fallback.value = install.dataset.command
+          fallback.hidden = false
+          fallback.focus()
+          fallback.select()
+          label.textContent = t('请复制安装指令', 'Copy the prompt below')
+        }
+        restore = setTimeout(() => {
+          label.textContent = normal
+        }, 3500)
+      })
+    }
+  }
   const dark = window.matchMedia('(prefers-color-scheme: dark)')
   const query = new URLSearchParams(location.search)
   const local = location.protocol === 'file:'
@@ -374,6 +400,7 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     navigation()
+    installPrompt()
     guide()
     viewer()
     document.querySelectorAll('[data-rotation]').forEach(rotation)
