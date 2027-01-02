@@ -26,6 +26,8 @@ V1.0 启动后自动检查[公开目录](https://zevin17.github.io/PaperViz/cata
 
 助手从 GitHub 下载正式版与摘要。PaperViz 在本机核验书库与已保存的连接，不读取第三方登录文件，不试用模型，也不开启新同步。助手会收到安装结果、版本、书库是否新建、两项模型与推理档位。回执保存在应用目录的 `default-setup.json`，不含书库路径、正文、密钥或账号。助手自身的服务条款也适用。
 
+官网复制的安装指令允许助手在首次安装时，为问答和翻译连接它已登录的本机客户端。PaperViz 通过客户端查询登录状态和模型列表，可能访问服务商。设置期间不发送论文或试用问题。以后使用问答或翻译时，所选材料会发给该服务，可能计费。只想安装阅读器时，可以让助手跳过模型连接。
+
 ### 模型会收到什么
 
 - 连接 WorkBuddy 时，只有确认下载后才访问 `registry.npmjs.org`。组件经校验后保存在应用目录，登录由腾讯 CodeBuddy 完成。OpenCode 使用已安装的命令行。外部程序可能联网、保留会话或产生费用。
@@ -92,6 +94,8 @@ External integrations, questions and translations require user action or prior a
 ### Installing through an assistant
 
 Your assistant downloads the stable release and checksums from GitHub. PaperViz checks the library and existing grants locally without reading third-party credentials, using a model or starting sync. The local `default-setup.json` receipt gives your assistant the installation status, version, whether a library was created, and model and reasoning settings. It excludes paths, document content, credentials and account identifiers. Your assistant’s own terms apply.
+
+The prompt copied from the website authorizes the assistant to connect its signed-in local client for chat and translation on first install. PaperViz checks sign-in status and model availability through that client, which may contact the provider. Setup sends no paper or test prompt. Using chat or translation later sends selected material to that service and may incur charges. To install the reader alone, ask the assistant to skip model setup.
 
 ### What a model receives
 

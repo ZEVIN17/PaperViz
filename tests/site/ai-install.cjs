@@ -52,6 +52,15 @@ const assert = require('node:assert/strict')
         assert.equal(prompts.length, 1)
         assert(prompts[0].endsWith('https://github.com/ZEVIN17/PaperViz/blob/main/INSTALL.md'))
         assert(prompts[0].includes(lang === 'zh' ? '完成默认配置' : 'default settings'))
+        assert.match(
+          prompts[0],
+          lang === 'zh'
+            ? /首次安装.*允许.*已登录的本机客户端.*问答和翻译.*核验/
+            : /first install.*signed-in local client.*chat and translation.*verify/,
+        )
+        for (const doc of ['INSTALL.md', lang === 'zh' ? 'README.zh-CN.md' : 'README.md']) {
+          assert(fs.readFileSync(doc, 'utf8').split(/\r?\n/).includes(prompts[0]), doc + ' prompt differs')
+        }
         assert.equal(await page.locator('#install-command').isVisible(), false)
         await button.click()
         const alt = page.locator('#install-command')

@@ -178,13 +178,13 @@ Use Codex, Claude Code, Google Antigravity, DSH, WorkBuddy, OpenCode, a local mo
 
 ## Installation and data
 
-**Install with AI**　Send this prompt to an assistant that can install apps.
+**Install with AI**　Send this prompt to an assistant that can install apps and operate your desktop.
 
 ```text
-Install PaperViz from GitHub with its default settings. Follow the official instructions at https://github.com/ZEVIN17/PaperViz/blob/main/INSTALL.md
+Install PaperViz from GitHub with its default settings. On first install, connect your signed-in local client, use your model for both chat and translation, and verify both settings. Follow https://github.com/ZEVIN17/PaperViz/blob/main/INSTALL.md
 ```
 
-New libraries open on the desk with the User Guide. Updates preserve existing libraries and permissions. No model account required. [Installation skill](integrations/paperviz-install/SKILL.md)
+On first install, the assistant connects its supported local client and verifies both model settings. You can install and read the User Guide without a model account. Updates preserve your library, permissions and model choices. [Installation skill](integrations/paperviz-install/SKILL.md)
 
 | [PaperViz](https://github.com/ZEVIN17/PaperViz/releases/latest) | Installation |
 | --- | --- |

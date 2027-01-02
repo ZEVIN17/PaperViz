@@ -54,8 +54,8 @@ function render({
     downloads.filter(Boolean).length === 2
   const instruction =
     t(
-      '帮我从 GitHub 下载安装 PaperViz，并完成默认配置。请按官方安装指南执行 ',
-      'Install PaperViz from GitHub with its default settings. Follow the official instructions at ',
+      '帮我从 GitHub 下载安装 PaperViz，并完成默认配置。首次安装时，允许连接你当前已登录的本机客户端，用你的模型配置问答和翻译，并核验两项设置。请按官方指南执行 ',
+      'Install PaperViz from GitHub with its default settings. On first install, connect your signed-in local client, use your model for both chat and translation, and verify both settings. Follow ',
     ) +
     gh +
     '/blob/main/INSTALL.md'

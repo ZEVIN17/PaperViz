@@ -178,13 +178,13 @@
 
 ## 安装与数据
 
-**让 AI 帮我安装**　把这句话发给能安装软件的助手。
+**让 AI 帮我安装**　把这句话发给能安装软件、操作桌面的助手。
 
 ```text
-帮我从 GitHub 下载安装 PaperViz，并完成默认配置。请按官方安装指南执行 https://github.com/ZEVIN17/PaperViz/blob/main/INSTALL.md
+帮我从 GitHub 下载安装 PaperViz，并完成默认配置。首次安装时，允许连接你当前已登录的本机客户端，用你的模型配置问答和翻译，并核验两项设置。请按官方指南执行 https://github.com/ZEVIN17/PaperViz/blob/main/INSTALL.md
 ```
 
-新书库直接打开书桌，附带《用户指南》。升级保留原书库与授权。没有模型账号也能安装。[安装技能](integrations/paperviz-install/SKILL.md)
+首次安装时，助手会用已登录的本机客户端配置问答和翻译。没有模型账号也能安装并阅读《用户指南》。升级保留书库、授权和模型选择。[安装技能](integrations/paperviz-install/SKILL.md)
 
 | [PaperViz](https://github.com/ZEVIN17/PaperViz/releases/latest) | 安装方式 |
 | --- | --- |
