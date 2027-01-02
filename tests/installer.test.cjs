@@ -24,21 +24,7 @@ function runRelease(t, platform, program, args) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'pv download-'))
   t.after(() => fs.rmSync(folder, { force: true, recursive: true, maxRetries: 5 }))
   const meta = path.join(folder, 'latest.json')
-  const run = (modify) => {
-    const release = data()
-    modify?.(release, release.assets[platform])
-    fs.writeFileSync(meta, JSON.stringify(release))
-    return spawnSync(program, args, {
-      timeout: 15000,
-      encoding: 'utf8',
-      env: { ...process.env, PV_META: meta, POWERSHELL_TELEMETRY_OPTOUT: '1', HOME: folder },
-    })
-  }
-  const good = run()
-  assert.equal(good.status, 0, good.error?.message || good.stderr)
-  assert(good.stdout.includes(files[platform]))
-  assert(good.stdout.includes('1.0.0'))
-  for (const change of [
+  const cases = [
     (r) => (r.draft = true),
     (r) => (r.prerelease = true),
     (r) => (r.tag_name = 'v0.6.0'),
@@ -48,9 +34,38 @@ function runRelease(t, platform, program, args) {
     (r, a) => (a.browser_download_url = 'https://example.invalid/' + a.name),
     (r, a) => r.assets.push(a),
     (r, a) => (a.state = 'incomplete'),
-  ]) {
-    const result = run(change)
-    assert(result.status > 0, change.toString())
+  ]
+  const run = (input) => {
+    fs.writeFileSync(meta, JSON.stringify(input))
+    return spawnSync(program, args, {
+      // A metadata check never reads stdin. Do not leave a pipe open to Windows PowerShell.
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 15000,
+      encoding: 'utf8',
+      env: { ...process.env, PV_META: meta, PV_HOME: folder, POWERSHELL_TELEMETRY_OPTOUT: '1', HOME: folder },
+    })
+  }
+  const invalid = cases.map((modify) => {
+    const release = data()
+    modify(release, release.assets[platform])
+    return release
+  })
+  // Use one native PowerShell session for every case. A launch error or timeout
+  // must never count as a successful rejection of invalid release metadata.
+  const good = run(platform ? [data(), ...invalid] : data())
+  assert.equal(good.status, 0, good.error?.message || good.stderr)
+  if (platform) {
+    const [plan, ...rejections] = good.stdout.trim().split(/\r?\n/)
+    assert.equal(plan, '1.0.0 ' + files[platform])
+    assert.deepEqual(rejections, cases.map(() => 'rejected'))
+    return
+  }
+  assert(good.stdout.includes(files[platform]))
+  assert(good.stdout.includes('1.0.0'))
+  for (const [i, release] of invalid.entries()) {
+    const result = run(release)
+    assert.ifError(result.error)
+    assert(result.status > 0, cases[i].toString())
   }
 }
 if (process.platform === 'darwin')
@@ -64,6 +79,6 @@ if (process.platform === 'win32' || process.env.PV_TEST_PWSH)
     runRelease(t, 1, process.env.PV_TEST_PWSH || 'powershell.exe', [
       '-NoProfile',
       '-NonInteractive',
-      '-Command',
-      '. ./integrations/paperviz-install/scripts/install-windows.ps1; $plan=Get-PaperVizRelease (Get-Content $env:PV_META -Raw | ConvertFrom-Json); Write-Output $plan.Version $plan.Name',
+      '-File',
+      path.join(__dirname, 'installer-metadata.ps1'),
     ]))
