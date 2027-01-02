@@ -19,7 +19,7 @@
     <source media="(prefers-color-scheme: dark)" srcset="media/press/brand-site-dark.png">
     <img alt="Visit the PaperViz website for a tour and downloads" width="234" src="media/press/brand-site.png">
   </picture></a><br>
-  <a href="https://github.com/ZEVIN17/PaperViz/releases/latest">Download V1.0</a> · <a href="#installation-and-data">Install with AI</a> · <a href="docs/GUIDE.md">Guide</a>
+  <a href="https://github.com/ZEVIN17/PaperViz/releases/download/v1.0/PaperViz-V1.0-mac-arm64.dmg">Mac (Apple silicon)</a> · <a href="https://github.com/ZEVIN17/PaperViz/releases/download/v1.0/PaperViz-V1.0-win-x64.exe">Windows x64</a> · <a href="#installation-and-data">Install with AI</a> · <a href="docs/GUIDE.md">Guide</a>
 </p>
 
 <p align="center">

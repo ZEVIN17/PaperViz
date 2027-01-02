@@ -19,7 +19,7 @@
     <source media="(prefers-color-scheme: dark)" srcset="media/press/brand-site-zh-CN-dark.png">
     <img alt="前往 PaperViz 官网看演示、下载安装包" width="234" src="media/press/brand-site-zh-CN.png">
   </picture></a><br>
-  <a href="https://github.com/ZEVIN17/PaperViz/releases/latest">下载 V1.0</a> · <a href="#安装与数据">让 AI 帮我安装</a> · <a href="docs/GUIDE.zh-CN.md">指南</a>
+  <a href="https://github.com/ZEVIN17/PaperViz/releases/download/v1.0/PaperViz-V1.0-mac-arm64.dmg">Mac（Apple 芯片）</a> · <a href="https://github.com/ZEVIN17/PaperViz/releases/download/v1.0/PaperViz-V1.0-win-x64.exe">Windows x64</a> · <a href="#安装与数据">让 AI 帮我安装</a> · <a href="docs/GUIDE.zh-CN.md">指南</a>
 </p>
 
 <p align="center">
